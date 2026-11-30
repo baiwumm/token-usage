@@ -5,17 +5,24 @@
 // off (0.3.1 correction). Rust answers the truth; the checks are repeated
 // because the shell may register the icon just after the window loads, and the
 // verdict is sticky-true (a later miss does not unhide it).
+// The viewer has no tray at all: capabilities.tray = false short-circuits to
+// `false` (TrayNote stays hidden) without a single bridge call.
 
-import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+
+import { useTransport } from "../transport/transport-context";
 
 /** ms after mount; any `true` wins, `false` only after the last check. */
 const CHECK_DELAYS_MS = [400, 1_200, 3_000];
 
 export function useTrayAvailable(): boolean | null {
-  const [available, setAvailable] = useState<boolean | null>(null);
+  const { invoke, capabilities } = useTransport();
+  const [available, setAvailable] = useState<boolean | null>(
+    capabilities.tray ? null : false,
+  );
 
   useEffect(() => {
+    if (!capabilities.tray) return;
     let cancelled = false;
 
     void (async () => {
@@ -43,7 +50,7 @@ export function useTrayAvailable(): boolean | null {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [capabilities.tray, invoke]);
 
   return available;
 }

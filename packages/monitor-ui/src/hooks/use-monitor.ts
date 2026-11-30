@@ -1,11 +1,11 @@
-// Polling hook for the monitor: reads the tracker files through the Rust
-// bridge every 10 s (and on window focus), composes the snapshot, and pushes
-// tray label updates. All files are read-only; the CLI stays the sole writer.
-// Individual file failures degrade to null (missing/corrupt tolerated); the
-// error phase is reserved for the bridge itself being unusable.
+// Polling hook for the monitor: reads the tracker files through the shell
+// transport every 10 s (and on window focus), composes the snapshot, and
+// pushes tray label updates. All files are read-only; the CLI stays the sole
+// writer. Individual file failures degrade to null (missing/corrupt
+// tolerated); the error phase is reserved for the bridge itself being unusable.
 
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import type { TransportInvoke } from "../transport/types";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { formatTokens } from "../lib/format-tokens";
@@ -22,6 +22,7 @@ import {
   parseProjectProfiles,
   type ProjectProfile,
 } from "../lib/project-profiles";
+import { useTransport } from "../transport/transport-context";
 
 const REFRESH_MS = 10_000;
 /** How long the manual-refresh spinner stays visible at minimum (ms). */
@@ -52,7 +53,10 @@ type MonitorPhase =
   | { kind: "ready"; snapshot: MonitorSnapshot }
   | { kind: "error"; message: string };
 
-async function readTrackerFile(relPath: string): Promise<string | null> {
+async function readTrackerFile(
+  invoke: TransportInvoke,
+  relPath: string,
+): Promise<string | null> {
   try {
     const result = await invoke<string | null>("read_tracker_file", {
       relPath,
@@ -81,7 +85,7 @@ interface QueueRead {
  * last-wins semantics inside its window (rows are newest-last, append order)
  * and carries the whole-file byte size so pending-byte math stays correct.
  */
-async function readQueueFile(): Promise<QueueRead> {
+async function readQueueFile(invoke: TransportInvoke): Promise<QueueRead> {
   let text: string | null;
 
   try {
@@ -114,7 +118,9 @@ async function readQueueFile(): Promise<QueueRead> {
   return { text, partial: false, fileSizeBytes: null };
 }
 
-async function readInstanceConfig(): Promise<InstanceConfig | null> {
+async function readInstanceConfig(
+  invoke: TransportInvoke,
+): Promise<InstanceConfig | null> {
   try {
     return await invoke<InstanceConfig>("read_instance_config");
   } catch {
@@ -133,6 +139,8 @@ async function readInstanceConfig(): Promise<InstanceConfig | null> {
  * instead of waiting for the next 10 s poll.
  */
 export function useMonitor(period: UsagePeriod, formatKey = "") {
+  const { invoke, listen, capabilities } = useTransport();
+  const trayEnabled = capabilities.tray;
   const [phase, setPhase] = useState<MonitorPhase>({ kind: "loading" });
   const [machineId, setMachineId] = useState<string | null>(null);
   const [hostname, setHostname] = useState<string | null>(null);
@@ -169,18 +177,18 @@ export function useMonitor(period: UsagePeriod, formatKey = "") {
     cliRef.current = info;
     setCli(info);
     setCliResolved(true);
-  }, []);
+  }, [invoke]);
 
   const refresh = useCallback(async () => {
     try {
       const [queueRead, pause, queueState, syncLog, projectRepos, config] =
         await Promise.all([
-          readQueueFile(),
-          readTrackerFile("pause.flag.json"),
-          readTrackerFile("queue.state.json"),
-          readTrackerFile("logs/sync.log"),
-          readTrackerFile("project.repos.state.json"),
-          readInstanceConfig(),
+          readQueueFile(invoke),
+          readTrackerFile(invoke, "pause.flag.json"),
+          readTrackerFile(invoke, "queue.state.json"),
+          readTrackerFile(invoke, "logs/sync.log"),
+          readTrackerFile(invoke, "project.repos.state.json"),
+          readInstanceConfig(invoke),
         ]);
       const dashboardUrl =
         config?.dashboardUrl ?? config?.baseUrl ?? DEFAULT_DASHBOARD_URL;
@@ -210,14 +218,14 @@ export function useMonitor(period: UsagePeriod, formatKey = "") {
       setMachineId(config?.machineId ?? null);
       snapshotRef.current = snapshot;
       setPhase({ kind: "ready", snapshot });
-      await pushTrayLabels(snapshot, period);
+      if (trayEnabled) await pushTrayLabels(invoke, snapshot, period);
     } catch (error) {
       setPhase({
         kind: "error",
         message: error instanceof Error ? error.message : String(error),
       });
     }
-  }, [period]);
+  }, [invoke, period, trayEnabled]);
 
   /** User-initiated refresh: same read path, plus a spinner flag the sync card
    * shows while the poller-triggered calls stay silent. A local read finishes
@@ -277,7 +285,7 @@ export function useMonitor(period: UsagePeriod, formatKey = "") {
         await refresh();
       }
     },
-    [refresh, refreshCli],
+    [invoke, refresh, refreshCli],
   );
 
   /**
@@ -305,7 +313,7 @@ export function useMonitor(period: UsagePeriod, formatKey = "") {
       // Unpaired machine, CLI missing, or an older CLI without the
       // subcommand — profiles stay as-is (queue keys drive the UI).
     }
-  }, []);
+  }, [invoke]);
 
   useEffect(() => {
     void refreshCli();
@@ -334,20 +342,25 @@ export function useMonitor(period: UsagePeriod, formatKey = "") {
       window.clearInterval(profilesTimer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refresh, refreshCli, refreshProfiles]);
+  }, [invoke, refresh, refreshCli, refreshProfiles]);
 
   // A tray period switch must land on the tray immediately instead of waiting
   // for the next poll (the menu may be reopened right away).
   useEffect(() => {
     const snapshot = snapshotRef.current;
 
-    if (snapshot !== null) void pushTrayLabels(snapshot, period);
-  }, [period, formatKey]);
+    if (trayEnabled && snapshot !== null) {
+      void pushTrayLabels(invoke, snapshot, period);
+    }
+  }, [formatKey, invoke, period, trayEnabled]);
 
   // Tray action mirror: the menu spawns tokenusage in the Rust process, so the
   // window has no idea a run started — these events flip the action card into
   // its pending state and re-read the tracker files when the child exits.
+  // The viewer has no tray pushing events into the page: no `listen` (or the
+  // capability off) simply skips the subscription.
   useEffect(() => {
+    if (!listen || !trayEnabled) return;
     let disposed = false;
     const unlisteners: Array<() => void> = [];
     const track = (pending: Promise<() => void>) => {
@@ -361,7 +374,7 @@ export function useMonitor(period: UsagePeriod, formatKey = "") {
 
     track(
       listen<{ command: string }>(TRAY_CLI_START, (event) => {
-        setRunningCommand(event.payload.command);
+        setRunningCommand(event.command);
       }),
     );
     track(
@@ -379,7 +392,7 @@ export function useMonitor(period: UsagePeriod, formatKey = "") {
       disposed = true;
       for (const unlisten of unlisteners) unlisten();
     };
-  }, [refresh, refreshCli]);
+  }, [listen, refresh, refreshCli, trayEnabled]);
 
   return {
     phase,
@@ -407,6 +420,7 @@ function periodWindow(snapshot: MonitorSnapshot, period: UsagePeriod) {
 }
 
 async function pushTrayLabels(
+  invoke: TransportInvoke,
   snapshot: MonitorSnapshot,
   period: UsagePeriod,
 ): Promise<void> {

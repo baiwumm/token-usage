@@ -10,7 +10,8 @@
 // hook holds no secrets and never talks to the network itself; the Rust
 // bridge owns the child process (desktop-plan §3 boundary 3).
 
-import { invoke } from "@tauri-apps/api/core";
+import type { TransportInvoke } from "../transport/types";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -23,6 +24,7 @@ import {
   type LoginPhase,
   type PairingGate,
 } from "../lib/pairing";
+import { useTransport } from "../transport/transport-context";
 
 const PAIRED_CACHE_KEY = "tokenusage.desktop.paired";
 const LOGIN_POLL_MS = 2_000;
@@ -70,7 +72,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   ]);
 }
 
-async function readSyncLog(): Promise<string | null> {
+async function readSyncLog(invoke: TransportInvoke): Promise<string | null> {
   try {
     return (
       (await invoke<string | null>("read_tracker_file", {
@@ -103,6 +105,7 @@ export function usePairing({
   const loginRef = useRef<LoginPhase>(login);
   const browserOpenedRef = useRef(false);
   const onDataChangedRef = useRef(onDataChanged);
+  const { invoke } = useTransport();
 
   const applyLogin = useCallback((next: LoginPhase) => {
     loginRef.current = next;
@@ -133,7 +136,7 @@ export function usePairing({
     writeCachedPaired(decided);
     setGate({ kind: decided ? "paired" : "unpaired" });
     setRechecking(false);
-  }, []);
+  }, [invoke]);
 
   // Gate once the first CLI probe settles, and again when availability
   // flips (the install step's 重新检测). No CLI → no status spawn: the cache
@@ -171,9 +174,11 @@ export function usePairing({
         outputTail: error instanceof Error ? error.message : String(error),
       };
     }
-    setFirstSync(pickFirstSyncResult(await readSyncLog(), startedAtMs, exit));
+    setFirstSync(
+      pickFirstSyncResult(await readSyncLog(invoke), startedAtMs, exit),
+    );
     await onDataChangedRef.current();
-  }, []);
+  }, [invoke]);
 
   const startLogin = useCallback(async () => {
     applyLogin({ kind: "starting" });
@@ -195,7 +200,7 @@ export function usePairing({
     if (loginRef.current.kind === "starting") {
       applyLogin({ kind: "waiting", code: null, expiresAtMs: null });
     }
-  }, [applyLogin]);
+  }, [applyLogin, invoke]);
 
   const cancelLogin = useCallback(async () => {
     applyLogin({ kind: "idle" });
@@ -204,7 +209,7 @@ export function usePairing({
     } catch {
       // The child may have already exited; the next start replaces it.
     }
-  }, [applyLogin]);
+  }, [applyLogin, invoke]);
 
   const pollLogin = useCallback(async () => {
     if (loginRef.current.kind !== "waiting") {
@@ -246,7 +251,7 @@ export function usePairing({
       writeCachedPaired(true);
       void runFirstSync();
     }
-  }, [applyLogin, runFirstSync]);
+  }, [applyLogin, invoke, runFirstSync]);
 
   useEffect(() => {
     if (login.kind !== "waiting") {
@@ -276,7 +281,7 @@ export function usePairing({
       current.code.verificationUriComplete ?? current.code.verificationUri;
 
     void invoke("open_in_browser", { url }).catch(() => undefined);
-  }, []);
+  }, [invoke]);
 
   /** Wizard exit: flip the gate to the monitor. */
   const finishPairing = useCallback(() => {

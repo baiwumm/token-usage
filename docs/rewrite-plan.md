@@ -135,15 +135,16 @@ zstd 用 Node 内置）。
 （动效全 CSS）、`recharts`（趋势为手绘 SVG）。
 
 **`packages/monitor-ui`**（2026-11-30 起承载监控 UI 源码）：web 子集（`react` / `react-dom` /
-`@heroui/react` / `@gravity-ui/icons` / `recharts` / `@number-flow/react`）+ `@tauri-apps/api` 与
-`@tauri-apps/plugin-notification` / `@tauri-apps/plugin-autostart` / `@tauri-apps/plugin-process` /
-`@tauri-apps/plugin-updater`（transport 抽象落地后 Tauri 各包回撤 desktop，见
-`docs/local-viewer-plan.md` §1）；devDeps 为 lint/tsc/vitest 工具链。
+`@heroui/react` / `@gravity-ui/icons` / `recharts` / `@number-flow/react`），**零 Tauri 依赖**——
+桥接一律走注入的 ViewerTransport（`docs/local-viewer-plan.md` §1）；devDeps 为 lint/tsc/vitest
+工具链。
 
-**`apps/desktop`**：`react` / `react-dom` / `@heroui/react` / `@heroui/styles` / `@tauri-apps/api` +
-workspace 链接 `@token-usage/monitor-ui`；devDeps 增 `vite` / `@vitejs/plugin-react` /
-`@tauri-apps/cli`。Rust crate（`tauri` 2、`tauri-build`、`tauri-plugin-*`）走 cargo，不进
-pnpm lockfile。
+**`apps/desktop`**：`react` / `react-dom` / `@heroui/react` / `@heroui/styles` /
+`@tauri-apps/api` / `@tauri-apps/plugin-process` / `@tauri-apps/plugin-updater`（updater 原生与
+relaunch）+ workspace 链接 `@token-usage/monitor-ui`；autostart / notification 两个 npm 包装包
+已移除（hooks 内联 `plugin:*` 裸 invoke，语义零变化）；devDeps 增 `vite` /
+`@vitejs/plugin-react` / `@tauri-apps/cli`。Rust crate（`tauri` 2、`tauri-build`、
+`tauri-plugin-*`）走 cargo，不进 pnpm lockfile。
 
 ## 5. 环境变量
 

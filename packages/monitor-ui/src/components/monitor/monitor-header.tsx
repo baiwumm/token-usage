@@ -1,5 +1,6 @@
 import type { ThemeMode, UsagePeriod } from "../../lib/preferences";
 import type { ReactNode } from "react";
+import type { TransportInvoke } from "../../transport/types";
 
 import {
   ArrowRotateRight,
@@ -15,18 +16,18 @@ import {
   NodesRight,
   Stethoscope,
 } from "@gravity-ui/icons";
-import { invoke } from "@tauri-apps/api/core";
 import { Button, Spinner, Tooltip, Typography } from "@heroui/react";
 
 import { ThemeToggle } from "../theme-toggle";
 import { LANDING_URL, webUrl } from "../../lib/links";
+import { useTransport } from "../../transport/transport-context";
 
 import { PeriodFilter } from "./period-filter";
 
 /** The two top-level views the header toggles between (desktop-2026-11.md 附录（原 desktop-plan）§12.13). */
 export type MonitorView = "monitor" | "sessions";
 
-function openInBrowser(url: string): void {
+function openInBrowser(invoke: TransportInvoke, url: string): void {
   void invoke("open_in_browser", { url }).catch(() => undefined);
 }
 
@@ -74,6 +75,7 @@ export function MonitorHeader({
   onOpenShare?: () => void;
   onToggleView?: (view: MonitorView) => void;
 }) {
+  const { invoke } = useTransport();
   const busy = runningCommand !== null;
   const showControls = period !== undefined && onPeriodChange && onRun;
   const dashboardLink = webUrl(dashboardUrl, "dashboard");
@@ -207,7 +209,7 @@ export function MonitorHeader({
             className="size-8 min-w-8 shrink-0 text-muted hover:text-foreground"
             size="sm"
             variant="tertiary"
-            onPress={() => openInBrowser(LANDING_URL)}
+            onPress={() => openInBrowser(invoke, LANDING_URL)}
           >
             <Globe aria-hidden="true" className="size-4" />
           </Button>
@@ -224,7 +226,7 @@ export function MonitorHeader({
               className="size-8 min-w-8 shrink-0 text-muted hover:text-foreground"
               size="sm"
               variant="tertiary"
-              onPress={() => openInBrowser(dashboardLink)}
+              onPress={() => openInBrowser(invoke, dashboardLink)}
             >
               <Display aria-hidden="true" className="size-4" />
             </Button>

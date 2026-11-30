@@ -6,7 +6,8 @@
 // an empty list, never an error wall, because the sidecar is best-effort
 // telemetry.
 
-import { invoke } from "@tauri-apps/api/core";
+import type { TransportInvoke } from "../transport/types";
+
 import { useCallback, useMemo, useState } from "react";
 
 import {
@@ -27,11 +28,12 @@ import {
   type SessionRow,
 } from "../lib/sessions";
 import { saveTextAs, type SaveResult } from "../lib/save-file";
+import { useTransport } from "../transport/transport-context";
 
 /** Newest-first fallback window when the sidecar exceeds the 8 MiB whole-read cap. */
 const SESSION_HEAD_BYTES = 512 * 1024;
 
-async function readWholeSidecar(): Promise<{
+async function readWholeSidecar(invoke: TransportInvoke): Promise<{
   text: string | null;
   partial: boolean;
 }> {
@@ -97,6 +99,7 @@ interface SessionsState {
 }
 
 export function useSessions(): SessionsState {
+  const { invoke } = useTransport();
   const [rows, setRows] = useState<SessionRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -112,7 +115,7 @@ export function useSessions(): SessionsState {
   const refresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      const { text, partial: tailOnly } = await readWholeSidecar();
+      const { text, partial: tailOnly } = await readWholeSidecar(invoke);
       const parsed = parseSessionRows(text);
 
       setRows(parsed);
@@ -122,7 +125,7 @@ export function useSessions(): SessionsState {
       setRefreshing(false);
       setLoading(false);
     }
-  }, []);
+  }, [invoke]);
 
   const window = useMemo(() => sessionRangeWindow(range), [range]);
   const filtered = useMemo(
@@ -216,9 +219,13 @@ export function useSessions(): SessionsState {
       const from = range === "all" ? "all" : stamp(window.fromMs);
       const filename = `token-usage-sessions-${from}-${stamp(window.toMs - 1)}.csv`;
 
-      return await saveTextAs(filename, buildSessionsCsv(filtered, deviceName));
+      return await saveTextAs(
+        invoke,
+        filename,
+        buildSessionsCsv(filtered, deviceName),
+      );
     },
-    [filtered, range, window.fromMs, window.toMs],
+    [filtered, invoke, range, window.fromMs, window.toMs],
   );
 
   return {

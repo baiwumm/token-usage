@@ -23,6 +23,7 @@ import {
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 
 import { savePngDataUrlToDownloads } from "../lib/save-file";
+import { useTransport } from "../transport/transport-context";
 
 import { SHARE_VARIANTS, copyPngDataUrl, drawShareCard } from "./share-card";
 import { SHARE_CARD_COPY } from "./share-card/copy";
@@ -44,6 +45,7 @@ export function ShareCardDialog({
   onOpenChange: (open: boolean) => void;
   input: ShareCardData | null;
 }) {
+  const { invoke } = useTransport();
   const copy = SHARE_CARD_COPY;
   const [busy, setBusy] = useState(false);
   const [variant, setVariant] = useState<ShareCardVariant>("broadsheet");
@@ -91,7 +93,7 @@ export function ShareCardDialog({
     const pad = (value: number) => String(value).padStart(2, "0");
     const filename = `token-usage-${stamp.getFullYear()}${pad(stamp.getMonth() + 1)}${pad(stamp.getDate())}.png`;
 
-    void savePngDataUrlToDownloads(dataUrl, filename)
+    void savePngDataUrlToDownloads(invoke, dataUrl, filename)
       .then((path) => {
         toast.success(`${copy.saveSucceeded}：${path}`);
       })

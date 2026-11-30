@@ -1,5 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import type { UpdaterController } from "../../transport/types";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ShareCardDialog } from "../share-card-dialog";
@@ -12,7 +12,7 @@ import { usePairing } from "../../hooks/use-pairing";
 import { usePreferences } from "../../hooks/use-preferences";
 import { useTheme } from "../../hooks/use-theme";
 import { useTrayAvailable } from "../../hooks/use-tray";
-import { useUpdater } from "../../hooks/use-updater";
+import { useTransport } from "../../transport/transport-context";
 import { webUrl, README_URL, REPO_URL } from "../../lib/links";
 import { buildShareInput } from "../../lib/share-input";
 import { periodLabel } from "../../lib/preferences";
@@ -47,7 +47,8 @@ const TRAY_PERIOD_EVENT = "tray-period";
  * (D10): stat cards → heatmap → trend → Top models + sources (two columns on
  * wide windows) → projects → recent sessions → collection health.
  */
-export function MonitorBody() {
+export function MonitorBody({ updater }: { updater?: UpdaterController }) {
+  const { invoke, listen, capabilities } = useTransport();
   // Preferences come first: the monitor needs the active period for the tray
   // line, and the header filter writes the same field.
   const { prefs, update, setAutostart } = usePreferences();
@@ -76,12 +77,12 @@ export function MonitorBody() {
   // Tray period switch (desktop-2026-11.md 附录（原 desktop-plan）§12.14): pick 今日 / 7D / 30D / 总计 from
   // the tray menu and the header filter + tray usage line follow.
   useEffect(() => {
+    // The viewer has no tray menu pushing period switches — skip entirely.
+    if (!listen || !capabilities.tray) return;
     let disposed = false;
     let unlisten: (() => void) | null = null;
 
-    void listen<string>(TRAY_PERIOD_EVENT, (event) => {
-      const next = event.payload;
-
+    void listen<string>(TRAY_PERIOD_EVENT, (next) => {
       if (
         next === "today" ||
         next === "7d" ||
@@ -99,8 +100,7 @@ export function MonitorBody() {
       disposed = true;
       unlisten?.();
     };
-  }, [update]);
-  const updater = useUpdater();
+  }, [capabilities.tray, listen, update]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Top-level view switch (D11): the usage stack ⇄ the sessions list.
   const [view, setView] = useState<MonitorView>("monitor");
@@ -123,11 +123,14 @@ export function MonitorBody() {
 
   const openGuide = useCallback(() => {
     void invoke("open_in_browser", { url: README_URL }).catch(() => undefined);
-  }, []);
+  }, [invoke]);
 
-  const openUrl = useCallback((url: string) => {
-    void invoke("open_in_browser", { url }).catch(() => undefined);
-  }, []);
+  const openUrl = useCallback(
+    (url: string) => {
+      void invoke("open_in_browser", { url }).catch(() => undefined);
+    },
+    [invoke],
+  );
 
   const recheckCli = useCallback(async () => {
     setProbing(true);
@@ -199,7 +202,9 @@ export function MonitorBody() {
       prefs={prefs}
       updater={updater}
       onChange={update}
-      onCheckUpdate={() => void updater.checkForUpdates(true)}
+      onCheckUpdate={
+        updater ? () => void updater.checkForUpdates(true) : undefined
+      }
       onOpenChange={setSettingsOpen}
       onToggleAutostart={setAutostart}
     />

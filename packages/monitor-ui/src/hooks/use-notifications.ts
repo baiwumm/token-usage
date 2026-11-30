@@ -1,23 +1,27 @@
 // Delivery for D4 notifications: decide (pure, lib/notifications.ts) → send
-// through the notification plugin → persist the dedupe state. Checks run on
+// through the notification pipeline → persist the dedupe state. Checks run on
 // every snapshot refresh plus a 30 s tick, so a due summary or a streak that
 // started while the window was hidden still surfaces promptly.
 //
 // The window keeps running when closed to tray, which is what makes this a
 // sufficient scheduler for D4; Rust-side scheduling stays out of scope.
+//
+// The notification plugin's desktop wrappers ARE the web Notification API
+// (requestPermission / sendNotification literally construct window.Notification),
+// with one webview-specific fallback: while the permission is still "default"
+// the backend owns the truth (plugin:notification|is_permission_granted).
+// Those semantics are inlined here over the shell transport so this package
+// carries no @tauri-apps dependency — identical behavior on the desktop, and
+// the viewer's HttpTransport maps the same command to the browser-native API.
 
 import type { MonitorSnapshot } from "../lib/monitor";
 import type { Preferences } from "../lib/preferences";
+import type { TransportInvoke } from "../transport/types";
 import type {
   DesktopNotification,
   NotificationState,
 } from "../lib/notifications";
 
-import {
-  isPermissionGranted,
-  requestPermission,
-  sendNotification,
-} from "@tauri-apps/plugin-notification";
 import { useEffect, useRef } from "react";
 
 import {
@@ -25,18 +29,25 @@ import {
   loadNotificationState,
   saveNotificationState,
 } from "../lib/notifications";
+import { useTransport } from "../transport/transport-context";
 
 const CHECK_MS = 30_000;
 
-async function deliver(notification: DesktopNotification): Promise<void> {
-  let granted = await isPermissionGranted();
+async function deliver(
+  invoke: TransportInvoke,
+  notification: DesktopNotification,
+): Promise<void> {
+  const permission = window.Notification.permission;
+  let granted =
+    permission !== "default"
+      ? permission === "granted"
+      : await invoke<boolean>("plugin:notification|is_permission_granted");
 
   if (!granted) {
-    granted = (await requestPermission()) === "granted";
+    granted = (await window.Notification.requestPermission()) === "granted";
   }
   if (!granted) return;
-  sendNotification({
-    title: notification.title,
+  new window.Notification(notification.title, {
     body: notification.body,
   });
 }
@@ -49,10 +60,16 @@ export function useDesktopNotifications({
   /** Null until the first local read lands. */
   snapshot: MonitorSnapshot | null;
 }): void {
+  const { invoke } = useTransport();
+  const invokeRef = useRef(invoke);
   const stateRef = useRef<NotificationState>(loadNotificationState());
   const inFlight = useRef(false);
   const enabled =
     prefs.dailySummary || prefs.failureAlerts || prefs.backlogAlerts;
+
+  useEffect(() => {
+    invokeRef.current = invoke;
+  }, [invoke]);
 
   useEffect(() => {
     if (!enabled || snapshot === null) return;
@@ -74,7 +91,7 @@ export function useDesktopNotifications({
         stateRef.current = state;
         saveNotificationState(state);
         for (const notification of notifications) {
-          await deliver(notification).catch(() => undefined);
+          await deliver(invokeRef.current, notification).catch(() => undefined);
         }
       } catch {
         // A failed check is not worth surfacing — the next tick retries.

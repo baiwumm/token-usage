@@ -5,6 +5,13 @@
 // build — installation always needs the explicit settings button, so a
 // background launch never restarts the app on its own. Startup failures
 // (offline machines are normal) stay quiet; the manual button surfaces them.
+//
+// Lives in the desktop shell (not packages/monitor-ui): check()/downloadAndInstall()
+// are plugin-updater natives with Ed25519 verification — no transport-agnostic
+// equivalent. The UpdaterState shape is the shared contract the monitor UI
+// consumes (docs/local-viewer-plan.md §1); the viewer simply omits the prop.
+
+import type { UpdaterController, UpdaterState } from "@token-usage/monitor-ui";
 
 import { toast } from "@heroui/react";
 import { getVersion } from "@tauri-apps/api/app";
@@ -12,15 +19,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type UpdaterStatus = "idle" | "checking" | "downloading";
-
-export interface UpdaterState {
-  status: UpdaterStatus;
-  /** Newest version seen upstream; null until a check finds one. */
-  availableVersion: string | null;
-  /** Running app version (tauri.conf.json), for the settings label. */
-  currentVersion: string | null;
-}
+type UpdaterStatus = UpdaterState["status"];
 
 const STARTUP_CHECK_DELAY_MS = 8_000;
 
@@ -41,10 +40,7 @@ function isManifestMissing(error: unknown): boolean {
   );
 }
 
-export function useUpdater(): UpdaterState & {
-  /** `install: false` only reports; `install: true` downloads and relaunches. */
-  checkForUpdates: (install: boolean) => Promise<void>;
-} {
+export function useUpdater(): UpdaterController {
   const [status, setStatus] = useState<UpdaterStatus>("idle");
   const [availableVersion, setAvailableVersion] = useState<string | null>(null);
   const [currentVersion, setCurrentVersion] = useState<string | null>(null);

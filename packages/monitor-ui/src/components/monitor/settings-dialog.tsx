@@ -4,10 +4,9 @@
 // rules in `lib/notifications.ts` read the same fields, so the dialog never
 // has to explain behavior the scheduler does not implement.
 
-import type { UpdaterState } from "../../hooks/use-updater";
+import type { UpdaterState } from "../../transport/types";
 import type { ReactNode } from "react";
 
-import { invoke } from "@tauri-apps/api/core";
 import { FileText, Folder } from "@gravity-ui/icons";
 import {
   Button,
@@ -44,6 +43,7 @@ import {
   formatHour,
   type Preferences,
 } from "../../lib/preferences";
+import { useTransport } from "../../transport/transport-context";
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
@@ -234,10 +234,13 @@ export function SettingsDialog({
   onChange: (patch: Partial<Preferences>) => void;
   onOpenChange: (open: boolean) => void;
   onToggleAutostart: (enabled: boolean) => Promise<void>;
-  /** D5 updater state; checked silently at startup, installed on click. */
-  updater: UpdaterState;
-  onCheckUpdate: () => void;
+  /** D5 updater state; checked silently at startup, installed on click.
+   * Absent on shells without an in-app updater (the CLI viewer) — the 更新
+   * section stays hidden. */
+  updater?: UpdaterState;
+  onCheckUpdate?: () => void;
 }) {
+  const { invoke, capabilities } = useTransport();
   const selectedCards = CARD_OPTIONS.filter((card) => prefs[card.id]).map(
     (card) => card.id,
   );
@@ -347,23 +350,27 @@ export function SettingsDialog({
               ) : null}
             </section>
 
-            <Separator />
+            {capabilities.autostart && (
+              <>
+                <Separator />
 
-            <section className="flex flex-col gap-3">
-              <Typography type="body-sm" weight="semibold">
-                启动
-              </Typography>
-              <ToggleRow
-                description="登录 Windows 后自动启动并收进任务栏"
-                isSelected={prefs.autostart}
-                label="开机自启"
-                onChange={(value) => {
-                  void onToggleAutostart(value).catch((error: unknown) => {
-                    toast.danger(describeAutostartError(error));
-                  });
-                }}
-              />
-            </section>
+                <section className="flex flex-col gap-3">
+                  <Typography type="body-sm" weight="semibold">
+                    启动
+                  </Typography>
+                  <ToggleRow
+                    description="登录 Windows 后自动启动并收进任务栏"
+                    isSelected={prefs.autostart}
+                    label="开机自启"
+                    onChange={(value) => {
+                      void onToggleAutostart(value).catch((error: unknown) => {
+                        toast.danger(describeAutostartError(error));
+                      });
+                    }}
+                  />
+                </section>
+              </>
+            )}
 
             <Separator />
 
@@ -563,43 +570,47 @@ export function SettingsDialog({
               </Description>
             </section>
 
-            <Separator />
+            {updater && onCheckUpdate && (
+              <>
+                <Separator />
 
-            <section className="flex flex-col gap-3">
-              <Typography type="body-sm" weight="semibold">
-                更新
-              </Typography>
-              <div className="flex items-center justify-between gap-3">
-                <Typography color="muted" type="body-sm">
-                  当前版本
-                </Typography>
-                <Chip className="tabular-nums" size="sm" variant="soft">
-                  {updater.currentVersion === null
-                    ? "…"
-                    : `v${updater.currentVersion}`}
-                </Chip>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex min-w-0 flex-col gap-1">
-                  <Label>手动检查</Label>
-                  <Description className="text-xs">
-                    {updater.availableVersion === null
-                      ? "发现新版本会下载安装并重启应用"
-                      : `有新版本 v${updater.availableVersion}，确认后自动重启`}
-                  </Description>
-                </div>
-                <PendingButton
-                  className="shrink-0"
-                  isDisabled={updater.status !== "idle"}
-                  pending={updater.status !== "idle"}
-                  size="sm"
-                  variant="secondary"
-                  onPress={onCheckUpdate}
-                >
-                  检查更新
-                </PendingButton>
-              </div>
-            </section>
+                <section className="flex flex-col gap-3">
+                  <Typography type="body-sm" weight="semibold">
+                    更新
+                  </Typography>
+                  <div className="flex items-center justify-between gap-3">
+                    <Typography color="muted" type="body-sm">
+                      当前版本
+                    </Typography>
+                    <Chip className="tabular-nums" size="sm" variant="soft">
+                      {updater.currentVersion === null
+                        ? "…"
+                        : `v${updater.currentVersion}`}
+                    </Chip>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <Label>手动检查</Label>
+                      <Description className="text-xs">
+                        {updater.availableVersion === null
+                          ? "发现新版本会下载安装并重启应用"
+                          : `有新版本 v${updater.availableVersion}，确认后自动重启`}
+                      </Description>
+                    </div>
+                    <PendingButton
+                      className="shrink-0"
+                      isDisabled={updater.status !== "idle"}
+                      pending={updater.status !== "idle"}
+                      size="sm"
+                      variant="secondary"
+                      onPress={onCheckUpdate}
+                    >
+                      检查更新
+                    </PendingButton>
+                  </div>
+                </section>
+              </>
+            )}
           </Modal.Body>
         </Modal.Dialog>
       </Modal.Container>

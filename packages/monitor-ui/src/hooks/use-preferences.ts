@@ -1,9 +1,11 @@
 // Preferences state (desktop-plan D4). localStorage is the store; autostart is
 // the one setting whose truth lives in the OS (the plugin), so its cached
-// value is reconciled against `isEnabled()` on mount and written only through
-// the plugin.
+// value is reconciled against the plugin's is_enabled on mount and written
+// only through the plugin commands. The wrapper's three commands are inlined
+// verbatim (`plugin:autostart|…` via the shell transport) so this package
+// keeps no @tauri-apps dependency; the viewer hides the switch instead
+// (capabilities.autostart = false → settings 的自启开关不渲染，见 settings-dialog）。
 
-import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { useCallback, useEffect, useState } from "react";
 
 import { setFormatPreferences } from "../lib/format-tokens";
@@ -13,8 +15,10 @@ import {
   savePreferences,
   type Preferences,
 } from "../lib/preferences";
+import { useTransport } from "../transport/transport-context";
 
 export function usePreferences() {
+  const { invoke, capabilities } = useTransport();
   const [prefs, setPrefs] = useState<Preferences>(() => {
     const loaded = loadPreferences();
 
@@ -40,9 +44,10 @@ export function usePreferences() {
   // The OS registration wins: an entry removed in Task Manager, or a stale
   // cached flag, must not disagree with the switch the user sees.
   useEffect(() => {
+    if (!capabilities.autostart) return;
     let cancelled = false;
 
-    void isEnabled()
+    void invoke<boolean>("plugin:autostart|is_enabled")
       .then((enabled) => {
         if (cancelled) return;
         setPrefs((prev) => {
@@ -61,18 +66,14 @@ export function usePreferences() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [capabilities.autostart, invoke]);
 
   const setAutostart = useCallback(
     async (enabled: boolean) => {
-      if (enabled) {
-        await enable();
-      } else {
-        await disable();
-      }
+      await invoke(`plugin:autostart|${enabled ? "enable" : "disable"}`);
       update({ autostart: enabled });
     },
-    [update],
+    [invoke, update],
   );
 
   return { prefs, update, setAutostart };
