@@ -66,3 +66,6 @@ apps/landing/.source/
 # 发版时复制进 npm 包的 vendor 副本均为构建产物，不进 git（CI 发版时生成）
 packages/monitor-ui/dist/
 packages/cli/vendor/
+
+# npm pack 产物（发包前验收临时文件）
+packages/cli/*.tgz

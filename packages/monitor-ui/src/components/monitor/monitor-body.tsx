@@ -265,7 +265,9 @@ export function MonitorBody({ updater }: { updater?: UpdaterController }) {
           <SessionsBody deviceName={hostname ?? "本机"} onOpenUrl={openUrl} />
         ) : (
           <>
-            {trayAvailable === false ? <TrayNote /> : null}
+            {/* TrayNote 只在「本该有托盘的壳」里排障：viewer 无托盘是常态
+                （capabilities.tray = false），把桌面端的排障提示藏起来。 */}
+            {capabilities.tray && trayAvailable === false ? <TrayNote /> : null}
             {snapshot.queuePartial ? <QueuePartialNote /> : null}
             {pairing.gate.kind === "unpaired" ? (
               <UnpairedNote onPair={() => setSkipped(false)} />

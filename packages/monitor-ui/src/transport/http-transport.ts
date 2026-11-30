@@ -128,16 +128,23 @@ export function createHttpTransport(
       case "tracker_paths":
         return requestJson<T>(base, "/api/tracker-paths");
       case "read_tracker_file":
-        return requestJson<T>(
-          base,
-          `/api/tracker?file=${encodeURIComponent(String(args.relPath ?? ""))}&mode=full`,
-        );
+        // 桌面端 invoke 返回裸 string|null；HTTP 信封 {text} 在此解包，
+        // 保证两端 command 语义同形（HTTP JSON 体是桌面 command 返回值的
+        // 传输包装，见 docs/local-viewer-plan.md §4）。
+        return (
+          await requestJson<{ text: string | null }>(
+            base,
+            `/api/tracker?file=${encodeURIComponent(String(args.relPath ?? ""))}&mode=full`,
+          )
+        ).text as T;
       case "read_tracker_head":
-        return requestJson<T>(
-          base,
-          `/api/tracker?file=${encodeURIComponent(String(args.relPath ?? ""))}&mode=head` +
-            query(args, ["maxBytes"]),
-        );
+        return (
+          await requestJson<{ text: string | null }>(
+            base,
+            `/api/tracker?file=${encodeURIComponent(String(args.relPath ?? ""))}&mode=head` +
+              query(args, ["maxBytes"]),
+          )
+        ).text as T;
       case "read_tracker_tail":
         return requestJson<T>(
           base,
