@@ -79,6 +79,12 @@ const HEAD = "head";
 const FULL = "full";
 const TAIL = "tail";
 
+/** 文件不存在 → null（对齐桌面端 read_tracker_* 的 NotFound → Ok(None) 分支，
+ * 前端 catch/空值两条路径行为一致，服务端日志也不再刷 500）。 */
+function isMissing(error) {
+  return error !== null && typeof error === "object" && error.code === "ENOENT";
+}
+
 /**
  * @param {object} deps
  * @param {string} deps.trackerDir ~/.tokenusage/tracker 绝对路径
@@ -102,18 +108,34 @@ function createApiRouter(deps) {
         const target = resolveTrackerRelPath(deps.trackerDir, query.get("file"));
         const mode = query.get("mode") ?? FULL;
         if (mode === FULL) {
-          const text = await readTrackerFileFull(deps.trackerDir, query.get("file"), target);
-          return { status: 200, json: { text } };
+          try {
+            const text = await readTrackerFileFull(deps.trackerDir, query.get("file"), target);
+            return { status: 200, json: { text } };
+          } catch (error) {
+            if (isMissing(error)) return { status: 200, json: { text: null } };
+            throw error;
+          }
         }
         if (mode === TAIL) {
-          return {
-            status: 200,
-            json: await readTrackerTail(target, intParam(query, "maxBytes")),
-          };
+          try {
+            return {
+              status: 200,
+              json: await readTrackerTail(target, intParam(query, "maxBytes")),
+            };
+          } catch (error) {
+            // 桌面端 Option<TailRead> = None → invoke 返回 null，HTTP 同形。
+            if (isMissing(error)) return { status: 200, json: null };
+            throw error;
+          }
         }
         if (mode === HEAD) {
-          const text = await readTrackerHead(target, intParam(query, "maxBytes"));
-          return { status: 200, json: { text } };
+          try {
+            const text = await readTrackerHead(target, intParam(query, "maxBytes"));
+            return { status: 200, json: { text } };
+          } catch (error) {
+            if (isMissing(error)) return { status: 200, json: { text: null } };
+            throw error;
+          }
         }
         throw new GuardError(`mode not allowed: ${mode}`, 400, "bad_request");
       }

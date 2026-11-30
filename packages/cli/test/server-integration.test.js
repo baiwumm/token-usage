@@ -142,6 +142,16 @@ test("契约 #2 tracker 整读、逃逸 403 与 413 too_large", async () => {
   const ok = await request("/api/tracker?file=queue.jsonl&mode=full");
   assert.equal(ok.status, 200);
   assert.equal(ok.json.text, "row1\nrow2\nrow3\n");
+  // 文件不存在 → 200 null 语义（对齐桌面端 NotFound → Ok(None)），非 500。
+  const missingFull = await request("/api/tracker?file=pause.flag.json&mode=full");
+  assert.equal(missingFull.status, 200);
+  assert.deepEqual(missingFull.json, { text: null });
+  const missingTail = await request("/api/tracker?file=pause.flag.json&mode=tail");
+  assert.equal(missingTail.status, 200);
+  assert.equal(missingTail.json, null);
+  const missingHead = await request("/api/tracker?file=pause.flag.json&mode=head");
+  assert.equal(missingHead.status, 200);
+  assert.deepEqual(missingHead.json, { text: null });
 
   const escape = await request(
     `/api/tracker?file=${encodeURIComponent("../config.json")}&mode=full`,

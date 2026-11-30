@@ -93,9 +93,9 @@ TS 类型为唯一事实源（`InstanceConfig` / `CliRunResult` / `DeviceLoginPo
 | # | 方法 路径 | 参数 | 返回 | 对齐桌面 command |
 | --- | --- | --- | --- | --- |
 | 1 | GET `/tracker-paths` | — | `{trackerDir, hostname}` | `tracker_paths`（hostname 改用 `os.hostname()`，跨平台） |
-| 2 | GET `/tracker` | `file=<relPath>&mode=full` | `{text: string\|null}`；超 8 MiB → 413 `too_large` | `read_tracker_file` |
-| 3 | GET `/tracker` | `file=<relPath>&mode=head[&maxBytes=<n>]` | `{text: string\|null}` | `read_tracker_head` |
-| 4 | GET `/tracker` | `file=<relPath>&mode=tail[&maxBytes=<n>]` | `{text: string\|null, fileSize: number}` | `read_tracker_tail`（tail 默认 2 MiB） |
+| 2 | GET `/tracker` | `file=<relPath>&mode=full` | `{text: string\|null}`；超 8 MiB → 413 `too_large`；文件不存在 → 200 `{text: null}` | `read_tracker_file` |
+| 3 | GET `/tracker` | `file=<relPath>&mode=head[&maxBytes=<n>]` | `{text: string\|null}`（不存在 → `{text: null}`） | `read_tracker_head` |
+| 4 | GET `/tracker` | `file=<relPath>&mode=tail[&maxBytes=<n>]` | `{text: string\|null, fileSize: number}`（不存在 → 200 体 `null`，对齐 `Option<TailRead>` = None）（tail 默认 2 MiB） | `read_tracker_tail` |
 | 5 | GET `/instance-config` | — | `InstanceConfig\|null`（退役 host 过滤照搬桌面端语义） | `read_instance_config` |
 | 6 | GET `/cli-info` | — | `{available, version\|null}` | `cli_info` |
 | 7 | POST `/cli` | `{args: string[]}` | `CliRunResult` `{resolved, exitCode, stdout, stderr}` | `run_cli`（白名单同 §5） |
