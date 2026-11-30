@@ -11,7 +11,8 @@ workspace）。开源、可自部署；每个实例只写自己的 Supabase，�
 | 路径 | 内容 |
 | --- | --- |
 | `apps/web` | Next.js：仪表盘 + CLI 契约层（`src/` 目录结构） |
-| `packages/cli` | 采集 CLI（npm `tokenusage-cli`，命令 `tokenusage`） |
+| `packages/cli` | 采集 CLI（npm `tokenusage-cli`，命令 `tokenusage`；含 `start` 本地查看器） |
+| `packages/monitor-ui` | 监控 UI 共享源码包（桌面端与 CLI 查看器共用，transport 适配层） |
 | `apps/landing` | 官方站（静态导出：营销首页 + `/docs` 文档区，fumadocs；部署 token-usage.cc） |
 | `apps/desktop` | 桌面端托盘伴生工具（Tauri 2 + web 同构前端栈） |
 | `supabase/migrations/` | Postgres 迁移，按文件名顺序执行，幂等 |
@@ -47,6 +48,7 @@ workspace）。开源、可自部署；每个实例只写自己的 Supabase，�
 | demo 实例（方案、种子数据、只读闸门、部署） | `docs/demo-instance-plan.md` |
 | demo 实例运维（建库、建号、绑域、重置、排障） | `docs/demo-instance.md` |
 | 桌面端（定位、边界、发版、updater） | `docs/desktop-plan.md` |
+| CLI `start` 本地查看器（架构、契约、安全守卫） | `docs/local-viewer-plan.md` |
 | 运维脚本 | `scripts/README.md` |
 | 当前待办与待决策 | `docs/rewrite-plan.md` §7 |
 | 历史记录 | `docs/archive/` |
@@ -79,9 +81,10 @@ workspace）。开源、可自部署；每个实例只写自己的 Supabase，�
 
 以下文件不受后缀集合约束，按职责命名：`components/` 根级跨页共享件（如 `flow-number.tsx`、
 `data-table-card.tsx`）；拆分目录内的文件（如 `app-shell/sidebar.tsx`、`share-card/vinyl.ts`）；
-页面目录内的纯逻辑 `.ts`（如 `dashboard/aggregate.ts`）；桌面端 `app.tsx` 与 `lib/`、`styles/`。
+页面目录内的纯逻辑 `.ts`（如 `dashboard/aggregate.ts`）；桌面端 `app.tsx` 与 `styles/`、
+共享包 `packages/monitor-ui` 的 `lib/`。
 
-桌面端组件遵循同一登记制，清单登记在 `docs/desktop-plan.md` §4。
+桌面端与 `packages/monitor-ui` 的组件遵循同一登记制，清单登记在 `docs/desktop-plan.md` §4。
 
 ## 硬性约束
 

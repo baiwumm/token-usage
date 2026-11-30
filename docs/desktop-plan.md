@@ -14,7 +14,9 @@ Tauri 2 托盘伴生工具：**本机采集视角的实时监控台 + CLI 操作
 | 离线 | 不可用 | 可用（除跳转 web 外零网络依赖） |
 
 技术栈：Tauri 2 + Vite + React 19 + HeroUI 3 + Tailwind 4（与 `apps/web` 同构）。主题浅/深/系统
-三态，跟随 `prefers-color-scheme`，不引 `next-themes`；窗口内容 zh-CN 单语。
+三态，跟随 `prefers-color-scheme`，不引 `next-themes`；窗口内容 zh-CN 单语。本机数据的按需查看
+（含 macOS / Linux）由 CLI `tokenusage start` 本地查看器承载（`docs/local-viewer-plan.md`），
+监控 UI 源码两端口共享（`packages/monitor-ui`）。
 
 ## 2. 架构硬边界
 
@@ -148,4 +150,7 @@ typescript / vitest 组与 web 同版本，Tailwind 走 `@tailwindcss/postcss`�
   降级为全空。
 - **系统通知**：依赖系统通知管道；验收时先确认系统通知总开关（UAC 关闭 + 管理员 shell 的机器
   上尤其容易整体关闭）。
-- **macOS / Linux**：Tauri 可出包，但尚无真机验证。
+- **macOS / Linux**：桌面版**推迟不立项**（2026-11-30 操作者决策）：本机数据查看由 CLI
+  `tokenusage start` 本地查看器覆盖（`docs/local-viewer-plan.md`）；Tauri 出包可行性与
+  「无 Mac 设备」的验证路径（GH Actions macos runner 编译 + 冒烟 + 截图、云 Mac 租用做交互
+  验收、Developer ID 签名 ¥688/年）已评估留档，待真实验证过的常驻需求出现再启动。
