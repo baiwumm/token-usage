@@ -54,7 +54,7 @@
   "dependencies": {
     "@journeyapps/wa-sqlite": "2.0.10",
     "smol-toml": "^1.9.1",
-    "undici": "8.12.4",
+    "undici": "8.13.1",
     "yauzl": "^3.4.0"
   },
   "pnpm": {
