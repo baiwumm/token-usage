@@ -39,21 +39,21 @@
 		"verify": "pnpm clean:.next && pnpm lint && pnpm exec tsc --noEmit && pnpm test && pnpm build"
 	},
 	"dependencies": {
-		"@gravity-ui/icons": "^2.23.1",
-		"@heroui/react": "3.2.7",
-		"@heroui/styles": "3.2.7",
+		"@gravity-ui/icons": "^2.24.0",
+		"@heroui/react": "3.2.8",
+		"@heroui/styles": "3.2.8",
 		"@internationalized/date": "3.12.4",
 		"@number-flow/react": "^0.6.2",
 		"@supabase/ssr": "^0.12.7",
 		"@supabase/supabase-js": "^2.119.2",
-		"intl-messageformat": "12.2.0",
+		"intl-messageformat": "12.2.1",
 		"motion": "^14.14.0",
 		"next": "16.4.6",
 		"next-themes": "0.4.6",
 		"react": "19.3.1",
 		"react-dom": "19.3.1",
 		"react-easy-crop": "6.2.5",
-		"recharts": "^3.11.0",
+		"recharts": "^3.11.1",
 		"zustand": "^5.1.0"
 	},
 	"devDependencies": {
@@ -62,11 +62,11 @@
 		"@eslint/js": "10.0.1",
 		"@next/eslint-plugin-next": "16.4.6",
 		"@tailwindcss/postcss": "4.3.5",
-		"@types/node": "26.6.6",
-		"@types/react": "19.3.0",
+		"@types/node": "26.6.11",
+		"@types/react": "19.3.3",
 		"@types/react-dom": "19.3.0",
-		"@typescript-eslint/eslint-plugin": "8.73.0",
-		"@typescript-eslint/parser": "8.73.0",
+		"@typescript-eslint/eslint-plugin": "8.74.0",
+		"@typescript-eslint/parser": "8.74.0",
 		"eslint": "10.15.0",
 		"eslint-config-prettier": "10.1.8",
 		"eslint-plugin-import": "2.32.0",
@@ -80,7 +80,7 @@
 		"prettier": "3.10.1",
 		"tailwindcss": "4.3.5",
 		"typescript": "5.9.3",
-		"vitest": "^5.1.1"
+		"vitest": "^5.1.2"
 	},
 	"packageManager": "pnpm@12.11.2"
 }
