@@ -1,8 +1,8 @@
 /* viewer SPA 样式（docs/local-viewer-plan.md §1）：镜像桌面端
    apps/desktop/src/styles/app.css 的主题 token——HeroUI 基座、暗色变体、
-   热力图档位与图表色板逐条一致，保证两端口渲染同貌。差异两处：
-   1) 无 Maple Mono CN 自托管字体（npm 包不携带 woff2，落系统字体栈）；
-   2) @source 指向包内 src（非 workspace 链接场景，自动探测亦可覆盖）。 */
+   Maple Mono CN 自托管字体、热力图档位与图表色板逐条一致，保证两端口
+   渲染同貌。唯一差异：字体经 vite 资产管线进 dist/assets（桌面端走
+   public/fonts + 根路径），token 前缀下以相对引用加载。 */
 @import "tailwindcss";
 @import "@heroui/styles";
 
@@ -14,9 +14,24 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Maple Mono CN — self-hosted subset font, copied from apps/web/public/fonts
+ * （与桌面端 app.css 同一文件，经 vite 资产管线进 dist/assets 并重写相对
+ * 引用，/t/<token>/ 前缀下照常加载）。字符超出子集时回落系统字体栈。
+ */
+@font-face {
+	font-family: "Maple Mono CN";
+	src: url("./fonts/maple-mono-cn-regular.woff2") format("woff2");
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	unicode-range: U+0020-007E, U+00B1, U+00B7, U+00D7, U+00F7, U+2014,
+		U+2018-2019, U+201C-201D, U+2026, U+3000-303F, U+4E00-9FFF, U+FF00-FFEF;
+}
+
 @theme {
-	--font-sans: system-ui, Avenir, Helvetica, Arial, sans-serif;
-	--font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+	--font-sans: "Maple Mono CN", system-ui, Avenir, Helvetica, Arial, sans-serif;
+	--font-mono: "Maple Mono CN", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 /* 活动热力图档位（web globals.css 同款）与图表色板 token。 */

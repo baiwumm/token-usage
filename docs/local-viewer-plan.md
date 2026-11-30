@@ -145,8 +145,11 @@ CSV / PNG 导出与页内链接在前端自足（Blob 下载 / `window.open`）�
   （`scripts/admin/build-viewer.mjs`）。
 - 版本：CLI minor bump（0.9.0，新子命令）；desktop 不因迁移单独发版（纯重构零行为
   变化），随下个功能版带出。
-- 包体积（实测 2026-11-30）：vendor 3 文件、落盘 2.3 MiB；JS gzip ≈ 462 KiB +
-  CSS gzip ≈ 47 KiB，tarball 增量 ~0.5 MB。
+- 包体积（实测 2026-11-30，含 Maple Mono CN 字体后）：vendor 4 文件、落盘
+  4.0 MiB（woff2 1.7 MiB）；JS gzip ≈ 462 KiB + CSS gzip ≈ 47 KiB，tarball
+  增量 ~2 MB。首帧主题引导脚本与 body 主题类在 `monitor-ui/index.html`
+  （镜像桌面端同款，含同 storage key），`viewer.css` 以 `@source` 显式
+  覆盖 `src/` 与 `index.html`——改动壳文件时两处必须一起看。
 
 ## 8. 明确不做（v1）
 
