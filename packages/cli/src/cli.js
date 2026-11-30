@@ -23,6 +23,7 @@ const { cmdDeviceLogin } = require("./commands/device-login");
 const { cmdSessions } = require("./commands/sessions");
 const { cmdProjectProfiles } = require("./commands/project-profiles");
 const { cmdPause, cmdResume } = require("./commands/pause");
+const { cmdStart } = require("./commands/start");
 
 const DEFAULT_WATCH_INTERVAL_MS = 15 * 60_000;
 const WATCH_MIN_INTERVAL_MS = 60_000;
@@ -260,6 +261,27 @@ const COMMANDS = [
       "",
       "Prints the account's project profiles as a single JSON line (contract",
       "docs/cli-contract.md §2.13). No options.",
+    ],
+  },
+  {
+    name: "start",
+    summary: "Serve the local usage viewer in the browser (Ctrl+C to stop)",
+    run: (argv) => cmdStart(argv),
+    usage: [
+      "tokenusage start [options]",
+      "",
+      "Options:",
+      "  --port <n>         Preferred port (default 8420, +1 on conflict,",
+      "                     0 = random; TOKENUSAGE_VIEWER_PORT as env fallback)",
+      "  --no-open          Do not open the browser automatically",
+      "",
+      "Serves the monitor UI (same source as the desktop app) from the local",
+      "tracker files at http://127.0.0.1:<port>/t/<token>/ — loopback only,",
+      "the random token expires with this process. Foreground viewer: tray,",
+      "autostart and background notifications stay with the desktop app.",
+    ],
+    notes: [
+      "See docs/local-viewer-plan.md for the endpoint contract and guards.",
     ],
   },
 ];
