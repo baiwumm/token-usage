@@ -6,6 +6,22 @@
 > 0.4.x 之前的条目为压缩摘要；细节与当时的验收记录见 `docs/cli-release.md`
 > 与 `docs/archive/`。
 
+## 0.9.1
+
+2026-11-30。0.9.0 同日补丁：查看器观感与语义对齐桌面端。实装 0.9.0 的用户建议升级。
+
+- **主题底色修复**：查看器 `index.html` 缺桌面端同款的首帧主题引导脚本与 body
+  主题类（`bg-background` 等），亮色模式 body 落浏览器纯白而非 HeroUI 主题 token，
+  且首帧有闪白；已逐字镜像并在暗/亮双态实测（暗 `oklch(0.12…)` / 亮 `oklch(0.97…)`）。
+- **字体对齐**：补 Maple Mono CN 自托管字体（与桌面端同一 woff2 子集，1.7 MiB，
+  unicode-range 逐字一致），整页等宽渲染与桌面端同貌；npm 包体积相应增大
+  （tarball ~1.4 MB → ~3 MB）。
+- **favicon**：补 logo 图标，浏览器标签页不再落默认图标。
+- **缺文件语义**：tracker 文件不存在（如首次 pause 前的 `pause.flag.json`、全新
+  机器）此前返回 500，现对齐桌面端 `NotFound → Ok(None)` 语义返回 200
+  （full/head 体 `{text: null}`、tail 体 `null`），前端行为不变、服务端日志不再
+  刷 500。
+
 ## 0.9.0
 
 2026-11-30。新增 `tokenusage start` 本地查看器：本机起一个只绑回环的 HTTP 服务，在浏览器里
