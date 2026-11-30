@@ -1,6 +1,10 @@
 @import "tailwindcss";
 @import "@heroui/styles";
 
+/* 监控 UI 源码在共享包 packages/monitor-ui（workspace 符号链接），
+   Tailwind 4 自动探测不扫 workspace 链接包，显式声明扫描源。 */
+@source "../../../../packages/monitor-ui/src";
+
 @custom-variant dark (&:is(.dark *));
 
 /*

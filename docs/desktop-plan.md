@@ -60,9 +60,12 @@ webview 用 localStorage 缓存「这台机器配过对」以免每次启动跑 
 - **组件命名与 web 同一登记制、同一后缀集合**（见 `AGENTS.md`「目录与命名」）；容器用记
   `-body` / `-skeleton` / `-strip` / `-card(s)` / `-section` / `-bar` / `-row` / `-table` /
   `-dialog` / `-header` / `-states` / `-icon` / `-note` / `-tooltip` / `-filter` / `-helpers` /
-  `-filters` / `use-*`。新增后缀角色先回写本节再使用。跨页共享件放 `src/components/` 根，拆分
-  目录用 `index.tsx` 收口。
-- 入口件 `src/app.tsx`；`src/lib/` 与 `src/styles/` 为纯逻辑，不在后缀集合内。
+  `-filters` / `use-*`。新增后缀角色先回写本节再使用。拆分目录用 `index.tsx` 收口。
+- **组件位置（2026-11-30 迁移后）**：监控 UI 源码（`components/monitor|pairing|sessions|share-card`、
+  根级共享件、hooks、`lib/`）在共享包 `packages/monitor-ui`，桌面端与 CLI 查看器共用；桌面壳层
+  只留 `src/app.tsx` / `src/main.tsx` / `src/styles/` 与 `hooks/use-window-geometry.ts`，经
+  barrel `@token-usage/monitor-ui` 引用。本节登记制对两个包一视同仁。
+- 入口件 `src/app.tsx`；monitor-ui 的 `src/lib/` 与桌面端 `src/styles/` 为纯逻辑，不在后缀集合内。
 - 字体复用 web 的 Maple Mono CN 自托管子集（复制到 `public/fonts/`，零新依赖）。
 
 ## 5. 依赖
