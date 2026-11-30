@@ -1,0 +1,55 @@
+/* viewer SPA 样式（docs/local-viewer-plan.md §1）：镜像桌面端
+   apps/desktop/src/styles/app.css 的主题 token——HeroUI 基座、暗色变体、
+   热力图档位与图表色板逐条一致，保证两端口渲染同貌。差异两处：
+   1) 无 Maple Mono CN 自托管字体（npm 包不携带 woff2，落系统字体栈）；
+   2) @source 指向包内 src（非 workspace 链接场景，自动探测亦可覆盖）。 */
+@import "tailwindcss";
+@import "@heroui/styles";
+
+@source "../";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+	--font-sans: system-ui, Avenir, Helvetica, Arial, sans-serif;
+	--font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* 活动热力图档位（web globals.css 同款）与图表色板 token。 */
+:root {
+	--heatmap-0: var(--default);
+	--heatmap-1: oklch(from var(--accent) calc(l + 0.3) calc(c * 0.25) h);
+	--heatmap-2: oklch(from var(--accent) calc(l + 0.15) calc(c * 0.45) h);
+	--heatmap-3: oklch(from var(--accent) l calc(c * 0.7) h);
+	--heatmap-4: oklch(from var(--accent) calc(l - 0.12) c h);
+	--color-chart-1: #0485f7;
+	--color-chart-2: #4fbd91;
+	--color-chart-3: #f0a12b;
+	--color-chart-4: #8b6ee8;
+	--color-chart-5: #e45b55;
+	--color-chart-6: #d65791;
+	--color-chart-7: #20a5a5;
+	--color-chart-8: #7e8797;
+}
+
+.dark {
+	--heatmap-0: var(--default);
+	--heatmap-1: oklch(from var(--accent) calc(l - 0.25) calc(c * 0.35) h);
+	--heatmap-2: oklch(from var(--accent) calc(l - 0.12) calc(c * 0.6) h);
+	--heatmap-3: oklch(from var(--accent) l calc(c * 0.8) h);
+	--heatmap-4: oklch(from var(--accent) calc(l + 0.15) c h);
+	--color-chart-1: #48a7ff;
+	--color-chart-2: #62cfa4;
+	--color-chart-3: #f4b64c;
+	--color-chart-4: #aa91f2;
+	--color-chart-5: #f07872;
+	--color-chart-6: #e776aa;
+	--color-chart-7: #45bdbd;
+	--color-chart-8: #a0a8b6;
+}
+
+@layer components {
+	.select__value {
+		@apply min-w-0 truncate;
+	}
+}

@@ -61,3 +61,8 @@ supabase/.temp/
 # landing docs site: fumadocs-mdx typegen (build artifact; doc content in
 # apps/landing/src/content/docs/ is committed source, NOT generated)
 apps/landing/.source/
+
+# CLI 本地查看器（docs/local-viewer-plan.md）：monitor-ui 构建产物与
+# 发版时复制进 npm 包的 vendor 副本均为构建产物，不进 git（CI 发版时生成）
+packages/monitor-ui/dist/
+packages/cli/vendor/

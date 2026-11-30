@@ -12,6 +12,7 @@
 | `admin/achievement-assets/generate.mjs` | 成就徽章出图流水线（MiniMax → QA → 圆形裁切 → 量化） | 新增/重做成就插画，见同目录 `README.md` |
 | `admin/desktop-assets/generate.mjs` | 桌面端图标与托盘素材生成 | 改桌面端品牌资产时 |
 | `admin/desktop-release/assemble-updater-manifest.mjs` | 组装桌面端 updater 清单（`desktop-latest/latest.json`） | `release-desktop.yml` 发版时调用 |
+| `admin/build-viewer.mjs` | 构建 monitor-ui viewer SPA 并复制进 `packages/cli/vendor/monitor-ui`（`pnpm build:viewer`） | 本地跑 `tokenusage start` 前；`release-cli.yml` 发版时以同一逻辑内联执行 |
 | `selfhost/verify-two-device.cjs` | 两台采集机的聚合对账（契约端点 vs 表级真值） | 怀疑跨设备汇总漂移时 |
 | `selfhost/verify-cross-device.cjs` | 跨设备去重与账户级来源的对账 | 同上，覆盖 cursor 账户级来源 |
 

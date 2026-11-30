@@ -141,10 +141,12 @@ CSV / PNG 导出与页内链接在前端自足（Blob 下载 / `window.open`）�
 
 - `release-cli.yml`：publish 前构建 `@token-usage/monitor-ui`（vite build）→ 复制
   `dist/` → `packages/cli/vendor/monitor-ui/`（gitignore，不进 git 只进 npm 包，
-  `files` 增 `"vendor/"`）。
+  `files` 增 `"vendor/"`）。本地同逻辑一条命令：`pnpm build:viewer`
+  （`scripts/admin/build-viewer.mjs`）。
 - 版本：CLI minor bump（0.9.0，新子命令）；desktop 不因迁移单独发版（纯重构零行为
   变化），随下个功能版带出。
-- 包体积：vendor dist 预期 gzip 后几百 KB 级；P2 落地后实测复核。
+- 包体积（实测 2026-11-30）：vendor 3 文件、落盘 2.3 MiB；JS gzip ≈ 462 KiB +
+  CSS gzip ≈ 47 KiB，tarball 增量 ~0.5 MB。
 
 ## 8. 明确不做（v1）
 
