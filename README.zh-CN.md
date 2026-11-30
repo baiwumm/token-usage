@@ -88,6 +88,7 @@ Token Usage 读的是 AI 工具本来就写在磁盘上的日志：不挂代理�
 | --- | --- | --- |
 | Web | [`apps/web`](apps/web) | Next.js 16 App Router + React 19 + HeroUI 3 + Tailwind CSS 4 + recharts |
 | 采集 CLI | [`packages/cli`](packages/cli) | Node.js ≥ 22.19，npm `tokenusage-cli` |
+| 监控 UI | [`packages/monitor-ui`](packages/monitor-ui) | React 19 监控 UI 源码，桌面端与 `tokenusage start` 共用 |
 | 落地页 | [`apps/landing`](apps/landing) | Next.js 16 静态导出（单页营销站） |
 | 桌面端 | [`apps/desktop`](apps/desktop) | Tauri 2 + React 19 + HeroUI 3（托盘伴生工具） |
 | 数据 | `supabase/` | Supabase Auth + Postgres，迁移按时间戳顺序执行 |
@@ -100,7 +101,9 @@ token-usage/
 │   ├── web/          # 仪表盘 + CLI 契约层（src/ 目录结构）
 │   ├── landing/      # token-usage.cc 官方落地页（静态导出）
 │   └── desktop/      # 桌面端托盘伴生工具（Tauri 2）
-├── packages/cli/     # 采集 CLI（npm: tokenusage-cli）
+├── packages/
+│   ├── cli/          # 采集 CLI（npm: tokenusage-cli）
+│   └── monitor-ui/   # 监控 UI 共享源码（桌面端 + CLI 本地查看器）
 ├── supabase/         # Postgres 迁移（按时间戳顺序）
 ├── scripts/          # 运维脚本（索引见 scripts/README.md）
 ├── docs/             # 需求真源 / API 契约 / UI 规范 / 部署与运维手册
@@ -125,6 +128,7 @@ npm install -g tokenusage-cli
 tokenusage init          # 扫描本地 AI 工具日志、装用量 hook、注册每小时自动采集的计划任务
 tokenusage device-login  # 输出配对码，浏览器打开 /device 批准（15 分钟内有效）
 tokenusage sync          # 立即上报一次；--watch 常驻
+tokenusage start         # 在浏览器看本机监控盘（仅回环，Ctrl+C 停止）
 ```
 
 本地日志只读，只上报用量元数据（prompt、对话正文、绝对路径、会话标题一律不采集）。

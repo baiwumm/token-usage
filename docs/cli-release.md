@@ -33,6 +33,9 @@ npm 包 `tokenusage-cli`（命令 `tokenusage`）的发布流程。机制由
 - GitHub Release 正文取自 CHANGELOG；
 - 镜像同步：`curl https://registry.npmmirror.com/tokenusage-cli/latest` 确认 npmmirror 已跟进，
   再让采集机升级（Volta 调用 npm 时用机器默认源，`--registry` 不生效，镜像未同步会报 `ETARGET`）；
+- 包含查看器改动的版本，装完随手验一次 `npm view tokenusage-cli dist.tarball` 对应包能跑
+  `tokenusage start --no-open --port 0`（vendor 的 UI 产物由 `release-cli.yml` 的
+  `Build viewer UI into vendor` 步骤在 publish 前生成，缺了会报 vendor 缺失）；
 - 采集机升级后跑 `tokenusage init --yes --no-integrations --no-open` 刷新运行时副本，再
   `tokenusage doctor`（应全 OK）与 `tokenusage reconcile --days 7`（应 OK 且退出码 0）。
 

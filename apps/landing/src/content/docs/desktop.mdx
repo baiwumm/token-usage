@@ -26,5 +26,11 @@ description: Windows 托盘伴生工具：本地监控盘、今日用量、一�
 [desktop-plan.md](https://github.com/baiwumm/token-usage/blob/main/docs/desktop-plan.md)。
 </Callout>
 
+<Callout title="macOS / Linux">
+桌面端目前只有 Windows 安装包。macOS 与 Linux 上要查看本机数据，用 CLI 的本地查看器：
+`tokenusage start`——同一份监控 UI、同样只读本地数据，只是不开托盘、不常驻。
+见 [CLI 采集端](/docs/cli/)。
+</Callout>
+
 桌面端只做**本机视角**：热力图等卡片口径是本机数据，与 web 端的账户聚合数字
 （多设备去重）天然不同，这是设计而非 bug。

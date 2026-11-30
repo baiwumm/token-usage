@@ -55,6 +55,7 @@ people's. A stranger can request a pairing code, but without an account they can
 | `tokenusage reconcile` | Read-only check: local `queue.jsonl` last-wins baseline vs. this device's cloud buckets, compared per `(hour_start, source, model)`. Exits 1 on drift |
 | `tokenusage pause` / `resume` | Pause/resume automatic collection — scheduled task, hooks and `--watch` all go quiet; manual `sync` still works |
 | `tokenusage status` | Local state: base URL, token, device identity, collection state, queue backlog, last parse/upload times |
+| `tokenusage start` | Serve the monitor UI in the browser from local tracker files (loopback only, one-off URL token, Ctrl+C to stop) |
 | `tokenusage doctor` | Health check (runtime, network, tool configs, task degradation); non-zero exit on critical issues |
 | `tokenusage diagnostics` | Export diagnostics JSON (home directory paths redacted to `~`) |
 | `tokenusage sessions` | Export local session analysis (JSON/CSV, metadata only) |
@@ -124,6 +125,15 @@ Available `--source` ids are listed by `tokenusage sync --help`.
 | `device-login` | `--json`, `--base-url <url>`, `--dashboard-url <url>`, `--anon-key <key>` / `--anon-key-file <path>` |
 </details>
 
+<details>
+<summary><code>start</code></summary>
+
+| Flag | Meaning |
+| --- | --- |
+| `--port <n>` | Preferred port (default 8420, `+1` on conflict, `0` = random; `TOKENUSAGE_VIEWER_PORT` as env fallback) |
+| `--no-open` | Do not open the browser automatically |
+</details>
+
 ### Reconcile without re-scanning
 
 ```bash
@@ -179,6 +189,24 @@ tokenusage status           # current state
 
 - Automatic runs log JSONL to `~/.tokenusage/tracker/logs/sync.log` (fields such as `phase`,
   `status`, `parsed_files`, `buckets`, `inserted`, `pending_bytes`; rotated at 1 MiB).
+
+## `start`: local viewer in the browser
+
+```bash
+tokenusage start                # serve on 127.0.0.1:8420 and open the browser
+tokenusage start --port 0       # random free port
+tokenusage start --no-open      # do not open the browser
+```
+
+- Serves the same monitor UI source as the desktop app (`packages/monitor-ui`) straight from the
+  local tracker files: today / 7 / 30 / all-time, projects, sessions, collector health, one-click
+  sync / pause / resume / doctor, device pairing and CSV / PNG export.
+- Loopback only (`127.0.0.1`) with a per-run random token in the URL path (`/t/<token>/`); the
+  token is never written to disk and expires when the process exits.
+- Foreground viewer: `Ctrl+C` stops it. Tray, autostart and background notifications stay with the
+  desktop app — which is also why macOS / Linux get local data viewing from `start`.
+- Endpoint contract and security guards: `docs/local-viewer-plan.md`. Running from a repository
+  checkout needs the UI build first (`pnpm build:viewer`).
 
 ## Run reports
 

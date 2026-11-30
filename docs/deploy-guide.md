@@ -205,7 +205,9 @@ CLI 机制速查（完整说明见 `packages/cli/README.md`）：
   停止 = 终止进程，队列与水位已落盘；
 - `tokenusage init`：注册每小时自动采集（Windows 计划任务 / macOS launchd / Linux systemd user
   timer）并维护自包含运行时副本；**升级 CLI 或切换 Node 版本后必须重跑**；
-- `tokenusage status` / `doctor` / `reconcile --days 7`：自查令牌、队列、各工具接入与逐键对账。
+- `tokenusage status` / `doctor` / `reconcile --days 7`：自查令牌、队列、各工具接入与逐键对账；
+- `tokenusage start`：本地查看器，浏览器看这台机器的监控盘（仅 127.0.0.1 + 一次性 URL token，
+  前台运行，Ctrl+C 即停）——不配桌面端也能查本机数据。
 
 **完成条件**：`/settings` 设备列表出现该机器，`/sync-runs` 有采集记录。
 

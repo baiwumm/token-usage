@@ -42,6 +42,7 @@ tokenusage sync --drain    # 首次/积压补传（更大的批处理预算）
 | `tokenusage reconcile` | 只读对账：本地 `queue.jsonl` 的 last-wins 基线 vs 云端该设备的桶明细，按 `(hour_start, source, model)` 逐键比对，有漂移退出码 1 |
 | `tokenusage pause` / `resume` | 暂停/恢复自动采集：定时任务、hook、`--watch` 全部静默停手，手动 `sync` 不受影响 |
 | `tokenusage status` | 本地状态：Base URL、令牌、设备身份、采集状态、队列积压、最近解析/上传时间 |
+| `tokenusage start` | 起本地查看器：在浏览器看监控盘（仅回环、一次性 URL token，Ctrl+C 停止） |
 | `tokenusage doctor` | 体检（运行时 / 网络 / 各工具配置 / 计划任务是否降级），critical 时退出码非 0 |
 | `tokenusage diagnostics` | 诊断信息导出（家目录路径脱敏为 `~`） |
 | `tokenusage sessions` | 本地导出会话分析（JSON/CSV，元数据级） |
@@ -174,6 +175,23 @@ tokenusage status           # 查看当前采集状态
   `{ts,msg,...}`，带 `phase` / `status` / `parsed_files` / `buckets` / `inserted` /
   `skipped` / `pending_bytes` 等字段，方便 `jq` 过滤；1 MiB 滚动一代），不依赖终端
   重定向。前台终端输出仍是人类可读行。
+
+## `start`：浏览器里的本地查看器
+
+```bash
+tokenusage start                # 在 127.0.0.1:8420 起服务并打开浏览器
+tokenusage start --port 0       # 随机空闲端口
+tokenusage start --no-open      # 不自动打开浏览器
+```
+
+- 与桌面端共用同一份监控 UI 源码（`packages/monitor-ui`），直接读本机 tracker 文件：
+  今日 / 7 天 / 30 天 / 全部、项目、会话、采集健康度、一键 sync / pause / resume / doctor、
+  设备配对与 CSV / PNG 导出。
+- 只绑回环（`127.0.0.1`），URL 路径里带一次性随机 token（`/t/<token>/`）；token 不落盘，
+  进程退出即失效。
+- 前台进程：`Ctrl+C` 停止。托盘常驻、开机自启、后台通知仍归桌面端——这也是 macOS / Linux
+  用户查看本机数据的入口。
+- 契约与安全守卫见 `docs/local-viewer-plan.md`；在仓库里跑需先构建 UI（`pnpm build:viewer`）。
 
 ## 运行记录上报
 

@@ -27,6 +27,7 @@ tokenusage sync          # 手动一轮：解析 → 入队 → 上传
 | `sync` | 解析本地日志 → 上报小时桶 + 会话元数据；`--drain` 首轮积压补传 |
 | `status` | 本地状态：设备身份、采集状态、队列积压、最近上传时间 |
 | `doctor` | 体检：运行时 / 网络 / 各工具配置 / 计划任务是否降级 |
+| `start` | 本地查看器：浏览器打开本机监控盘（仅回环、一次性 URL token，Ctrl+C 停止） |
 | `status --limits` | 各家订阅限额面板（Codex / Cursor / Qoder / WorkBuddy 等） |
 | `reconcile --days 7` | 只读对账：本地基线 vs 云端逐桶比对，有漂移退出码 1 |
 | `pause` / `resume` | 暂停 / 恢复自动采集（定时任务、hook、`--watch` 全部静默） |
@@ -42,6 +43,23 @@ tokenusage sync          # 手动一轮：解析 → 入队 → 上传
 逐条报出来；`sources.coverage` 段会列出每个来源最近 30 天的采集情况（闲置超 7 天
 的源单列为 silent，属正常停写）。要堆栈加 `--debug`。
 </Callout>
+
+## 本地查看器
+
+不想开 web 仪表盘、也不想装桌面端时，用本地查看器直接看这台机器：
+
+```bash
+tokenusage start                # 在 127.0.0.1:8420 起服务并打开浏览器
+tokenusage start --port 0       # 随机空闲端口
+tokenusage start --no-open      # 不自动打开浏览器
+```
+
+- 与桌面端共用同一份监控 UI 源码，直接读 `~/.tokenusage` 下的本地 tracker 文件，不走云端；
+  今日 / 7 天 / 30 天 / 全部、项目、会话、采集健康度、一键 sync / pause / resume / doctor、
+  设备配对、CSV / PNG 导出都在。
+- 只绑 `127.0.0.1`，URL 路径里带一次性随机 token；token 不落盘，进程退出即失效。
+- 前台进程，关终端或 `Ctrl+C` 就停；托盘常驻 / 开机自启 / 后台通知仍是
+  [桌面端](/docs/desktop/) 的职责。macOS 与 Linux 目前只有这个入口。
 
 采集端完整参数与边界见
 [CLI README](https://github.com/baiwumm/token-usage/blob/main/packages/cli/README.md)。

@@ -92,6 +92,7 @@ control.
 | --- | --- | --- |
 | Web | [`apps/web`](apps/web) | Next.js 16 App Router + React 19 + HeroUI 3 + Tailwind CSS 4 + recharts |
 | Collector CLI | [`packages/cli`](packages/cli) | Node.js ≥ 22.19, npm `tokenusage-cli` |
+| Monitor UI | [`packages/monitor-ui`](packages/monitor-ui) | React 19 monitor UI source shared by the desktop app and `tokenusage start` |
 | Site | [`apps/landing`](apps/landing) | Next.js 16 static export (single-page site) |
 | Desktop | [`apps/desktop`](apps/desktop) | Tauri 2 + React 19 + HeroUI 3 (tray companion) |
 | Data | `supabase/` | Supabase Auth + Postgres, migrations applied in filename order |
@@ -104,7 +105,9 @@ token-usage/
 │   ├── web/          # dashboard + collector contract endpoints
 │   ├── landing/      # token-usage.cc marketing site (static export)
 │   └── desktop/      # Tauri 2 tray companion
-├── packages/cli/     # collector CLI (npm: tokenusage-cli)
+├── packages/
+│   ├── cli/          # collector CLI (npm: tokenusage-cli)
+│   └── monitor-ui/   # monitor UI shared by the desktop app and the CLI local viewer
 ├── supabase/         # Postgres migrations (timestamp order, idempotent)
 ├── scripts/          # ops scripts (index in scripts/README.md)
 ├── docs/             # requirements, contracts, UI spec, deploy and runbooks
@@ -129,6 +132,7 @@ npm install -g tokenusage-cli
 tokenusage init          # scan local AI tool logs, install the usage hook, register the hourly task
 tokenusage device-login  # print a pairing code, approve it in the browser at /device
 tokenusage sync          # report once; --watch keeps it resident
+tokenusage start         # browse this machine's usage locally (loopback only, Ctrl+C to stop)
 ```
 
 Logs are read-only and only usage metadata leaves the machine (never prompts, message
