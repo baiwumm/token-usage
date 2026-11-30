@@ -22,6 +22,7 @@
 | 配对 | `/device` | 页面批准 CLI 配对码 |
 | 公开页 | `/u/<token>` | **公开**（无需登录）：每用户一份的账户级用量页，凭**公开页令牌**（`tu_page_`，独立于徽章令牌）访问；独立开关控制可达性（关 = 404），规范见 `docs/badge.md` |
 | CLI API | `/api/functions/token-usage-*` | CLI 面 9 端点 + Dashboard 面若干端点（`docs/cli-contract.md` §0 索引） |
+| 本地查看器 | `tokenusage start`（CLI 子命令） | 本机起回环 HTTP 服务（仅 127.0.0.1 + 一次性随机 token 路径）伺服监控 UI，与桌面端共享 `packages/monitor-ui` 源码；本地 tracker 只读 + CLI 命令白名单子进程 + 设备配对 + CSV/PNG 导出 + 页面打开期间浏览器通知；契约与安全守卫见 `docs/local-viewer-plan.md` |
 | 公开徽章 API | `/api/badge` | 公开 SVG 徽章端点（徽章令牌即凭证，一行一枚，≤10 枚），规范见 `docs/badge.md` |
 | 仪表盘内部 API | `/api/app/*` | 应用自有接口（非契约面，随 UI 自由演进） |
 | 产品官网 | token-usage.cc | 仓库内 `apps/landing`：静态导出站（营销首页 + `/docs` 文档区），暗色单主题、中文单语、`output: "export"`；托管于腾讯云 EdgeOne Pages，对外口径为 Vercel；接线见 `apps/landing/README.md` |
@@ -51,7 +52,10 @@ CLI API 外，所有页面未登录一律重定向到登录页，重定向须保
 - **上游不移植的功能**：Limits（provider 配额）、Skills（本地技能市场）、Cloud / Leaderboard /
   Pet / Widgets / IP check——它们依赖云端、桌面端或本地 CLI 文件，自托管 Web 没有独立数据源。
 - **桌面端**只做本机采集视角监控与 CLI 操作台（`apps/desktop`），不复制 web 仪表盘，不做成本与
-  账号成就。
+  账号成就。macOS / Linux 桌面版推迟不立项（2026-11-30），本机数据查看由 CLI `tokenusage start`
+  本地查看器覆盖（`docs/local-viewer-plan.md`）。
+- **本地查看器**是有意的前台进程：不做托盘常驻、开机自启、后台通知与应用内更新器（均为桌面端
+  职责）；仅绑回环、无账号体系与远程访问；不做 daemon。
 - 讨论中出现的新想法一律记入 backlog，不进当前范围。
 
 ## 角色与权限

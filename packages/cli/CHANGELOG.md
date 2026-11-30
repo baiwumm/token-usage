@@ -6,6 +6,25 @@
 > 0.4.x 之前的条目为压缩摘要；细节与当时的验收记录见 `docs/cli-release.md`
 > 与 `docs/archive/`。
 
+## 0.9.0
+
+2026-11-30。新增 `tokenusage start` 本地查看器：本机起一个只绑回环的 HTTP 服务，在浏览器里
+打开与桌面端同源的监控 UI（今日 / 7 天 / 30 天 / 全部、项目、会话、采集健康度、设备配对、
+CSV/PNG 导出）。macOS / Linux 与 Windows 同一 npm 产物，无需桌面端即可查看本机采集状态
+（`docs/local-viewer-plan.md`）。
+
+- **`tokenusage start`**：`--port <n>`（默认 8420，占用顺延，`--port 0` 随机；环境变量
+  `TOKENUSAGE_VIEWER_PORT`）/ `--no-open`。前台进程，Ctrl+C 退出即失效；不做托盘、自启与
+  后台通知——常驻是桌面端（`apps/desktop`）的职责。
+- **一次性入口**：URL 形如 `http://127.0.0.1:<port>/t/<token>/`，token 每次启动随机生成、
+  不落盘、进程退出即失效；Host 头校验（防 DNS rebinding）+ tracker 路径逃逸拒绝 +
+  CLI 命令白名单（与桌面端同一张表）三重守卫，零 CORS 头、仅回环绑定。
+- **数据面只读**：tracker 文件整读 8 MiB 上限、队列容量墙自动降级 2 MiB 尾窗（语义与桌面端
+  逐条对齐）；`run_cli` 仅放行 sync / status / doctor / reconcile / pause / resume /
+  project-profiles；设备配对走服务进程内桥接。
+- **UI 与桌面端同源**：共享包 `packages/monitor-ui`（本版起监控 UI 源码自 `apps/desktop`
+  迁出共享，桌面端行为零变化）；托盘联动、开机自启、应用内更新在浏览器查看器中自动隐藏。
+
 ## 0.8.0
 
 2026-11-26。新增 freebuff（Freebuff CLI / codebuff 后继）账户级用量采集，账户级

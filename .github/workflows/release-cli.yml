@@ -76,6 +76,12 @@ jobs:
       - name: Verify (web lint/typecheck/build + CLI tests)
         run: pnpm verify
 
+      # 本地查看器的 UI 产物不进 git（.gitignore）：publish 前从同 commit
+      # 构建并复制进 packages/cli/vendor/monitor-ui（docs/local-viewer-plan.md
+      # §7）。npm files 已含 "vendor/"，缺了它 start 命令会报 vendor 缺失。
+      - name: Build viewer UI into vendor
+        run: node scripts/admin/build-viewer.mjs
+
       - name: Ensure npm supports Trusted Publishing
         # Trusted Publishing 要求 npm ≥ 11.5.1；setup-node 的 Node 24 自带 npm 10.x
         run: npm install -g npm@^11.5.1

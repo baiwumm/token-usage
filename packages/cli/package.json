@@ -1,6 +1,6 @@
 {
   "name": "tokenusage-cli",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Self-hosted AI token usage tracker for Claude Code, Codex, Cursor and 40+ other AI coding tools: one account, many machines, your own Supabase.",
   "keywords": [
     "token-usage",
@@ -38,6 +38,7 @@
   "files": [
     "bin/",
     "src/",
+    "vendor/",
     "CHANGELOG.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
