@@ -43,13 +43,16 @@ function resolveTrackerRelPath(trackerDir, relPath) {
   if (typeof relPath !== "string" || relPath.length === 0) {
     throw new GuardError("file parameter is required", 400, "bad_request");
   }
-  if (relPath.includes("\0")) {
+  // 反斜杠在白名单 rel path 里从不出现（UI 只发正斜杠：queue.jsonl、
+  // logs/sync.log、session.queue.jsonl…），且它在 POSIX 上是合法文件名字符、
+  // 在 Windows 上是分隔符——平台语义劈叉，一律拒绝而不是解释。
+  if (relPath.includes("\0") || relPath.includes("\\")) {
     throw new GuardError("file parameter is invalid", 400, "bad_request");
   }
-  const normalized = path.normalize(relPath);
-  // Windows 盘符与 UNC 前缀按绝对路径成分拒绝；normalize 后的 ".." 段由
-  // 落点检查兜底（盘符也可能被 normalize 保留为 "x:\..."）。
-  if (/^([a-zA-Z]:|\\\\|\/)/.test(normalized)) {
+  // POSIX 语义下校验（relPath 已保证无反斜杠），显式 ".." 段拒绝先于
+  // resolve 落点检查（后者在同一平台语义里兜底）。
+  const normalized = path.posix.normalize(relPath);
+  if (/^(?:[a-zA-Z]:|\/)/.test(normalized) || normalized.split("/").includes("..")) {
     throw new GuardError("file parameter escapes the tracker directory", 403, "forbidden");
   }
   const root = path.resolve(trackerDir);

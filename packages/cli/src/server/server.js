@@ -106,12 +106,14 @@ function createViewerServer(options) {
         sendError(res, 403, "forbidden");
         return;
       }
-      // 守卫 2：随机 token 路径段。
-      const subPath = matchTokenPath(new URL(req.url, "http://127.0.0.1").pathname, token);
-      if (subPath === null) {
+      // 守卫 2：随机 token 路径段。客户端拼接可能带出重复斜杠
+      // （"<token>/" + "/api/…"），归并后再路由。
+      const rawSubPath = matchTokenPath(new URL(req.url, "http://127.0.0.1").pathname, token);
+      if (rawSubPath === null) {
         sendError(res, 403, "forbidden");
         return;
       }
+      const subPath = rawSubPath.replace(/\/{2,}/g, "/");
       try {
         if (subPath === "/api" || subPath.startsWith("/api/")) {
           const query = new URL(req.url, "http://127.0.0.1").searchParams;
