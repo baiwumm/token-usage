@@ -7,6 +7,10 @@
 @import "@heroui/styles";
 
 @source "../";
+/* index.html 的 body 类（bg-background 等）也要进扫描，否则 body 落浏览器
+   默认底色而非 HeroUI 主题 token——桌面端靠其自动探测覆盖自身 index.html，
+   viewer 的 @source 收窄后必须显式补上。 */
+@source "../../index.html";
 
 @custom-variant dark (&:is(.dark *));
 
