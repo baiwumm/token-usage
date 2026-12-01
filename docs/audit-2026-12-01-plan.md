@@ -94,10 +94,10 @@
   - **要点**：用 `ref` 保存 `currentVersion` 稳定 `checkForUpdates` 引用，并将 `startupPending` 守卫移入定时器回调内；补充单测覆盖挂载后 `getVersion()` 解析与 StrictMode 双调用场景。
   - **完成记录**：修复已落地（版本走 `currentVersionRef`、`checkForUpdates` deps 收空、一次性守卫移入定时器回调）。`tsc --noEmit` + `pnpm verify` 全绿。**待确认（记入 D7）**：hook 级单测需 jsdom + @testing-library/react 新 devDeps（桌面 vitest 现为纯 node 环境且 `passWithNoTests`），按 AGENTS 约束 2 需操作者批准依赖预算后再补（建议随 T2.6/T4.4 一并处理）。
 
-- [ ] **T1.8** `[P1-8]` 修复 `monitor-ui` `TrendCard` 日期标签切片条件写反
+- [x] **T1.8** `[P1-8]` 修复 `monitor-ui` `TrendCard` 日期标签切片条件写反（2026-12-01，`f049917`）
   - **涉及文件**：`packages/monitor-ui/src/components/monitor/trend-card.tsx`
   - **要点**：将 `point.key.length === 7` 改为 `point.key.length === 10`（使 `YYYY-MM-DD → MM-DD`，保留 `YYYY-MM` 完整年份）；补充单测。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。`toTrendPoint` 抽取为登记后缀的纯函数模块 `trend-card-helpers.ts`（-helpers.ts）并改判断为 `length === 10`；新增 3 单测（日键压缩 MM-DD、月键保留年份跨年不碰撞、逐字段映射），组件改从 helpers 导入。tsc + vitest（3 过）+ `pnpm verify` 全绿。
 
 - [ ] **T1.9** `[P1-9]` 加固 `decompressBuiltinZstd` 防止解压炸弹 OOM
   - **涉及文件**：`packages/cli/src/lib/rollout.js`、`packages/cli/test/`
@@ -306,3 +306,4 @@
 | 2026-12-01 | T1.5 | `ae7af7c` | http-transport.test.ts（2 过）/ pnpm verify 全绿 | 映射落在 transport 适配层，双端契约零变更 |
 | 2026-12-01 | T1.6 | `a865c82` | cargo clippy/test（19 过）/ pnpm verify 全绿 | 序列化单测同时断言 camelCase 存在与 snake_case 缺席 |
 | 2026-12-01 | T1.7 | `1ee1e3b` | tsc --noEmit / pnpm verify 全绿 | hook 级单测依赖 jsdom+testing-library 审批，记入决策 D7 随 T2.6 处理 |
+| 2026-12-01 | T1.8 | `f049917` | trend-card-helpers.test.ts（3 过）/ tsc / pnpm verify 全绿 | 抽取走登记后缀 -helpers.ts，node 环境可直接单测 |
