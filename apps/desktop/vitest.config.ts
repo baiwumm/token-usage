@@ -6,9 +6,8 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     environment: "node",
-    // 纯逻辑测试已随监控 UI 迁往 packages/monitor-ui；壳层暂无测试，
-    // vitest 空跑放行（迁移后门禁仍保持 lint/tsc/test/build 四段）。
-    passWithNoTests: true,
+    // 壳层 node 环境可测 transport 契约与纯逻辑（T2.6 起）；React hook 级
+    // 测试需 jsdom + @testing-library/react（决策 D7，待批准后再入）。
   },
   resolve: {
     alias: {
