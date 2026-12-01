@@ -209,6 +209,44 @@ test("claude session: a trailing partial line is not committed until complete", 
   assert.equal(cursors.files[file].offset, Buffer.byteLength(completeLine + grownLine));
 });
 
+// T3.5（2026-12-01 审计）：parseClaudeFile 缺了 codex/copilot 的尾行纪律——
+// 无 LF 且已完整解析的末行不提交 offset，生产者省略尾换行时游标永远落后于
+// 文件大小，每次 sync 全尾重扫、去重哈希淘汰后的行重复计数。
+test("claude session: a final complete-JSON line without LF commits its offset", async () => {
+  const queuePath = path.join(tmpDir, "queue.jsonl");
+  const file = path.join(tmpDir, "session-1.jsonl");
+  const line1 = claudeAssistantLine({ id: "msg_1", ts: "2026-11-21T10:00:00.000Z", input: 10, output: 5 }) + "\n";
+  const line2 = claudeAssistantLine({ id: "msg_2", ts: "2026-11-21T10:05:00.000Z", input: 15, output: 6 }); // no trailing LF
+  fs.writeFileSync(file, line1 + line2);
+
+  const cursors = { files: {} };
+  const first = await parseClaudeIncremental({
+    projectFiles: [file],
+    cursors,
+    queuePath,
+    source: "claude",
+  });
+  assert.equal(first.eventsAggregated, 2);
+  assert.equal(
+    cursors.files[file].offset,
+    Buffer.byteLength(line1 + line2),
+    "an unterminated but complete final line advances the cursor to file size",
+  );
+
+  // A producer appending the LF plus a new turn must not double-count msg_2:
+  // the cursor already sits past it, and the dedup horizon never sees it.
+  const line3 = claudeAssistantLine({ id: "msg_3", ts: "2026-11-21T10:10:00.000Z", input: 20, output: 8 }) + "\n";
+  fs.writeFileSync(file, line1 + line2 + "\n" + line3);
+  const second = await parseClaudeIncremental({
+    projectFiles: [file],
+    cursors,
+    queuePath,
+    source: "claude",
+  });
+  assert.equal(second.eventsAggregated, 1, "only the genuinely new turn counts");
+  assert.equal(cursors.files[file].offset, Buffer.byteLength(line1 + line2 + "\n" + line3));
+});
+
 test("kimi wire: a trailing partial line is not committed until complete", async () => {
   const queuePath = path.join(tmpDir, "queue.jsonl");
   const file = path.join(tmpDir, "wire.jsonl");
