@@ -356,6 +356,27 @@ type CacheEntry = {
 
 const cache = new Map<string, CacheEntry>();
 
+// Cache eviction (T3.1, audit 2026-12-01): expired entries used to linger
+// until the same key was re-hit, and avatar entries can pin a ~512 KB data
+// URI each. Sweep expired keys and bound the entry count on access (same
+// shape as account-data.ts's pruneCache). Under a flood the size cap may
+// evict a fresh in-flight entry — the fail-safe direction is a refetch.
+function pruneBadgeCache<T extends { expiresAt: number }>(
+  cacheMap: Map<string, T>,
+  now: number,
+  maxEntries: number,
+): void {
+  for (const [key, entry] of cacheMap) {
+    if (entry.expiresAt <= now) cacheMap.delete(key);
+  }
+  while (cacheMap.size > maxEntries) {
+    const oldest = cacheMap.keys().next().value;
+
+    if (oldest === undefined) break;
+    cacheMap.delete(oldest);
+  }
+}
+
 function badgeCacheDisabled(): boolean {
   return process.env.TOKEN_USAGE_USAGE_CACHE === "off";
 }
@@ -391,6 +412,8 @@ export function loadBadgeData(
 
   const key = `badge|${userId}|${scope}|${project ?? ""}|${range}`;
   const now = Date.now();
+
+  pruneBadgeCache(cache, now, 256);
   const hit = cache.get(key);
 
   if (hit && hit.expiresAt > now) return hit.promise;
@@ -609,6 +632,7 @@ export function loadKnownProjects(
     return buildKnownProjects(userId, knownProjectsWindowEnd(now));
   }
 
+  pruneBadgeCache(knownProjectsCache, Date.now(), 256);
   const hit = knownProjectsCache.get(userId);
 
   if (hit && hit.expiresAt > Date.now()) return hit.value;
@@ -723,6 +747,8 @@ export function loadBadgeAvatar(userId: string): Promise<string | null> {
   if (badgeCacheDisabled()) return fetchAvatarDataUri(userId);
 
   const now = Date.now();
+
+  pruneBadgeCache(avatarCache, now, 32);
   const hit = avatarCache.get(userId);
 
   if (hit && hit.expiresAt > now) return hit.value;
