@@ -25,6 +25,9 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
   it("maps canonical ids to display labels and logo files", () => {
     expect(sourceDisplayLabel("zcode")).toBe("ZCode");
     expect(sourceDisplayLabel("dsh")).toBe("DeepSeek Harness");
+    // vitest 的 BASE_URL 为 "/"（桌面构建同形）；viewer 构建 base "./" 下
+    // 同一助手产出 "./brand-logos/..."（base 相对，不逃逸 /t/<token>/ 前缀，
+    // 由 CI viewer smoke 断言真实 URL）。
     expect(sourceLogoFile("trae-cn")).toBe("/brand-logos/trae.svg");
     expect(sourceLogoFile("dsh")).toBe("/brand-logos/deepseek.svg");
     expect(sourceLogoFile("mystery-cli")).toBe(null);
@@ -32,6 +35,10 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
 
   it("only hands out dark twins that are registered", () => {
     expect(darkLogoFile("/brand-logos/codex.svg")).toBe(
+      "/brand-logos/codex-dark.svg",
+    );
+    // base 相对形态（viewer 构建）同样能解析出 dark twin。
+    expect(darkLogoFile("./brand-logos/codex.svg")).toBe(
       "/brand-logos/codex-dark.svg",
     );
     expect(darkLogoFile("/brand-logos/gemini.svg")).toBe(null);

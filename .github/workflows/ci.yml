@@ -49,6 +49,10 @@ jobs:
           [ -n "$URL" ] || { cat "$RUNNER_TEMP/viewer-smoke.log"; echo "viewer URL not printed within 20s"; exit 1; }
           curl -sf -o /dev/null "$URL"
           curl -sf "$URL/api/tracker-paths" | grep -q trackerDir
+          # T1.4（2026-12-01 审计）：base 相对的品牌 logo 必须在 /t/<token>/
+          # 前缀下可达（此前根绝对路径 403 裂图）。
+          curl -sf -o /dev/null "${URL}brand-logos/zcode.svg"
+          curl -sf -o /dev/null "${URL}brand-logos/acode.png"
           CODE=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8431/")
           [ "$CODE" = "403" ] || { echo "no-token guard returned $CODE"; exit 1; }
           echo "viewer smoke ok: $URL"

@@ -167,10 +167,24 @@ export function sourceDisplayLabel(source: string): string {
   return SOURCE_LABELS[id] ?? source;
 }
 
+/**
+ * Brand logo URL joined onto Vite's base. The viewer SPA is served under
+ * `/t/<token>/` with `base: "./"`, so a root-absolute `/brand-logos/...`
+ * escapes the one-shot token prefix and 403s (T1.4, audit 2026-12-01);
+ * base-relative URLs resolve to `/t/<token>/brand-logos/...`. Desktop builds
+ * use the default base "/" and resolve the same helper to the familiar
+ * absolute path. Vitest provides BASE_URL "/" (matching the desktop build).
+ */
+function brandLogoUrl(file: string): string {
+  const base = import.meta.env.BASE_URL || "/";
+
+  return `${base}${base.endsWith("/") ? "" : "/"}brand-logos/${file}`;
+}
+
 export function sourceLogoFile(source: string): string | null {
   const file = SOURCE_LOGOS[canonicalSource(source)];
 
-  return file ? `/brand-logos/${file}` : null;
+  return file ? brandLogoUrl(file) : null;
 }
 
 /**
@@ -216,7 +230,7 @@ export function modelLogoFile(model: string): string | null {
     .toLowerCase();
 
   for (const [prefix, file] of MODEL_PREFIX_LOGOS) {
-    if (key.startsWith(prefix)) return `/brand-logos/${file}`;
+    if (key.startsWith(prefix)) return brandLogoUrl(file);
   }
 
   return null;
@@ -224,7 +238,7 @@ export function modelLogoFile(model: string): string | null {
 
 /** Dark-theme twin for a registered logo file, if any. */
 export function darkLogoFile(file: string): string | null {
-  const base = file.replace(/^\/brand-logos\//, "");
+  const base = file.replace(/^\.?\/*brand-logos\//, "");
 
   if (!DARK_LOGO_FILES.has(base)) return null;
 
@@ -232,7 +246,7 @@ export function darkLogoFile(file: string): string | null {
 
   return dot === -1
     ? null
-    : `/brand-logos/${base.slice(0, dot)}-dark${base.slice(dot)}`;
+    : brandLogoUrl(`${base.slice(0, dot)}-dark${base.slice(dot)}`);
 }
 
 // Deterministic letter-tile palette for sources without a shipped logo.
