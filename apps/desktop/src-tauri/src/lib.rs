@@ -509,6 +509,7 @@ fn read_tracker_tail(
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct TailRead {
     text: Option<String>,
     file_size: u64,
@@ -1702,5 +1703,22 @@ mod tests {
         for rel in rejected {
             assert!(!is_tracker_read_allowed(rel), "{rel} should be rejected");
         }
+    }
+
+    // --- TailRead wire shape (T1.6, audit 2026-12-01): the webview reads
+    // `tail.fileSize` to keep queue.state.json's whole-file offset meaningful
+    // on the capacity-wall tail view — a snake_case `file_size` silently
+    // zeroed the pending-bytes math once queue.jsonl passed 8 MiB. ---
+
+    #[test]
+    fn tail_read_serializes_camel_case_file_size() {
+        let value = serde_json::to_value(TailRead {
+            text: Some("row1\n".into()),
+            file_size: 42,
+        })
+        .unwrap();
+
+        assert_eq!(value["fileSize"], 42);
+        assert!(value.get("file_size").is_none());
     }
 }
