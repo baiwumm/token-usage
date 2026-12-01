@@ -209,10 +209,10 @@
 
 ### 桌面端、`monitor-ui`、Landing 与 CI
 
-- [ ] **T3.13** `[P2-14, P2-15, P2-16, P2-18]` 桌面端 Rust 侧安全与稳定性综合加固
+- [x] **T3.13** `[P2-14, P2-15, P2-16, P2-18]` 桌面端 Rust 侧安全与稳定性综合加固（2026-12-01，`40ed48c`）
   - **涉及文件**：`apps/desktop/src-tauri/src/lib.rs`、`apps/desktop/src-tauri/Cargo.toml`
   - **要点**：① `validate_export_filename` 仅允许 `png`/`csv`、`save_to_downloads` 限 20 MiB + `create_new(true)` + `spawn_blocking`；② `read_tracker_*` 改为先 `File::open` 后 `metadata` + `take(cap)` + `async spawn_blocking`；③ `device_login_*` 阻塞等待/强杀移出 Tokio async 线程并在结束后清槽；④ 修复 `spawn_cli_watched` spawn 失败卡 pending 与并发、托盘周期单选框重置、`RunEvent::Exit` 清理孤儿进程、3s 看门狗误弹回、`pause-toggle` 锁中毒与 `create_tray` 去 `.expect()`；⑤ `open_url` / `live_url` 改用 `url` crate 严格解析。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地（五组全做）。⑤ 零新依赖：用 `tauri::Url`（url crate 复用）而非新增直接依赖（守 AGENTS 约束 2 预算），`live_url` 提升为模块级纯函数并测试。③ DeviceLoginState 改 Arc-managed。④ 托盘图标缺失由 panic=abort 降级为无图标运行。Rust 22 测试（新增 4）+ clippy + `pnpm verify` 全绿。运行时行为（托盘/看门狗/导出对话框）待操作者验收。
 
 - [ ] **T3.14** `[P2-17, P2-18, P2-19, P2-20]` `⚠️ 部分依赖决策 D2` 修复桌面几何保存与 `monitor-ui` 性能/分页/UI 逻辑缺陷
   - **涉及文件**：`apps/desktop/src/hooks/use-window-geometry.ts`、`packages/monitor-ui/src/hooks/{use-monitor,use-sessions,use-notifications,use-cli-latest,use-pairing}.ts`、`packages/monitor-ui/src/transport/http-transport.ts`、`packages/monitor-ui/src/lib/{project-profiles,sessions}.ts`、`packages/monitor-ui/src/components/{monitor,sessions}/*`
@@ -326,3 +326,4 @@
 | 2026-12-01 | T3.10 | `ff67817` | device-identity 8 测试 / pnpm verify 全绿 | machine-id 完整加锁暂缓（同步/异步锁面不一致），残留毫秒级窗口已记录 |
 | 2026-12-01 | T3.11 | `9438b0c` | scheduled-task 22 / integration 12 / bridge 3 测试 / pnpm verify 全绿 | grok-hook 维持 Q5 待确认未动；systemd 用单引号方案 |
 | 2026-12-01 | T3.12 | `e47d282` | packaging 7 测试 / pnpm verify 复跑全绿（route-guard 端口偶发单跑过） | 门禁挂发布期而非测试期，fresh checkout verify 不受影响 |
+| 2026-12-01 | T3.13 | `40ed48c` | Rust 22 测试 / clippy -D warnings / pnpm verify 全绿 | URL 解析用 tauri::Url 复用零新依赖；运行时行为待操作者验收 |
