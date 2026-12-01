@@ -162,14 +162,14 @@
 - [ ] **T3.4** `[P2-1]` `⚠️ 依赖决策 D1` 落地公共端点限流与 `token_device_codes` 过期清理策略
   - **涉及文件**：`apps/web/src/proxy.ts`、`docs/deploy-guide.md`（视决策 D1 而定）
   - **要点**：按操作者拍板方案实现公共端点防护（重点覆盖 `device-flow-authorize` 与 `/api/badge*`、`/u/[token]`）。
-  - **完成记录**：_待填写_
+  - **完成记录**：_待填写（等待决策 D1）_
 
 ### CLI 端（`packages/cli`）
 
-- [ ] **T3.5** `[P2-5]` 修复 `parseClaudeFile` 合法无换行尾行不提交 `committedEndOffset`
+- [x] **T3.5** `[P2-5]` 修复 `parseClaudeFile` 合法无换行尾行不提交 `committedEndOffset`（2026-12-01，`5cf1c60`）
   - **涉及文件**：`packages/cli/src/lib/rollout.js`、`packages/cli/test/rollout-tail-cursor.test.js`
   - **要点**：对齐 Codex/Kimi，在 `!record.terminated` 且完整解析为合法 JSON 后推进 `committedEndOffset`；补 Claude 尾行回归测试。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。采用 copilot 解析器同款实现（`!terminated` 时 JSON.parse 失败即 break、成功即提交 `committedEndOffset = scannedEndOffset`）；新增 claude 用例：无 LF 末行提交至文件大小、后续追加 LF+新轮次恰好只计新行一次。tail-cursor 9 测试 + `pnpm verify` 全绿。
 
 - [ ] **T3.6** `[P2-6]` 清理 `rollout.js` 中约 25 处 `new Date(n * 1000).toISOString()` 的 `RangeError` 隐患
   - **涉及文件**：`packages/cli/src/lib/rollout.js`、`packages/cli/test/`
@@ -317,3 +317,4 @@
 | 2026-12-01 | T3.1 | `e394b9d` | tsc / badge 单测 33 过 / pnpm verify 全绿 | Phase 0–2 检查点已推送 origin/main（30185d4..6f610daa 共 30 提交） |
 | 2026-12-01 | T3.2 | `fb4cc6b` | badge-repo-window 4 测试 / pnpm verify 全绿 | 纯函数抽取便于单测，同 (range, UTC 日) 单键 |
 | 2026-12-01 | T3.3 | `d1c1115` | pricing 契约 7 测试 / pnpm verify 全绿 | FakeSupabase 支持 limit/offset，2001 行用例即跨页测试 |
+| 2026-12-01 | T3.5 | `5cf1c60` | tail-cursor 9 测试 / pnpm verify 全绿 | 采用 copilot 同款实现；T3.4 跳过待决策 D1 |
