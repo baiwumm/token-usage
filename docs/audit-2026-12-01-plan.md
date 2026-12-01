@@ -154,10 +154,10 @@
   - **要点**：复用 `knownProjectsWindowEnd` 按 UTC 日边界对齐 `fromIso`/`toIso`，使 10s 会话窗口缓存生效，并补单测验证相同 UTC 日内缓存键稳定。
   - **完成记录**：已落地。抽取纯函数 `repoBadgeWindow`（导出供单测）：终点 = UTC 日界 + 2 天（同 `knownProjectsWindowEnd`），30d 下限 = UTC 午夜 − 30 天，累计下限固定历史起点；新建 `tests/unit/badge-repo-window.test.ts` 4 用例（同日键稳定 / 跨日前移 / 两端边界 / 累计下限）。4 测试 + `pnpm verify` 全绿。
 
-- [ ] **T3.3** `[P2-4]` 修复 `token-usage-pricing` 未分页截断风险
+- [x] **T3.3** `[P2-4]` 修复 `token-usage-pricing` 未分页截断风险（2026-12-01，`d1c1115`）
   - **涉及文件**：`apps/web/src/app/api/functions/token-usage-pricing/route.ts`、`apps/web/tests/contract/pricing-overlay.test.ts`
   - **要点**：改用 `selectAll` 分页读取 `token_pricing_overrides`（上限覆盖 `MAX_ENTRIES = 2000`），并补超 1000 行测试。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。路由改走 `selectAll`（1000/页 + 溢出探针）；FakeSupabase 已实现 offset/limit 切片，既有 2001 行用例由此成为真实跨页测试，补 `model-1000` 页界断言。7 契约测试 + `pnpm verify` 全绿。
 
 - [ ] **T3.4** `[P2-1]` `⚠️ 依赖决策 D1` 落地公共端点限流与 `token_device_codes` 过期清理策略
   - **涉及文件**：`apps/web/src/proxy.ts`、`docs/deploy-guide.md`（视决策 D1 而定）
@@ -316,3 +316,4 @@
 | 2026-12-01 | T2.6 | `5ef8b87` | monitor-ui 181 测试 / desktop 3 测试 / pnpm verify 全绿 | 新测试文件经新 lint 门禁拦截 20 条告警后由 lint:fix 清零（门禁自证有效） |
 | 2026-12-01 | T3.1 | `e394b9d` | tsc / badge 单测 33 过 / pnpm verify 全绿 | Phase 0–2 检查点已推送 origin/main（30185d4..6f610daa 共 30 提交） |
 | 2026-12-01 | T3.2 | `fb4cc6b` | badge-repo-window 4 测试 / pnpm verify 全绿 | 纯函数抽取便于单测，同 (range, UTC 日) 单键 |
+| 2026-12-01 | T3.3 | `d1c1115` | pricing 契约 7 测试 / pnpm verify 全绿 | FakeSupabase 支持 limit/offset，2001 行用例即跨页测试 |
