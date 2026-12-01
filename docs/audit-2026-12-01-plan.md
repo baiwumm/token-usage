@@ -99,10 +99,10 @@
   - **要点**：将 `point.key.length === 7` 改为 `point.key.length === 10`（使 `YYYY-MM-DD → MM-DD`，保留 `YYYY-MM` 完整年份）；补充单测。
   - **完成记录**：已落地。`toTrendPoint` 抽取为登记后缀的纯函数模块 `trend-card-helpers.ts`（-helpers.ts）并改判断为 `length === 10`；新增 3 单测（日键压缩 MM-DD、月键保留年份跨年不碰撞、逐字段映射），组件改从 helpers 导入。tsc + vitest（3 过）+ `pnpm verify` 全绿。
 
-- [ ] **T1.9** `[P1-9]` 加固 `decompressBuiltinZstd` 防止解压炸弹 OOM
+- [x] **T1.9** `[P1-9]` 加固 `decompressBuiltinZstd` 防止解压炸弹 OOM（2026-12-01，`46c012c`）
   - **涉及文件**：`packages/cli/src/lib/rollout.js`、`packages/cli/test/`
   - **要点**：为 `zlib.zstdDecompressSync` 透传 `{ maxOutputLength }`（或改流式解压计数），并在读取 Codex/DSH `.zst` 源文件前增加原始字节上限；补充超限拒绝单测。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。`decompressBuiltinZstd` 接收 `maxOutputLength`（分配前拒绝）；DSH `decodeDshZstd` 逐帧按剩余预算封顶、Zed BLOB 封顶 32 MiB（`MAX_ZED_THREAD_JSON_BYTES`）；Codex `.zst` 归档 stat + readFile 双处 64 MiB 输入上限（新增 `CODEX_ROLLOUT_INPUT_MAX_BYTES`，对齐 DSH 侧），超限按缺失归档保留游标。`zstd-native.test.js` 补 2 条超限拒绝用例（5 过）+ `pnpm verify` 全绿。
 
 ---
 
@@ -307,3 +307,4 @@
 | 2026-12-01 | T1.6 | `a865c82` | cargo clippy/test（19 过）/ pnpm verify 全绿 | 序列化单测同时断言 camelCase 存在与 snake_case 缺席 |
 | 2026-12-01 | T1.7 | `1ee1e3b` | tsc --noEmit / pnpm verify 全绿 | hook 级单测依赖 jsdom+testing-library 审批，记入决策 D7 随 T2.6 处理 |
 | 2026-12-01 | T1.8 | `f049917` | trend-card-helpers.test.ts（3 过）/ tsc / pnpm verify 全绿 | 抽取走登记后缀 -helpers.ts，node 环境可直接单测 |
+| 2026-12-01 | T1.9 | `46c012c` | zstd-native.test.js（5 过）/ pnpm verify 全绿 | 上限前置到解码器；Codex 输入侧 64 MiB 对齐 DSH |
