@@ -158,8 +158,12 @@ export function createHttpTransport(
       case "run_cli":
         return post(base, "/api/cli", { args: args.args }) as Promise<T>;
       case "open_tracker_dir":
+        // The UI says "tracker" (the desktop Rust literal); the CLI server
+        // contract names the same directory "data" (guard.js). Map here so
+        // the 设置「数据目录」button works in the viewer too (T1.5, audit
+        // 2026-12-01) — "logs" passes through unchanged.
         return post(base, "/api/open-tracker-dir", {
-          which: args.which,
+          which: args.which === "tracker" ? "data" : args.which,
         }) as Promise<T>;
       case "device_login_start":
         return post(base, "/api/device-login/start") as Promise<T>;
