@@ -202,10 +202,10 @@
   - **要点**：① Linux systemd `ExecStart` 加双引号转义，Windows VBS 转义 `"` 并拒绝换行（核实 Grok Hook 宿主）；② `DeviceLoginSession` 冲突改抛 `GuardError(409)`、`viewer.close()` 取消子进程并调用 `server.closeAllConnections?.()`；③ `tracker-io.js` 按 `bytesRead` 切片；④ 补 `Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY` 及 POST `Origin` 校验；⑤ 顺手修 `static.js` `URIError`、超限体 400 与 `TOKENUSAGE_VIEWER_PORT` 范围校验。
   - **完成记录**：已落地（grok-hook 维持待确认 Q5 未动；systemd 采用单引号方案而非双引号——`%%` 转义在单引号内仍有效、嵌入单引号走 `'\''`）。②③④⑤全做，另补 finish 日志 try/catch。scheduled-task 22 / server-integration 12 / process-bridge 3 测试 + `pnpm verify` 全绿。docs/local-viewer-plan.md §5 的守卫条目同步归 T4.1 一并处理（响应头与 Origin 已属实现事实）。
 
-- [ ] **T3.12** `[P2-13]` 在 `packages/cli` 打包/发布前校验 `vendor/monitor-ui/index.html` 存在
+- [x] **T3.12** `[P2-13]` 在 `packages/cli` 打包/发布前校验 `vendor/monitor-ui/index.html` 存在（2026-12-01，`e47d282`）
   - **涉及文件**：`packages/cli/package.json`、`packages/cli/test/packaging.test.js`
   - **要点**：防止未执行 `build-viewer.mjs` 时误发残缺 npm 包。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。新增 `scripts/check-publish-vendor.js` 挂 prepublishOnly 最前（发布期专用，刻意不进测试套件以免 fresh checkout verify 失败）；缺失时输出构建指引并以 1 退出，双路径实测；packaging 补 wiring 元断言（7 过）+ `pnpm verify` 全绿（首跑 route-guard 遇 FakeSupabase 端口偶发，单跑 18 过后复跑干净绿）。
 
 ### 桌面端、`monitor-ui`、Landing 与 CI
 
@@ -325,3 +325,4 @@
 | 2026-12-01 | T3.9 | `775a716` | sqlite-reader 6 测试 / pnpm verify 全绿 | 报文断言首版用 maxbuffer 正则被 ENOBUFS 实际报文纠正 |
 | 2026-12-01 | T3.10 | `ff67817` | device-identity 8 测试 / pnpm verify 全绿 | machine-id 完整加锁暂缓（同步/异步锁面不一致），残留毫秒级窗口已记录 |
 | 2026-12-01 | T3.11 | `9438b0c` | scheduled-task 22 / integration 12 / bridge 3 测试 / pnpm verify 全绿 | grok-hook 维持 Q5 待确认未动；systemd 用单引号方案 |
+| 2026-12-01 | T3.12 | `e47d282` | packaging 7 测试 / pnpm verify 复跑全绿（route-guard 端口偶发单跑过） | 门禁挂发布期而非测试期，fresh checkout verify 不受影响 |
