@@ -44,6 +44,7 @@
 | **D4** | EdgeOne Node 版本（`22.11.0` → `22.19+`）与 `/api/search` 实测（P2-22） | 核实 EdgeOne Makers 支持版本并补安全响应头（推荐） | `T3.15` | 待确认 |
 | **D5** | `tokenusage reconcile` 校准路径与 `align-unknown` 策略（§5.2） | `reconcile --fix` 仅走现有 last-wins upsert + 交互确认、不改契约；`align-unknown` 默认关闭或另行评估（推荐） | `T5.6` | 待确认 |
 | **D6** | `.env.example` 真实备案号 & `docs/demo-instance.md` 真实项目 ID | 保持现状或改占位符（由操作者决定） | `T4.1` | 待确认 |
+| **D7** | React hook 单测测试装置（`jsdom` + `@testing-library/react` devDeps） | 建议批准：devDeps 不进运行时预算，解锁 T1.7/T3.14 的 hook 级单测 | `T2.6` / `T4.4` | 待确认 |
 
 ---
 
@@ -88,10 +89,10 @@
   - **要点**：为 `struct TailRead` 增加 `#[serde(rename_all = "camelCase")]`，并补 Rust 单元测试断言序列化输出含 `"fileSize"`。
   - **完成记录**：已落地。补 `#[serde(rename_all = "camelCase")]` 与同文件其余 IPC 结构对齐；新增 `tail_read_serializes_camel_case_file_size` 单测（断言 `fileSize` 存在且 `file_size` 缺席）。cargo clippy/test（19 过）+ `pnpm verify` 全绿。
 
-- [ ] **T1.7** `[P1-7]` 修复桌面端 `useUpdater` 启动自动更新检查被自取消 bug
+- [x] **T1.7** `[P1-7]` 修复桌面端 `useUpdater` 启动自动更新检查被自取消 bug（2026-12-01，`1ee1e3b`）
   - **涉及文件**：`apps/desktop/src/hooks/use-updater.ts`、`apps/desktop/src/hooks/use-updater.test.ts`（新建）
   - **要点**：用 `ref` 保存 `currentVersion` 稳定 `checkForUpdates` 引用，并将 `startupPending` 守卫移入定时器回调内；补充单测覆盖挂载后 `getVersion()` 解析与 StrictMode 双调用场景。
-  - **完成记录**：_待填写_
+  - **完成记录**：修复已落地（版本走 `currentVersionRef`、`checkForUpdates` deps 收空、一次性守卫移入定时器回调）。`tsc --noEmit` + `pnpm verify` 全绿。**待确认（记入 D7）**：hook 级单测需 jsdom + @testing-library/react 新 devDeps（桌面 vitest 现为纯 node 环境且 `passWithNoTests`），按 AGENTS 约束 2 需操作者批准依赖预算后再补（建议随 T2.6/T4.4 一并处理）。
 
 - [ ] **T1.8** `[P1-8]` 修复 `monitor-ui` `TrendCard` 日期标签切片条件写反
   - **涉及文件**：`packages/monitor-ui/src/components/monitor/trend-card.tsx`
@@ -304,3 +305,4 @@
 | 2026-12-01 | T1.4 | `08c153c` | 本机 viewer 端到端（token 前缀下 logo 全 200）/ monitor-ui 测试 / pnpm verify 全绿 | 52 图标收口进 monitor-ui/public；freebuff 图标补齐归 T2.1 |
 | 2026-12-01 | T1.5 | `ae7af7c` | http-transport.test.ts（2 过）/ pnpm verify 全绿 | 映射落在 transport 适配层，双端契约零变更 |
 | 2026-12-01 | T1.6 | `a865c82` | cargo clippy/test（19 过）/ pnpm verify 全绿 | 序列化单测同时断言 camelCase 存在与 snake_case 缺席 |
+| 2026-12-01 | T1.7 | `1ee1e3b` | tsc --noEmit / pnpm verify 全绿 | hook 级单测依赖 jsdom+testing-library 审批，记入决策 D7 随 T2.6 处理 |
