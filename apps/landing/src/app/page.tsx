@@ -42,6 +42,8 @@ const SOFTWARE_JSON_LD = {
   featureList: [
     "Multi-device pairing with per-account aggregation",
     "Dashboard, sessions, projects, achievements and yearly wrapped",
+    "Windows tray companion plus a cross-platform local viewer (tokenusage start)",
+    "48 capture sources with model-level cost attribution",
     "Public SVG badge and login-free public usage page",
     "Self-hosted: every instance keeps its own Supabase data",
   ],

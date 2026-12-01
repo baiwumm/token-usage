@@ -30,7 +30,8 @@
 ## 1. 一次性建库
 
 1. Supabase 新建项目（Free 档），记三组值：Project URL、publishable key、secret key；
-2. 建库（迁移幂等，共 21 个文件）：
+2. 建库（迁移幂等，共 24 个文件；存量库升级严禁重放
+   `20261113000000_token_public_badges_reset.sql`，见 `docs/deploy-guide.md` §2）：
 
 ```bash
 npx supabase login
@@ -56,7 +57,8 @@ drop policy if exists "user delete own avatar" on storage.objects;
    当前实例已于 2026-11-17 补执行，实测：持有演示会话上传被 RLS 拒绝
    （`new row violates row-level security policy`）。
 
-**完成条件**：Table Editor 里有 12 张 `token_*` 表且**没有任何 policy**（storage 的
+**完成条件**：Table Editor 里有 13 张核心 `token_*` 表（加上可选的
+`token_allowed_emails` 共 14 张）且**没有任何 policy**（storage 的
 avatars 读策略除外，见第 5 步）。
 
 ## 2. Vercel 项目

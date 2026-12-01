@@ -43,7 +43,7 @@ npx supabase db push
 
 **方式 B：SQL Editor 手动执行**
 
-在 SQL Editor 按文件名顺序逐个粘贴执行（共 21 个）：
+在 SQL Editor 按文件名顺序逐个粘贴执行（共 24 个）：
 
 | 迁移 | 作用 |
 | --- | --- |
@@ -69,14 +69,15 @@ npx supabase db push
 | `20261114000003_token_public_badge_settings_page_enabled.sql` | 公开页独立开关（幂等） |
 | `20261115000000_account_snapshot_watermark_idx.sql` | 账号快照增量水位的两张 `(user_id, updated_at)` 索引（幂等） |
 | `20261122000000_token_pricing_overrides.sql` | 远端价目覆盖表（可选，见下方「远端价目表」） |
-| `20261114000002_token_public_badge_settings_page_entry.sql` | 公开页令牌列（幂等；公开页改每用户一份、独立开关） |
-| `20261114000003_token_public_badge_settings_page_enabled.sql` | 公开页独立开关列（幂等；总开关只管徽章） |
+| `20261126000000_token_sessions_account_level_freebuff.sql` | `token_sessions` 账户级 CHECK 扩展 `freebuff`（必需） |
+| `20261201000000_revoke_recent_tables.sql` | 3 张新表的 `REVOKE/GRANT` 权限收口（幂等，审计加固） |
 
 **完成条件**：Table Editor 里出现 `token_devices`、`token_device_tokens`、`token_device_codes`、
 `token_usage_hourly`、`token_account_session_states`、`token_sessions`、`token_sync_runs`、
 `token_achievement_seen`、`token_public_badge_settings`、`token_public_badges`、
-`token_project_repos`、`token_project_profiles`，
+`token_project_repos`、`token_project_profiles`、`token_pricing_overrides`，
 且**没有任何 policy**——RLS 全拒（客户端零直连）是本项目的安全姿态，数据只经应用服务端读写。
+（`token_allowed_emails` 与 `avatars` 桶随所选可选项出现。）
 
 > **升级提示（2026-11-13 徽章模型重置）**：`20261113000000` 会 drop 旧徽章表，历史令牌全部
 > 作废。升级后需在 `/settings?section=badges` 重新新增徽章、把新的 `api/badge?token=…` 链接
