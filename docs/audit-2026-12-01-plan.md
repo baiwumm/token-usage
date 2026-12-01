@@ -23,12 +23,12 @@
 | 阶段 | 优先级与主题 | 任务数 | 已完成 | 状态 |
 | --- | --- | ---: | ---: | --- |
 | **Phase 0** | P0 阻断级安全修复 | 1 | 1 | ✅ 完成 |
-| **Phase 1** | P1 安全边界与跨端已破损功能 | 9 | 0 | 待开始 |
+| **Phase 1** | P1 安全边界与跨端已破损功能 | 9 | 9 | ✅ 完成 |
 | **Phase 2** | P1 数据一致性、CI/迁移防线与核心文档止误 | 6 | 0 | 待开始 |
 | **Phase 3** | P2 稳定性、性能与边界缺陷 | 15 | 0 | 待开始 |
 | **Phase 4** | 全仓文档同步、P3 清理与测试补齐 | 4 | 0 | 待开始 |
 | **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 0 | 待开始 |
-| **合计** | | **43** | **0** | **0 / 43** |
+| **合计** | | **43** | **10** | **10 / 43** |
 
 ---
 
@@ -108,10 +108,10 @@
 
 ## Phase 2 — P1 数据一致性、CI/迁移防线与核心文档止误
 
-- [ ] **T2.1** `[P1-10]` 同步 `packages/monitor-ui` 定价分层、缓存失效、会话精确分模型成本与 `freebuff`
+- [x] **T2.1** `[P1-10]` 同步 `packages/monitor-ui` 定价分层、缓存失效、会话精确分模型成本与 `freebuff`（2026-12-01，`d6a54f1`）
   - **涉及文件**：`packages/monitor-ui/src/lib/queue-lines.ts`、`packages/monitor-ui/src/lib/pricing.ts`、`apps/web/src/lib/pricing/index.ts`、`packages/monitor-ui/src/lib/sessions.ts`、`packages/monitor-ui/src/components/sessions/sessions-detail-dialog.tsx`、`packages/monitor-ui/src/lib/source-logos.ts`、`apps/desktop/public/brand-logos/`、`apps/web/src/components/projects/projects-showcase.ts`
   - **要点**：① `queue-lines.ts` 保留并透传 `pricing_tier`、`long_context_*`、`priority_*`；② overlay 变更时清空 `rowCostCache` 与 `costCache`（同步修 `apps/web` 同款缓存）；③ `sessions.ts` 保留每模型精确 `costUsd` 用于详情弹窗与 CSV；④ 同步 `freebuff` 至 `ACCOUNT_LEVEL_SOURCES`、`SOURCE_LABELS`、`SOURCE_LOGOS` 及图标目录。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地（要点①核实后收窄：`long_context_*` 仅存在于会话 sidecar 与 web 引擎防御性读取，队列无写入方，透传无意义——实际透传 `pricing_tier`（防御性，当前无写入方）+ `priority_*` 5 列（Codex Astra Fast 实际写入）；缺失字段经引擎 `bounded(...)` 读 0 与基线行为等价）。②web 与 monitor-ui 的 overlay changed 分支均补 `rowCostCache` 重置，`queue-lines` costCache 按 `getPricingRevision` 失效。③`SessionModelUsage.costUsd` parse 时落精确值，弹窗与 CSV 弃用占比摊派，`readTokenCounters` 收窄为 `SessionModelCounters`。④`freebuff` 入 `ACCOUNT_LEVEL_SOURCES`/`SOURCE_LABELS`/`SOURCE_LOGOS`，`freebuff.png` 落 monitor-ui + desktop，web 双语文案（projects/badge）与 showcase fixture 同步。monitor-ui 171 测试 + tsc + `pnpm verify` 全绿。
 
 - [ ] **T2.2** `[P1-11]` 拆分全仓 `lint` 与 `lint:fix`，收紧 CI 静态门禁
   - **涉及文件**：`apps/{web,landing,desktop}/package.json`、`packages/monitor-ui/package.json`、各包 `eslint.config.mjs`
@@ -308,3 +308,4 @@
 | 2026-12-01 | T1.7 | `1ee1e3b` | tsc --noEmit / pnpm verify 全绿 | hook 级单测依赖 jsdom+testing-library 审批，记入决策 D7 随 T2.6 处理 |
 | 2026-12-01 | T1.8 | `f049917` | trend-card-helpers.test.ts（3 过）/ tsc / pnpm verify 全绿 | 抽取走登记后缀 -helpers.ts，node 环境可直接单测 |
 | 2026-12-01 | T1.9 | `46c012c` | zstd-native.test.js（5 过）/ pnpm verify 全绿 | 上限前置到解码器；Codex 输入侧 64 MiB 对齐 DSH |
+| 2026-12-01 | T2.1 | `d6a54f1` | monitor-ui 171 测试 / tsc / pnpm verify 全绿 | long_context 经核实无队列写入方，透传收窄为 pricing_tier + priority_* 5 列 |
