@@ -176,10 +176,10 @@
   - **要点**：抽取统一 `safeIsoString(ms)` 或直接向 `toUtcHalfHourStart(ms)` 传数值，避免单条越界时间戳中止整源扫描；补边界单测。
   - **完成记录**：已落地（实测裸转换点为 12 处而非约 25——审计引用行号已漂移）。新增 `safeIsoString(ms)`（Invalid Date → `undefined`，刻意避开 `new Date(null)=epoch 0` 陷阱），6 处 `toUtcHalfHourStart(new Date(timestampMs).toISOString())` 直接收拢、5 处 tsIso 仅两引用的点收拢为单行、`latestCreditAt` 条件赋值改造。kimi wire 补越界（1e17 秒）用例：坏行跳过、合法行计数、游标推进。tail-cursor 10 测试 + `pnpm verify` 全绿。
 
-- [ ] **T3.7** `[P2-7]` 修复 `upload-queue.js` 与 `queue-drain.js` 4 项队列排空稳定性缺陷
+- [x] **T3.7** `[P2-7]` 修复 `upload-queue.js` 与 `queue-drain.js` 4 项队列排空稳定性缺陷（2026-12-01，`8448759`）
   - **涉及文件**：`packages/cli/src/lib/upload-queue.js`、`packages/cli/src/lib/queue-drain.js`、`packages/cli/src/commands/sync.js`、`packages/cli/src/commands/upload.js`、`packages/cli/test/`
   - **要点**：① `iterateQueueLines` 增加 `maxRecordBytes` 上限并避免 $O(N^2)$ `Buffer.concat`；② `queue-drain.js:365` 改用 `JSON.stringify` 防 `|` 键碰撞；③ 校验 `offset` 为非负安全整数并处理队列截断（`offset > queueSize`）；④ HTTP 413 先折半 `batchSize` 重试再计入隔离。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。①`MAX_RECORD_BYTES = 8 MiB` + skip-scan 模式（截断前缀 + fullLength；compaction 丢弃超限垃圾行；readQueueBatch 按 fullLength 越过整行防队头卡死——实现中发现并修复「超限行终止 LF 与后续行同块时余量被丢弃」的生成器 bug）；②去重键改 `JSON.stringify`；③`normalizeQueueOffset` 消毒（drain + sync/upload 展示位）+ 截断重置游标并 stderr 告警；④413 折半 limit 重试同一 offset（不耗 strike），limit=1 仍 413 才入 strike/隔离。upload-guards 14 测试（新增 5）+ `pnpm verify` 全绿。
 
 - [ ] **T3.8** `[P2-8]` 修复定价 Overlay（`overlay: null` 缓存失效）与 LiteLLM 缓存健壮性
   - **涉及文件**：`packages/cli/src/lib/pricing/overlay.js`、`packages/cli/src/lib/pricing/litellm-fetcher.js`、`packages/cli/test/pricing-overlay.test.js`
@@ -319,3 +319,4 @@
 | 2026-12-01 | T3.3 | `d1c1115` | pricing 契约 7 测试 / pnpm verify 全绿 | FakeSupabase 支持 limit/offset，2001 行用例即跨页测试 |
 | 2026-12-01 | T3.5 | `5cf1c60` | tail-cursor 9 测试 / pnpm verify 全绿 | 采用 copilot 同款实现；T3.4 跳过待决策 D1 |
 | 2026-12-01 | T3.6 | `38a4f5d` | tail-cursor 10 测试 / pnpm verify 全绿 | 实际裸转换 12 处；safeIsoString 返回 undefined 规避 epoch-0 陷阱；**自本任务起按操作者指令改为批次完成统一推送，不再逐任务推送** |
+| 2026-12-01 | T3.7 | `8448759` | upload-guards 14 测试 / pnpm verify 全绿 | 生成器实现中发现并修复同块余量丢失 bug（测试先行暴露） |
