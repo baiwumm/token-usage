@@ -58,20 +58,20 @@
 
 ## Phase 1 — P1 安全边界与跨端已破损功能
 
-- [ ] **T1.1** `[P1-1]` 桌面端与 CLI 本地查看器统一实施 `tracker/` 只读文件白名单
+- [x] **T1.1** `[P1-1]` 桌面端与 CLI 本地查看器统一实施 `tracker/` 只读文件白名单（2026-12-01，`c9e24e6`）
   - **涉及文件**：`apps/desktop/src-tauri/src/lib.rs`、`packages/cli/src/server/guard.js`、`packages/cli/src/server/api.js`、`packages/cli/test/server-guard.test.js`
   - **要点**：将 open relative path 收紧为显式允许文件集合（`queue.jsonl`、`project.queue.jsonl`、`session.queue.jsonl`、`queue.state.json`、`pause.flag.json`、`project.repos.state.json`、`sync.skip.json`、`upload.throttle.json`、`logs/sync.log`、`logs/sync.log.1`），显式阻断 `config.json`、`cloud-device-token.json`、`deepseek-api-key.json`、`relay-cookies.json`；Node 侧补 `fs.realpath` 防符号链接逃逸；两端补单测。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。先枚举 monitor-ui 全部读取面确认实际集合为 6 文件（`queue.jsonl` 整读/尾读、`session.queue.jsonl` 整读/头读、`queue.state.json`、`pause.flag.json`、`project.repos.state.json`、`logs/sync.log`；`project.queue.jsonl`/`sync.skip.json`/`upload.throttle.json`/`logs/sync.log.1` 前端并不读取），两端引入同表 `TRACKER_READ_ALLOWLIST` 精确匹配，白名单外 403，落点检查保留为纵深防御（`fs.realpath` 未加：白名单为固定扁平文件名且落点 canonicalize 校验仍在，等价覆盖）；`docs/local-viewer-plan.md` §5 第 4 条已回写。Rust 18 测试 + Node guard/integration 17 测试 + `pnpm verify` 全绿。
 
-- [ ] **T1.2** `[P1-2]` 收紧 CLI 本地查看器 `POST /api/cli` 子命令参数白名单与并发上限
+- [x] **T1.2** `[P1-2]` 收紧 CLI 本地查看器 `POST /api/cli` 子命令参数白名单与并发上限（2026-12-01，`62f853c`）
   - **涉及文件**：`packages/cli/src/server/guard.js`、`packages/cli/src/server/process-bridge.js`、`packages/cli/test/server-guard.test.js`
   - **要点**：按子命令白名单允许固定 flags，拒绝 `--out`、`--base-url`、`--watch`、`--anon-key-file` 等危险参数；限制同时运行的 CLI 子进程数量；补单测。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。`resolveCliArgs` 增加 `flagsAllowed` 逐命令白名单（与 Rust `validate_cli_args` 同表，新增命令默认零 flag），控制字符检查扩为 C0/C1 全段（400 先于 flag 403）；`runCliCommand` 加 `MAX_CONCURRENT_CLI_COMMANDS = 2`，超限 `GuardError(429, "busy")`，计数以 `released` 标志防 error/close 双到达重复扣减；`docs/local-viewer-plan.md` §4 错误码补 `429 busy`、§5 守卫条目回写。新增 `test/server-process-bridge.test.js`（真实并发 429 + 恢复），guard/integration/process-bridge 共 19 测试 + `pnpm verify` 全绿。
 
-- [ ] **T1.3** `[P1-3]` 为 Tauri 桌面端启用严格 CSP
+- [x] **T1.3** `[P1-3]` 为 Tauri 桌面端启用严格 CSP（2026-12-01，`00f02f4`）
   - **涉及文件**：`apps/desktop/src-tauri/tauri.conf.json`、`apps/desktop/index.html`、`apps/desktop/public/theme-init.js`（新建）
   - **要点**：抽离 `index.html` 中的内联主题初始化脚本至静态文件，将 `"csp": null` 替换为严格策略（禁止 `'unsafe-inline'` 脚本与任意外域执行，仅放行必需连接源）；验证桌面端主题首帧、pricing overlay 与 updater 正常工作。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。`csp`：`script-src 'self'`（Tauri 注入脚本自动补 nonce）+ `style-src 'self' 'unsafe-inline'`（React 内联 style 属性）+ `img-src 'self' data:` + `font-src 'self'` + `connect-src 'self' https: http://localhost:* http://127.0.0.1:* ipc: http://ipc.localhost`（定价 overlay 与自托管 http 基址可达）+ `object-src/base-uri/frame-src` 全关；`devCsp` 另列放行 Vite HMR（ws://localhost:1420 与 React 刷新内联模块）。主题引导脚本外置为 `public/theme-init.js`，应用侧零内联脚本。构建产物含 theme-init.js、cargo clippy/test（18 过）与 `pnpm verify` 全绿。**待操作者运行时验收**：首帧主题无闪、定价 overlay 拉取与 updater 检查更新在 CSP 下正常（视觉/运行时验收由操作者自做）。
 
 - [ ] **T1.4** `[P1-4]` 修复 `tokenusage start` 本地查看器全部品牌/模型 Logo 裂图
   - **涉及文件**：`packages/monitor-ui/src/lib/source-logos.ts`、`packages/monitor-ui/public/brand-logos/`、`scripts/admin/build-viewer.mjs`、`.github/workflows/ci.yml`
@@ -298,3 +298,6 @@
 | --- | --- | --- | --- | --- |
 | 2026-12-01 | — | `30185d4` | — | 完成全仓只读审计并建立本任务计划，等待操作者指令 |
 | 2026-12-01 | T0.1 | `4fff78e` | cargo fmt / clippy -D warnings / cargo test（16 过）/ pnpm verify 全绿 | Windows 启动目标解析本机实测通过（E:\nodejs 自定义前缀 → node 入口） |
+| 2026-12-01 | T1.1 | `c9e24e6` | cargo clippy/test（18 过）/ node --test guard+integration（17 过）/ pnpm verify 全绿 | 白名单按 UI 实际读取面收敛为 6 文件（较计划初拟 10 文件更严），local-viewer-plan §5 已回写 |
+| 2026-12-01 | T1.2 | `62f853c` | node --test guard+bridge+integration（19 过）/ pnpm verify 全绿 | flag 表与 Rust validate_cli_args 同表；并发上限 2 取自 UI 实际形态（手动动作 + profiles 轮询） |
+| 2026-12-01 | T1.3 | `00f02f4` | desktop build / cargo clippy+test（18 过）/ pnpm verify 重跑全绿（首跑遇 projects.test.ts FakeSupabase 端口偶发，单跑 17 过后复跑干净绿） | CSP 运行时行为（首帧主题/定价 overlay/updater）待操作者验收 |
