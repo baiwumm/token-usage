@@ -24,11 +24,11 @@
 | --- | --- | ---: | ---: | --- |
 | **Phase 0** | P0 阻断级安全修复 | 1 | 1 | ✅ 完成 |
 | **Phase 1** | P1 安全边界与跨端已破损功能 | 9 | 9 | ✅ 完成 |
-| **Phase 2** | P1 数据一致性、CI/迁移防线与核心文档止误 | 6 | 0 | 待开始 |
+| **Phase 2** | P1 数据一致性、CI/迁移防线与核心文档止误 | 6 | 6 | ✅ 完成 |
 | **Phase 3** | P2 稳定性、性能与边界缺陷 | 15 | 0 | 待开始 |
 | **Phase 4** | 全仓文档同步、P3 清理与测试补齐 | 4 | 0 | 待开始 |
 | **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 0 | 待开始 |
-| **合计** | | **43** | **10** | **10 / 43** |
+| **合计** | | **43** | **16** | **16 / 43** |
 
 ---
 
@@ -133,10 +133,10 @@
   - **要点**：修正 `sources.mdx`（MiniMax Code → Qoder 仅积分且永不换算、补 Freebuff、修正 TRAE CN 描述）、`badge.mdx`（`style=compact` 与独立 `tu_page_*` 模型）、`contract.mdx`（错别字、11 端点、4 元组）；修正 `deploy-guide.md` 迁移表去重与补齐 `20261126000000` 及新增迁移、更新表数与文件数；同步落地页来源数（`48` / `46+`）及桌面端/本地查看器特性。
   - **完成记录**：已落地，全部六组修正项完成（详见提交说明），`deploy-guide` 迁移表同时补入 T2.3 的新迁移（24 个）、完成条件补 `token_pricing_overrides`；`demo-instance.md` 表数改为 13 核心 + 1 可选口径。landing `pnpm verify`（含静态导出构建）全绿。
 
-- [ ] **T2.6** `[测试补强-阶段一]` 为 Phase 0–2 关键修复建立回归测试防线
+- [x] **T2.6** `[测试补强-阶段一]` 为 Phase 0–2 关键修复建立回归测试防线（2026-12-01，`5ef8b87`）
   - **涉及文件**：`packages/monitor-ui/src/transport/http-transport.test.ts`（新建）、`packages/monitor-ui/src/lib/pricing.test.ts`（新建）、`packages/cli/test/server-api.test.js`、`apps/desktop/src-tauri/src/lib.rs`、`apps/desktop/vitest.config.ts`
   - **要点**：覆盖 `HttpTransport` 全部指令与 CLI server 路由契约、`pricing.ts` 分层与 overlay 缓存失效、viewer `/api/tracker` 与 `/api/cli` 安全拒绝测试、桌面端取消 `passWithNoTests: true` 并纳入前端单测。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。①`pricing.test.ts` 用 fetch mock 走完整 ensure 链路证明 overlay 变更后同一行对象重算（T2.1 修复的行为钉）；②`http-transport.test.ts` 扩至 11 条全指令路由契约（含 413 短语、信封解包、tracker→data）；③desktop 首个前端测试 `tauri-transport.test.ts`（vi.hoisted mock），`passWithNoTests` 已移除；④CLI 安全拒绝测试已由 T1.1/T1.2 覆盖（`server-api.test.js` 不再单独建）。monitor-ui 181 测试 / desktop 3 测试 / `pnpm verify` 全绿。hook 级测试仍待 D7。
 
 ---
 
@@ -313,3 +313,4 @@
 | 2026-12-01 | T2.3 | `8b38dac` | pnpm verify 全绿 | 新迁移待操作者在生产库执行（操作者放行项） |
 | 2026-12-01 | T2.4 | `f329fa0` | node --check ×3 / pnpm verify 复跑全绿（首跑 legacy-alias next dev 启动偶发超时） | seed 防呆改为零写入前置校验 |
 | 2026-12-01 | T2.5 | `5bb09c5` | landing verify（静态导出构建）全绿 | deploy-guide 迁移表与 T2.3 新迁移同步收敛为 24 个 |
+| 2026-12-01 | T2.6 | `5ef8b87` | monitor-ui 181 测试 / desktop 3 测试 / pnpm verify 全绿 | 新测试文件经新 lint 门禁拦截 20 条告警后由 lint:fix 清零（门禁自证有效） |
