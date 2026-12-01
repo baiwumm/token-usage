@@ -34,3 +34,25 @@ test("concatenated DeepSeek Harness zstd frames are decoded one by one", async (
   const decoded = await decodeDshZstd(payload, { maxOutputBytes: 4096 });
   assert.equal(decoded.toString("utf8"), first + second);
 });
+
+// T1.9（2026-12-01 审计）：解压上限必须前置到解码器（maxOutputLength），
+// 而不是等同步解压整块分配完才检查长度——否则 content-size 缺省的恶意/
+// 损坏帧直接把 sync 进程打穿 OOM。
+
+test("Zed zstd blobs above the 32 MiB decode cap are refused", async () => {
+  const blob = zlib.zstdCompressSync(Buffer.alloc(33 * 1024 * 1024, 0x61));
+  await assert.rejects(
+    () => decodeZedThreadBlob({ dataType: "zstd", data: blob }),
+    (error) =>
+      error instanceof RangeError ||
+      /exceeds|too large|larger than/i.test(String(error.message)),
+    "oversized zed blob should be refused before full allocation",
+  );
+});
+
+test("DeepSeek Harness decode refuses outputs above the budget", async () => {
+  const payload = zlib.zstdCompressSync(Buffer.alloc(1024 * 1024, 0x61));
+  await assert.rejects(() => decodeDshZstd(payload, { maxOutputBytes: 1024 }), (error) =>
+    /exceeds|too large|larger than/i.test(String(error.message)),
+  );
+});

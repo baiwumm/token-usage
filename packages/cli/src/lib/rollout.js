@@ -197,6 +197,10 @@ function isRolloutFileName(name) {
 // same outcome as an empty uncompressed rollout).
 const CODEX_ROLLOUT_COMPRESSED_PATTERN = /^rollout-.*\.jsonl\.zstd?$/;
 const CODEX_ROLLOUT_TEXT_MAX_BYTES = 256 * 1024 * 1024;
+// Compressed archives are read whole before any frame inspection can bound
+// the plaintext, so the input itself needs a cap (T1.9, audit 2026-12-01) —
+// aligned with the DSH side's DSH_SESSION_LOG_MAX_BYTES.
+const CODEX_ROLLOUT_INPUT_MAX_BYTES = 64 * 1024 * 1024;
 
 function isCompressedRolloutFileName(name) {
   return typeof name === "string" && CODEX_ROLLOUT_COMPRESSED_PATTERN.test(name);
@@ -213,6 +217,10 @@ async function readCodexRolloutSnapshot(filePath, { maxOutputBytes = CODEX_ROLLO
   try {
     const initialStat = await handle.stat().catch(() => null);
     if (!initialStat || !initialStat.isFile()) return null;
+    // Input-side cap before buffering (T1.9, audit 2026-12-01): the compressed
+    // archive itself is read whole, so an oversized file must be refused from
+    // stat before readFile — mirrors DSH_SESSION_LOG_MAX_BYTES on the DSH side.
+    if (initialStat.size > CODEX_ROLLOUT_INPUT_MAX_BYTES) return null;
     const outputLimit = Number.isSafeInteger(maxOutputBytes) && maxOutputBytes >= 0
       ? maxOutputBytes
       : CODEX_ROLLOUT_TEXT_MAX_BYTES;
@@ -224,6 +232,7 @@ async function readCodexRolloutSnapshot(filePath, { maxOutputBytes = CODEX_ROLLO
       // of sync; treat like a missing archive and keep the prior cursor.
       return null;
     }
+    if (data.length > CODEX_ROLLOUT_INPUT_MAX_BYTES) return null;
     const metadata = {
       size: data.length,
       mtimeMs: Number.isFinite(initialStat.mtimeMs) ? initialStat.mtimeMs : 0,
@@ -13609,12 +13618,20 @@ function resolveZedDbPath(env = process.env) {
   return path.join(xdg, "zed", "threads", "threads.db");
 }
 
-function decompressBuiltinZstd(data) {
+function decompressBuiltinZstd(data, { maxOutputLength = 0 } = {}) {
   const zlib = require("node:zlib");
   if (typeof zlib.zstdDecompressSync !== "function") {
     throw new Error("built-in zstd is unavailable; Node.js >= 22.19 is required");
   }
-  return Buffer.from(zlib.zstdDecompressSync(data));
+  // maxOutputLength makes the decoder refuse before allocating: a corrupt or
+  // adversarial frame that omits its declared content size could otherwise
+  // balloon past every post-decompression length check and OOM the sync
+  // process (T1.9, audit 2026-12-01). 0 = uncapped (no such caller today).
+  const options =
+    Number.isSafeInteger(maxOutputLength) && maxOutputLength > 0
+      ? { maxOutputLength }
+      : undefined;
+  return Buffer.from(zlib.zstdDecompressSync(data, options));
 }
 
 // Decode a row's BLOB payload into UTF-8 JSON text. Zed marks zstd-compressed
@@ -13630,7 +13647,9 @@ async function decodeZedThreadBlob({ dataType, data }) {
     return data.toString("utf8");
   }
   if (type === "zstd") {
-    const out = decompressBuiltinZstd(data);
+    const out = decompressBuiltinZstd(data, {
+      maxOutputLength: MAX_ZED_THREAD_JSON_BYTES,
+    });
     if (out.length > MAX_ZED_THREAD_JSON_BYTES) {
       throw new Error(`decoded zstd blob exceeds ${MAX_ZED_THREAD_JSON_BYTES} bytes`);
     }
@@ -24670,13 +24689,14 @@ function inspectDshZstdFrames(data, maxOutputBytes = DSH_SESSION_TEXT_MAX_BYTES)
 // Decode one already-isolated frame with Node's built-in zstd. The previous
 // @mongodb-js/zstd fallback was only reachable on Node 20; the package engine
 // floor is now >=22.19, so a missing built-in decoder is a hard error.
-async function decodeDshZstdFrame(frameBytes) {
-  return decompressBuiltinZstd(frameBytes);
+async function decodeDshZstdFrame(frameBytes, { maxOutputLength = 0 } = {}) {
+  return decompressBuiltinZstd(frameBytes, { maxOutputLength });
 }
 
 // Decode one independent Harness append frame at a time; per-frame decoding
 // lets us enforce the aggregate plaintext limit when the frame omits its
-// content size.
+// content size — each frame now also carries a hard pre-allocation cap of the
+// remaining budget (T1.9, audit 2026-12-01).
 async function decodeDshZstd(
   data,
   { maxOutputBytes = DSH_SESSION_TEXT_MAX_BYTES, inspected = null } = {},
@@ -24686,7 +24706,9 @@ async function decodeDshZstd(
   const parts = [];
   let total = 0;
   for (const frame of frameInfo.frameRanges) {
-    const decoded = await decodeDshZstdFrame(input.subarray(frame.start, frame.end));
+    const decoded = await decodeDshZstdFrame(input.subarray(frame.start, frame.end), {
+      maxOutputLength: Math.max(0, maxOutputBytes - total),
+    });
     total += decoded.length;
     if (total > maxOutputBytes) {
       throw new Error(`DeepSeek Harness decompressed session log exceeds ${maxOutputBytes} bytes`);
