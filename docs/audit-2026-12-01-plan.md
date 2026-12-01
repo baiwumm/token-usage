@@ -128,10 +128,10 @@
   - **要点**：`seed.mjs` 改为先 `listUsers()` 校验 `users.length <= 1` 再调用 `ensureUser()`，并将 `token_account_session_states` 纳入 `DELETE_ORDER`；两份 `selfhost` 脚本改用 `~/.tokenusage/tracker/config.json`、`tokenusage` 命名，移除 `app.token-usage.cc` 硬编码默认写目标（改为显式传 `--base-url`）；同步 `scripts/README.md`。
   - **完成记录**：已落地。防呆独立前置（ensureUser 前先 listUsers 校验，命中即抛、零写入）；`token_account_session_states` 确认有 `user_id` 列后入 `DELETE_ORDER`；两份 selfhost 脚本路径/命令/client_info 全部对齐现行命名，cross-device 目标改为 `--base-url`/`TOKEN_USAGE_BASE_URL` 必填并快速失败；`scripts/README.md` 补 demo/* 两行并如实修正 build-viewer 条目。`node --check` ×3 + `pnpm verify` 全绿（首跑遇 legacy-alias 测试 next dev 启动超时的环境偶发，复跑干净绿）。
 
-- [ ] **T2.5** `[P1-15]` 修正官方站 `/docs/` 严重事实错误与部署手册迁移清单
+- [x] **T2.5** `[P1-15]` 修正官方站 `/docs/` 严重事实错误与部署手册迁移清单（2026-12-01，`5bb09c5`）
   - **涉及文件**：`apps/landing/src/content/docs/sources.mdx`、`apps/landing/src/content/docs/badge.mdx`、`apps/landing/src/content/docs/contract.mdx`、`apps/landing/src/content/docs/desktop.mdx`、`apps/landing/src/lib/copy.ts`、`apps/landing/src/app/page.tsx`、`docs/deploy-guide.md`、`docs/demo-instance.md`
   - **要点**：修正 `sources.mdx`（MiniMax Code → Qoder 仅积分且永不换算、补 Freebuff、修正 TRAE CN 描述）、`badge.mdx`（`style=compact` 与独立 `tu_page_*` 模型）、`contract.mdx`（错别字、11 端点、4 元组）；修正 `deploy-guide.md` 迁移表去重与补齐 `20261126000000` 及新增迁移、更新表数与文件数；同步落地页来源数（`48` / `46+`）及桌面端/本地查看器特性。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地，全部六组修正项完成（详见提交说明），`deploy-guide` 迁移表同时补入 T2.3 的新迁移（24 个）、完成条件补 `token_pricing_overrides`；`demo-instance.md` 表数改为 13 核心 + 1 可选口径。landing `pnpm verify`（含静态导出构建）全绿。
 
 - [ ] **T2.6** `[测试补强-阶段一]` 为 Phase 0–2 关键修复建立回归测试防线
   - **涉及文件**：`packages/monitor-ui/src/transport/http-transport.test.ts`（新建）、`packages/monitor-ui/src/lib/pricing.test.ts`（新建）、`packages/cli/test/server-api.test.js`、`apps/desktop/src-tauri/src/lib.rs`、`apps/desktop/vitest.config.ts`
@@ -312,3 +312,4 @@
 | 2026-12-01 | T2.2 | `4d11e4b` | 四包 0 告警 lint / pnpm verify 全绿 | amend 修正了首误提交的 package.json 全文件缩进重排（tab 保持） |
 | 2026-12-01 | T2.3 | `8b38dac` | pnpm verify 全绿 | 新迁移待操作者在生产库执行（操作者放行项） |
 | 2026-12-01 | T2.4 | `f329fa0` | node --check ×3 / pnpm verify 复跑全绿（首跑 legacy-alias next dev 启动偶发超时） | seed 防呆改为零写入前置校验 |
+| 2026-12-01 | T2.5 | `5bb09c5` | landing verify（静态导出构建）全绿 | deploy-guide 迁移表与 T2.3 新迁移同步收敛为 24 个 |
