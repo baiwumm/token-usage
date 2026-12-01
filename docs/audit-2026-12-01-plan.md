@@ -78,10 +78,10 @@
   - **要点**：将 `brand-logos/` 资产收口并打包进 `monitor-ui` 产物；将 `/brand-logos/...` 改为基于 `import.meta.env.BASE_URL` 或 `./brand-logos/...` 相对路径；在 `ci.yml` viewer 冒烟中增加 logo HTTP 200 校验，并确认桌面端与查看器均正常渲染。
   - **完成记录**：已落地。52 个图标文件（与桌面端同套，`freebuff` 补齐归 T2.1）收口进 `monitor-ui/public/brand-logos/`，经 vite `base "./"` 随产物进 vendor；新增 `brandLogoUrl` 按 `import.meta.env.BASE_URL` 拼接（viewer → `./brand-logos/...`，桌面 `/` 形态不变），`darkLogoFile` 兼容两种前缀剥离；`ci.yml` Linux viewer smoke 增补 `zcode.svg` / `acode.png` 200 断言。本机端到端实测（build-viewer → 真实 `tokenusage start` → curl token 前缀下 index/svg/png/dark 全 200）+ monitor-ui 全部测试 + `pnpm verify` 全绿。桌面端图标渲染沿用原绝对路径不受影响。
 
-- [ ] **T1.5** `[P1-5]` 修复 `tokenusage start` 设置页「数据目录」按钮 403 报错
+- [x] **T1.5** `[P1-5]` 修复 `tokenusage start` 设置页「数据目录」按钮 403 报错（2026-12-01，`ae7af7c`）
   - **涉及文件**：`packages/monitor-ui/src/transport/http-transport.ts`、`packages/cli/src/server/guard.js`、`docs/local-viewer-plan.md`
   - **要点**：统一 `"tracker"` 与 `"data"` 映射（推荐在 `http-transport.ts` 映射或双端统一并同步契约文档），补充 `http-transport` 单测与 CI 冒烟验证。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。在 `http-transport.ts` 的 `open_tracker_dir` 分支映射 `tracker → data`（`logs` 原样透传），Rust 与 CLI 守卫契约均不动；新建 `http-transport.test.ts`（node 环境下 mock fetch）钉住映射与 token 前缀 URL 拼接共 2 用例，完整指令面契约测试归 T2.6。新测试 + `pnpm verify` 全绿。CI 冒烟未单独加（open-tracker-dir 是 shell 副作用端点，CI 环境无桌面目录可开，映射已由单测覆盖）。
 
 - [ ] **T1.6** `[P1-6]` 修复桌面端 `TailRead` 字段名 `file_size` → `fileSize`（camelCase）
   - **涉及文件**：`apps/desktop/src-tauri/src/lib.rs`
@@ -302,3 +302,4 @@
 | 2026-12-01 | T1.2 | `62f853c` | node --test guard+bridge+integration（19 过）/ pnpm verify 全绿 | flag 表与 Rust validate_cli_args 同表；并发上限 2 取自 UI 实际形态（手动动作 + profiles 轮询） |
 | 2026-12-01 | T1.3 | `00f02f4` | desktop build / cargo clippy+test（18 过）/ pnpm verify 重跑全绿（首跑遇 projects.test.ts FakeSupabase 端口偶发，单跑 17 过后复跑干净绿） | CSP 运行时行为（首帧主题/定价 overlay/updater）待操作者验收 |
 | 2026-12-01 | T1.4 | `08c153c` | 本机 viewer 端到端（token 前缀下 logo 全 200）/ monitor-ui 测试 / pnpm verify 全绿 | 52 图标收口进 monitor-ui/public；freebuff 图标补齐归 T2.1 |
+| 2026-12-01 | T1.5 | `ae7af7c` | http-transport.test.ts（2 过）/ pnpm verify 全绿 | 映射落在 transport 适配层，双端契约零变更 |
