@@ -95,7 +95,9 @@ function downloadToFile(contents: unknown, filenameRaw: unknown): string {
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
+  // Deferred revoke (T3.14, audit 2026-12-01): Firefox/Safari could cancel
+  // the download when the blob URL died before the navigation settled.
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
 
   return filename;
 }
@@ -171,15 +173,26 @@ export function createHttpTransport(
         return requestJson<T>(base, "/api/device-login/poll");
       case "device_login_cancel":
         return post(base, "/api/device-login/cancel") as Promise<T>;
-      case "open_in_browser":
-        window.open(String(args.url ?? ""), "_blank", "noopener,noreferrer");
+      case "open_in_browser": {
+        // http(s)-only, mirroring the desktop's open_url whitelist (T3.14).
+        const target = String(args.url ?? "");
+
+        if (!/^https?:\/\//i.test(target.trim())) {
+          throw new Error("only http(s) URLs are allowed");
+        }
+        window.open(target, "_blank", "noopener,noreferrer");
 
         return undefined as T;
+      }
       case "save_file_as":
       case "save_to_downloads":
         return downloadToFile(args.contents, args.filename) as T;
       case "plugin:notification|is_permission_granted":
         // 插件语义的 webview 分支：permission 非 default 时以本地为准。
+        // Notification 可能不存在（老浏览器/沙箱上下文）——按未授权处理
+        // 而不是 TypeError（T3.14）。
+        if (typeof window.Notification === "undefined") return false as T;
+
         return (window.Notification.permission === "granted") as T;
       // 托盘命令在 viewer 永远不应到达（capabilities.tray = false 门控）；
       // 保守兜底成无操作，防御能力位与调用点的时序差。

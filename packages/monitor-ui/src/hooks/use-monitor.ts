@@ -165,6 +165,13 @@ export function useMonitor(period: UsagePeriod, formatKey = "") {
   const cliRef = useRef<CliStatus>(cli);
   /** Last successful snapshot, for the immediate tray push on a period switch. */
   const snapshotRef = useRef<MonitorSnapshot | null>(null);
+  // The period rides a ref (T3.14, audit 2026-12-01): refresh() used to
+  // depend on it, so every period switch tore down the polling interval,
+  // listeners and re-read all six tracker files — even though the snapshot
+  // already carries every period.
+  const periodRef = useRef(period);
+  /** Monotonic guard: only the newest refresh may publish (T3.14). */
+  const refreshSeq = useRef(0);
 
   const refreshCli = useCallback(async () => {
     let info: CliStatus;
@@ -180,6 +187,8 @@ export function useMonitor(period: UsagePeriod, formatKey = "") {
   }, [invoke]);
 
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeq.current;
+
     try {
       const [queueRead, pause, queueState, syncLog, projectRepos, config] =
         await Promise.all([
@@ -215,17 +224,22 @@ export function useMonitor(period: UsagePeriod, formatKey = "") {
         },
       );
 
+      // A newer refresh superseded this one: do not publish a stale snapshot
+      // or tray labels (T3.14).
+      if (seq !== refreshSeq.current) return;
       setMachineId(config?.machineId ?? null);
       snapshotRef.current = snapshot;
       setPhase({ kind: "ready", snapshot });
-      if (trayEnabled) await pushTrayLabels(invoke, snapshot, period);
+      if (trayEnabled)
+        await pushTrayLabels(invoke, snapshot, periodRef.current);
     } catch (error) {
+      if (seq !== refreshSeq.current) return;
       setPhase({
         kind: "error",
         message: error instanceof Error ? error.message : String(error),
       });
     }
-  }, [invoke, period, trayEnabled]);
+  }, [invoke, trayEnabled]);
 
   /** User-initiated refresh: same read path, plus a spinner flag the sync card
    * shows while the poller-triggered calls stay silent. A local read finishes
@@ -305,9 +319,13 @@ export function useMonitor(period: UsagePeriod, formatKey = "") {
       }>("run_cli", { args: ["project-profiles"] });
 
       if (result.resolved && result.exitCode === 0) {
-        const parsed = parseProjectProfiles(result.stdout);
-
-        if (parsed.size > 0) setProjectProfiles(parsed);
+        // Exit-code 0 is an authoritative read: an empty map now PUBLISHES,
+        // so profiles deleted on the web actually disappear here (T3.14 —
+        // the old `parsed.size > 0` guard made them immortal). An empty
+        // stdout (older CLI quirk) still keeps the previous map.
+        if (result.stdout.trim().length > 0) {
+          setProjectProfiles(parseProjectProfiles(result.stdout));
+        }
       }
     } catch {
       // Unpaired machine, CLI missing, or an older CLI without the

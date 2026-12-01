@@ -309,11 +309,17 @@ export function SessionsTable({
             total={total}
             onPageChange={(page) => onOffsetChange((page - 1) * pageSize)}
             onPageSizeChange={(next) => {
-              // Keep the current page anchored when the size changes.
-              const page = Math.floor(offset / pageSize);
+              // Keep the current first row anchored (T3.14, audit 2026-12-01):
+              // the raw `page * next` could overshoot `total` and fight the
+              // parent's offset reset — clamp the target into the new grid.
+              const firstRow = Math.floor(offset / pageSize);
+              const targetOffset = Math.max(
+                0,
+                Math.min(firstRow * next, Math.max(0, total - next)),
+              );
 
               onPageSizeChange(next);
-              onOffsetChange(page * next);
+              onOffsetChange(targetOffset);
             }}
           />
         ) : null}

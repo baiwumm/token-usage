@@ -117,7 +117,13 @@ export function ProjectReposCard({
               const profile = profileOf(profiles, project);
               const displayName = profile?.display_name ?? project.projectKey;
               const logoUrls = profileLogoUrls(profile);
-              const repoUrl = profile?.repo_url ?? project.repoUrl;
+              // The user's web-side 隐藏 wins over the queue key (T3.14,
+              // audit 2026-12-01): a hidden repo must not render its link
+              // here just because the local queue still carries one.
+              const repoUrl =
+                profile?.repo_hidden === true
+                  ? null
+                  : (profile?.repo_url ?? project.repoUrl);
               // The strip is a brand list: alias ids of one vendor render once.
               const canonicalSources = Object.entries(project.sourceTokens)
                 .sort((first, second) => second[1] - first[1])
@@ -274,7 +280,9 @@ export function ProjectReposCard({
         projectName={selected?.projectKey ?? ""}
         repoUrl={
           selected
-            ? (profileOf(profiles, selected)?.repo_url ?? selected.repoUrl)
+            ? profileOf(profiles, selected)?.repo_hidden === true
+              ? null
+              : (profileOf(profiles, selected)?.repo_url ?? selected.repoUrl)
             : null
         }
         windowShare={selected?.share ?? 0}

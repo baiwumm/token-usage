@@ -161,7 +161,7 @@ export function MonitorHeader({
             <Button
               isIconOnly
               aria-label="分享卡片"
-              className="hidden size-8 min-w-8 shrink-0 text-muted hover:text-foreground sm:inline-flex"
+              className="size-8 min-w-8 shrink-0 text-muted hover:text-foreground"
               isDisabled={!shareAvailable}
               size="sm"
               variant="tertiary"

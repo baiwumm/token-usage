@@ -82,7 +82,10 @@ export function ProjectDetailDialog({
   return (
     <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange}>
       <Modal.Container>
-        <Modal.Dialog className="max-h-[90vh] w-[calc(100vw-1rem)] max-w-3xl">
+        <Modal.Dialog
+          aria-label={displayName ?? projectName}
+          className="max-h-[90vh] w-[calc(100vw-1rem)] max-w-3xl"
+        >
           <Modal.CloseTrigger aria-label="关闭" />
           <Modal.Body className="grid gap-6 pt-4 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
             {/* 左栏：identity + KPI + 脚注 */}

@@ -497,7 +497,10 @@ export function pageSessions(
 // RFC4180 quoting, formula-injection guard on `= + - @` / tab leading cells.
 
 function csvCell(value: string): string {
-  const guarded = /^[=+\-@\t]/.test(value) ? `'${value}` : value;
+  // \r joins the leading-cell guard (T3.14, audit 2026-12-01) — the web's
+  // sessions-csv already treats a CR-led cell as injectable; the local export
+  // lagged behind.
+  const guarded = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
 
   return `"${guarded.replaceAll('"', '""')}"`;
 }

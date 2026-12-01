@@ -21,16 +21,23 @@ export function HeatmapTooltip({
   emptyLabel,
   formatPercent,
   formatTokens,
+  activeSources = null,
 }: {
   tooltip: TooltipAnchor;
   emptyLabel: string;
   formatPercent: (ratio: number) => string;
   formatTokens: (value: number) => string;
+  /** Active source filter (T3.14, audit 2026-12-01): the tooltip must show
+   * the FILTERED totals and sources — the cell's raw values contradicted the
+   * filtered bars it hovered. */
+  activeSources: string[] | null;
 }) {
-  const entries = Object.entries(tooltip.cell.sources).sort(
-    (first, second) => second[1] - first[1],
-  );
-  const total = tooltip.cell.totalTokens || 1;
+  const entries = Object.entries(tooltip.cell.sources)
+    .filter(
+      ([source]) => activeSources == null || activeSources.includes(source),
+    )
+    .sort((first, second) => second[1] - first[1]);
+  const total = entries.reduce((sum, [, tokens]) => sum + tokens, 0) || 1;
 
   return createPortal(
     <div
@@ -48,7 +55,7 @@ export function HeatmapTooltip({
       <div className="mb-2 flex items-center justify-between gap-3">
         <span className="font-medium">{tooltip.day}</span>
         <span className="text-muted tabular-nums">
-          {formatTokens(tooltip.cell.totalTokens)}
+          {formatTokens(entries.reduce((sum, [, tokens]) => sum + tokens, 0))}
         </span>
       </div>
       {entries.length === 0 ? (

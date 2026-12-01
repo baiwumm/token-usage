@@ -267,6 +267,12 @@ export function HeatmapSection({
     () => visible.flat().reduce((sum, cell) => sum + (cell?.total ?? 0), 0),
     [visible],
   );
+  // Filtered active days (T3.14, audit 2026-12-01): the header used to mix
+  // the unfiltered full-year activeDays with the filtered-cropped total.
+  const filteredActiveDays = useMemo(
+    () => visible.flat().filter((cell) => (cell?.total ?? 0) > 0).length,
+    [visible],
+  );
 
   const weekTemplate = `${LABEL_WIDTH}px repeat(${visible.length}, ${cellSize}px)`;
 
@@ -281,7 +287,7 @@ export function HeatmapSection({
             </Typography>
           </Card.Title>
           <Card.Description>
-            {scoped.activeDays} 个活跃日
+            {filtersActive ? filteredActiveDays : scoped.activeDays} 个活跃日
             {filtersActive
               ? ` · 筛选后 ${formatTokens(filteredTotal)}`
               : " · 仅本机数据"}
@@ -420,6 +426,7 @@ export function HeatmapSection({
       </Card.Content>
       {tooltip ? (
         <HeatmapTooltip
+          activeSources={activeSources}
           emptyLabel="当日无用量"
           formatPercent={formatPercent}
           formatTokens={formatTokens}
