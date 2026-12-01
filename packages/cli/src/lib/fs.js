@@ -52,8 +52,13 @@ async function readJsonStrict(filePath) {
   }
 }
 
-async function writeJson(filePath, obj) {
-  await writeFileAtomic(filePath, JSON.stringify(obj, null, 2) + "\n");
+async function writeJson(filePath, obj, { mode } = {}) {
+  // mode rides into writeFileAtomic so a NEW file is private from creation —
+  // config.json (device token) used to exist as 0644 between the atomic
+  // rename and the follow-up chmod (T3.10, audit 2026-12-01). Existing
+  // destinations keep their permissions across rename, so callers pair this
+  // with chmod600IfPossible for the first write after an upgrade.
+  await writeFileAtomic(filePath, JSON.stringify(obj, null, 2) + "\n", mode ? { mode } : undefined);
 }
 
 async function chmod600IfPossible(filePath) {
@@ -519,7 +524,7 @@ async function updateJsonLocked(
     const current = (await readJson(filePath)) || {};
     const next = await update(current);
     if (next == null) return current;
-    await writeJson(filePath, next);
+    await writeJson(filePath, next, { mode: 0o600 });
     await chmod600IfPossible(filePath);
     return next;
   } finally {

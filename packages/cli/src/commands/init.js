@@ -521,7 +521,7 @@ async function runSetup({
   // per-run telemetry POST).
   if (opts.runReport != null) config.runReport = opts.runReport;
 
-  await writeJson(configPath, config);
+  await writeJson(configPath, config, { mode: 0o600 });
   await chmod600IfPossible(configPath);
 
   await writeNotifyHandler({ trackerDir, notifyPath });

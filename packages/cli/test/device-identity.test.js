@@ -136,3 +136,42 @@ test("status --json carries the device block end to end", async (t) => {
   assert.equal(summary.device.machine_id, MACHINE_ID);
   assert.equal(summary.device.device_id, DEVICE_ID);
 });
+
+// T3.10（2026-12-01 审计）：machine-id 是 config.json 唯一的非原子无锁
+// 写入方——与 device-login 写 deviceToken 竞态时会整文件覆盖；且同步
+// writeFileSync 在 chmod 0600 前存在 0644 窗口。现改为写前重读合并 +
+// tmp(0600) 原子 rename。
+test("getOrCreateMachineId 合并最新 config，不覆盖并发写入的 deviceToken", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "tokenusage-machine-id-"));
+  try {
+    const trackerDir = path.join(home, ".tokenusage", "tracker");
+    fs.mkdirSync(trackerDir, { recursive: true });
+    const configPath = path.join(trackerDir, "config.json");
+    // 竞态窗口的另一端：machine-id 快照解析完成后、写入前，device-login
+    // 落了 deviceToken。写前重读必须把它带上。
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify({ deviceId: "dev-1", deviceToken: "tok_secret" }),
+      "utf8",
+    );
+
+    const { getOrCreateMachineId } = require("../src/lib/machine-id");
+    const machineId = getOrCreateMachineId(path.join(trackerDir, "queue.jsonl"), {
+      stableMachineId: MACHINE_ID,
+    });
+
+    assert.equal(machineId, MACHINE_ID);
+    const saved = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    assert.equal(saved.deviceToken, "tok_secret", "concurrent fields survive the merge");
+    assert.equal(saved.deviceId, "dev-1");
+    assert.equal(saved.machineId, MACHINE_ID);
+    // POSIX mode bits are meaningful off-Windows only; Windows emulates them
+    // (chmod 0600 maps to the read-only flag) and statSync reports 0666.
+    if (process.platform !== "win32") {
+      const mode = fs.statSync(configPath).mode & 0o777;
+      assert.equal(mode & 0o077, 0, "config.json is group/other-private (0600-class)");
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

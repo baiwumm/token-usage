@@ -218,9 +218,25 @@ function getOrCreateMachineId(queuePath, { seedPath, stableMachineId } = {}) {
     }
   }
   try {
-    config.machineId = generated;
+    // Re-read the freshest config right before the merge (T3.10, audit
+    // 2026-12-01): a concurrent device-login may have written the device
+    // token since the snapshot at the top of this function — merging into a
+    // stale object would clobber it. Atomic 0600-at-creation replace then
+    // leaves no torn-read or world-readable window (machine-id used to be
+    // the one non-atomic, unlocked config.json writer).
+    let latest = { ...config, machineId: generated };
+    try {
+      const fresh = JSON.parse(fs.readFileSync(configPath, "utf8"));
+      if (fresh && typeof fresh === "object" && !Array.isArray(fresh)) {
+        latest = { ...fresh, machineId: generated };
+      }
+    } catch {
+      // Fall back to the earlier snapshot; the write stays atomic either way.
+    }
+    const tmp = `${configPath}.tmp.${process.pid}.${Date.now()}`;
     fs.mkdirSync(path.dirname(configPath), { recursive: true });
-    fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
+    fs.writeFileSync(tmp, JSON.stringify(latest, null, 2) + "\n", { mode: 0o600 });
+    fs.renameSync(tmp, configPath);
     try { fs.chmodSync(configPath, 0o600); } catch { /* best effort */ }
   } catch {
     return null;
