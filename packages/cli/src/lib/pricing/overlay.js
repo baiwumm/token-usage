@@ -17,6 +17,8 @@ const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 
+const { writeFileAtomic } = require("../fs");
+
 const MAX_TEXT = 200;
 const MAX_NOTE = 2000;
 const MAX_ENTRIES = 2000;
@@ -36,19 +38,28 @@ function isBoundedString(value, max) {
 // models the operator believes are pinned.
 function validateOverlayDoc(doc) {
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) return null;
-  const out = {};
+  // Null-prototype maps: a wire key like "__proto__" must not reach a plain
+  // object's setter (T3.8, audit 2026-12-01).
+  const out = Object.create(null);
   let entries = 0;
+  const overLimit = () => {
+    // Count as we go (T3.8): the old tail-only check let a multi-million
+    // entry document allocate fully before being rejected.
+    if (entries > MAX_ENTRIES) return true;
+    return false;
+  };
 
   const exact = doc.exact;
   if (exact !== undefined) {
     if (!exact || typeof exact !== "object" || Array.isArray(exact)) return null;
-    const normalized = {};
+    const normalized = Object.create(null);
     for (const [key, value] of Object.entries(exact)) {
       if (!isBoundedString(key, MAX_TEXT)) return null;
       const rates = normalizeRates(value);
       if (!rates) return null;
       normalized[key] = rates;
       entries += 1;
+      if (overLimit()) return null;
     }
     if (entries) out.exact = normalized;
   }
@@ -56,11 +67,12 @@ function validateOverlayDoc(doc) {
   const alias = doc.alias;
   if (alias !== undefined) {
     if (!alias || typeof alias !== "object" || Array.isArray(alias)) return null;
-    const normalized = {};
+    const normalized = Object.create(null);
     for (const [key, target] of Object.entries(alias)) {
       if (!isBoundedString(key, MAX_TEXT) || !isBoundedString(target, MAX_TEXT)) return null;
       normalized[key] = target;
       entries += 1;
+      if (overLimit()) return null;
     }
     if (entries) out.alias = normalized;
   }
@@ -74,6 +86,7 @@ function validateOverlayDoc(doc) {
       if (!isBoundedString(item.match, MAX_TEXT) || !isBoundedString(item.ref, MAX_TEXT)) return null;
       normalized.push({ match: item.match, ref: item.ref });
       entries += 1;
+      if (overLimit()) return null;
     }
     if (entries) out.fuzzy = normalized;
   }
@@ -81,17 +94,18 @@ function validateOverlayDoc(doc) {
   const sourceExact = doc.source_exact;
   if (sourceExact !== undefined) {
     if (!sourceExact || typeof sourceExact !== "object" || Array.isArray(sourceExact)) return null;
-    const normalized = {};
+    const normalized = Object.create(null);
     for (const [source, models] of Object.entries(sourceExact)) {
       if (!isBoundedString(source, 64)) return null;
       if (!models || typeof models !== "object" || Array.isArray(models)) return null;
-      const scoped = {};
+      const scoped = Object.create(null);
       for (const [key, value] of Object.entries(models)) {
         if (!isBoundedString(key, MAX_TEXT)) return null;
         const rates = normalizeRates(value);
         if (!rates) return null;
         scoped[key] = rates;
         entries += 1;
+        if (overLimit()) return null;
       }
       if (Object.keys(scoped).length) normalized[source] = scoped;
     }
@@ -99,7 +113,14 @@ function validateOverlayDoc(doc) {
   }
 
   if (entries > MAX_ENTRIES) return null;
-  return Object.keys(out).length ? out : null;
+  // Re-emit as plain objects: spread uses CreateDataProperty, so even a
+  // literal "__proto__" key lands as an own property without ever touching
+  // Object.prototype's setter. Arrays (fuzzy) pass through untouched.
+  const plain = {};
+  for (const section of Object.keys(out)) {
+    plain[section] = Array.isArray(out[section]) ? out[section] : { ...out[section] };
+  }
+  return Object.keys(plain).length ? plain : null;
 }
 
 function normalizeRates(value) {
@@ -175,6 +196,18 @@ async function readCache(cachePath) {
     const raw = await fsp.readFile(cachePath, "utf8");
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
+    // `overlay: null` is a legitimate cache entry — the server answered with
+    // no overrides — and must HIT like any fresh entry, or every sync on an
+    // instance without overrides pays an outbound fetch per run (T3.8, audit
+    // 2026-12-01). Only a NON-null document that fails validation poisons
+    // the cache (same rule as readOverlayDiskCacheSync above).
+    if (parsed.overlay === null || parsed.overlay === undefined) {
+      return {
+        overlay: null,
+        revision: String(parsed.revision || ""),
+        fetchedAtMs: Date.parse(parsed.fetched_at) || 0,
+      };
+    }
     const overlay = validateOverlayDoc(parsed.overlay);
     if (!overlay) return null;
     return { overlay, revision: String(parsed.revision || ""), fetchedAtMs: Date.parse(parsed.fetched_at) || 0 };
@@ -186,7 +219,9 @@ async function readCache(cachePath) {
 async function writeCache(cachePath, payload) {
   try {
     await fsp.mkdir(path.dirname(cachePath), { recursive: true });
-    await fsp.writeFile(cachePath, `${JSON.stringify(payload)}\n`, "utf8");
+    // Atomic replace (T3.8): a concurrent sync/status read must never see a
+    // half-written cache file.
+    await writeFileAtomic(cachePath, `${JSON.stringify(payload)}\n`, "utf8");
   } catch {
     // A failed cache write only costs the next run a refetch.
   }

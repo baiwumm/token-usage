@@ -15,6 +15,7 @@ const {
   validateOverlayDoc,
   mergeCuratedDocs,
   loadPricingOverlay,
+  MAX_ENTRIES,
 } = require("../src/lib/pricing/overlay");
 const pricing = require("../src/lib/pricing");
 
@@ -302,4 +303,60 @@ test("ensurePricingOverlay: a failing refresh keeps the previous overlay active"
   });
   assert.equal(pricing.getModelPricing("claude-opus-5-5").input, 9, "last-good overlay survives a failed refresh");
   assert.equal(pricing.getPricingMeta().overlay_source, "cache:stale");
+});
+
+// ---------------------------------------------------------------------------
+// T3.8（2026-12-01 审计）：overlay:null 缓存命中 / __proto__ 加固 / 计数前置
+// ---------------------------------------------------------------------------
+
+test("缓存里的 overlay:null 是合法命中（无覆盖表实例不再每次 sync 外联）", async () => {
+  // 服务端无覆盖表时 writeCache 落盘 {overlay: null}；readCache 旧逻辑把它
+  // 判为无效 → 每次同步都发起一次外联请求。
+  fs.writeFileSync(
+    cachePath,
+    JSON.stringify({ revision: "none", overlay: null, fetched_at: new Date().toISOString() }),
+  );
+  const fetcher = jsonFetcher({});
+  const result = await loadPricingOverlay({ baseUrl: "https://pricing.test", cachePath, fetchImpl: fetcher.impl });
+
+  assert.equal(fetcher.calls(), 0, "no outbound fetch while the cache is fresh");
+  assert.equal(result.source, "cache:fresh");
+  assert.equal(result.overlay, null);
+  assert.equal(result.revision, "none");
+});
+
+test("缓存里非 null 但校验失败的 overlay 仍然拒用（防投毒）", async () => {
+  fs.writeFileSync(
+    cachePath,
+    JSON.stringify({
+      revision: "poison",
+      overlay: { exact: { bad: { input: -5, output: 2 } } },
+      fetched_at: new Date().toISOString(),
+    }),
+  );
+  const fetcher = jsonFetcher({ revision: "good", overlay: GOOD_OVERLAY });
+  const result = await loadPricingOverlay({ baseUrl: "https://pricing.test", cachePath, fetchImpl: fetcher.impl });
+
+  assert.equal(fetcher.calls(), 1, "poisoned cache falls through to a refetch");
+  assert.equal(result.overlay.exact["overlay-only"].input, GOOD_OVERLAY.exact["overlay-only"].input);
+});
+
+test("validateOverlayDoc 对 __proto__ 键免疫且不污染原型", () => {
+  const doc = {
+    exact: { ["__proto__"]: { input: 1, output: 2 }, legit: { input: 3, output: 4 } },
+  };
+  const normalized = validateOverlayDoc(doc);
+
+  assert.notEqual(normalized, null);
+  assert.ok(normalized.exact.legit);
+  assert.equal(({}).polluted, undefined, "Object.prototype stays clean");
+  assert.equal(normalized.exact["__proto__"].input, 1, "the key is stored as a literal");
+});
+
+test("validateOverlayDoc 超过 MAX_ENTRIES 即刻拒绝（不再整表分配后才发现）", () => {
+  const exact = {};
+  for (let i = 0; i <= MAX_ENTRIES; i += 1) {
+    exact[`m${i}`] = { input: 1, output: 2 };
+  }
+  assert.equal(validateOverlayDoc({ exact }), null);
 });
