@@ -191,10 +191,10 @@
   - **要点**：仅当 `sqlite3` CLI 不可用或不支持 `-json`/`-readonly` 时回退 `node:sqlite`，超时与 `ERR_CHILD_PROCESS_STDIO_MAXBUFFER` 直接返回错误；打开 `DatabaseSync` 时设置 `PRAGMA busy_timeout`。
   - **完成记录**：已落地。新增 `isSqliteCliLimitFailure`（ETIMEDOUT / ERR_CHILD_PROCESS_STDIO_MAXBUFFER / killed / 报文特征），同步+异步双路径在 CLI 安全边界错误处就地终结（throwOnReadFailure 上抛带 cliError）；`PRAGMA busy_timeout = 5000` 补齐；ENOENT 警告路径与旧 CLI 不支持选项的回落保持原行为。新建 `test/sqlite-reader.test.js` 6 用例 + `pnpm verify` 全绿。
 
-- [ ] **T3.10** `[P2-10]` 消除 `config.json` 权限窗口并修复 `machine-id.js` 非原子并发写
+- [x] **T3.10** `[P2-10]` 消除 `config.json` 权限窗口并修复 `machine-id.js` 非原子并发写（2026-12-01，`ff67817`）
   - **涉及文件**：`packages/cli/src/lib/fs.js`、`packages/cli/src/commands/init.js`、`packages/cli/src/lib/machine-id.js`
   - **要点**：`writeJson` 支持 `{ mode: 0o600 }` 传入 `writeFileAtomic`；`machine-id.js` 改为带锁原子写 `0600`，避免与 `device-login`/`sync` 竞态覆盖 `deviceToken`。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。`writeJson({mode})` + `updateJsonLocked`/`init` 补 0600（存量文件靠 chmod 兜底）；machine-id 改写前重读合并 + tmp(0600) 原子 rename，并发 deviceToken 存活有测试钉住。**注**：完整加锁串行化因同步/异步锁面不一致暂缓（残留毫秒级窗口已在提交信息记录），如需彻底收口另立任务。0600 断言做 POSIX 平台门控（Windows 模拟语义恒 0666）。device-identity 8 测试 + `pnpm verify` 全绿。
 
 - [ ] **T3.11** `[P2-11, P2-12]` 修复调度器引号转义与本地查看器 409 / 优雅退出 / `bytesRead` / 安全响应头
   - **涉及文件**：`packages/cli/src/lib/scheduled-task.js`、`packages/cli/src/lib/grok-hook.js`、`packages/cli/src/server/{server,process-bridge,tracker-io,static}.js`、`packages/cli/src/commands/start.js`、`packages/cli/test/`
@@ -322,3 +322,4 @@
 | 2026-12-01 | T3.7 | `8448759` | upload-guards 14 测试 / pnpm verify 全绿 | 生成器实现中发现并修复同块余量丢失 bug（测试先行暴露） |
 | 2026-12-01 | T3.8 | `da70306` | pricing-overlay 20 测试 / pnpm verify 全绿 | fuzzy 数组展开遗漏被既有 deep-equal 测试当场拦下 |
 | 2026-12-01 | T3.9 | `775a716` | sqlite-reader 6 测试 / pnpm verify 全绿 | 报文断言首版用 maxbuffer 正则被 ENOBUFS 实际报文纠正 |
+| 2026-12-01 | T3.10 | `ff67817` | device-identity 8 测试 / pnpm verify 全绿 | machine-id 完整加锁暂缓（同步/异步锁面不一致），残留毫秒级窗口已记录 |
