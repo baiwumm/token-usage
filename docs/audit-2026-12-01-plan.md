@@ -25,10 +25,10 @@
 | **Phase 0** | P0 阻断级安全修复 | 1 | 1 | ✅ 完成 |
 | **Phase 1** | P1 安全边界与跨端已破损功能 | 9 | 9 | ✅ 完成 |
 | **Phase 2** | P1 数据一致性、CI/迁移防线与核心文档止误 | 6 | 6 | ✅ 完成 |
-| **Phase 3** | P2 稳定性、性能与边界缺陷 | 15 | 0 | 待开始 |
+| **Phase 3** | P2 稳定性、性能与边界缺陷 | 15 | 1 | 进行中 |
 | **Phase 4** | 全仓文档同步、P3 清理与测试补齐 | 4 | 0 | 待开始 |
 | **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 0 | 待开始 |
-| **合计** | | **43** | **16** | **16 / 43** |
+| **合计** | | **43** | **17** | **17 / 43** |
 
 ---
 
@@ -144,10 +144,10 @@
 
 ### Web 端（`apps/web`）
 
-- [ ] **T3.1** `[P2-2]` 为成就与徽章服务端内存缓存补齐键归一化与容量淘汰
+- [x] **T3.1** `[P2-2]` 为成就与徽章服务端内存缓存补齐键归一化与容量淘汰（2026-12-01，`e394b9d`）
   - **涉及文件**：`apps/web/src/lib/achievements/payload.ts`、`apps/web/src/lib/badge/data.ts`
   - **要点**：成就缓存以归一化 `tz`（限制长度）作键，并接入 `pruneCache` 淘汰过期与超容条目；为 `avatarCache`、`knownProjectsCache`、`badge cache` 增加上限与过期清理。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。成就键改为解析后 tz 上下文（时区名截 64 + 偏移分钟）替代原始 query string；snapshotCache 每次访问清扫过期（保留 inFlight）+ 上限 64；badge 三缓存接 pruneBadgeCache（同 account-data 形状），上限 256/256/32，洪峰淘汰方向为重取。tsc + badge 单测 33 过 + `pnpm verify` 全绿。
 
 - [ ] **T3.2** `[P2-3]` 修复 Repo 徽章毫秒级时间窗击穿 `loadSessionRows` 缓存
   - **涉及文件**：`apps/web/src/lib/badge/data.ts`
@@ -314,3 +314,4 @@
 | 2026-12-01 | T2.4 | `f329fa0` | node --check ×3 / pnpm verify 复跑全绿（首跑 legacy-alias next dev 启动偶发超时） | seed 防呆改为零写入前置校验 |
 | 2026-12-01 | T2.5 | `5bb09c5` | landing verify（静态导出构建）全绿 | deploy-guide 迁移表与 T2.3 新迁移同步收敛为 24 个 |
 | 2026-12-01 | T2.6 | `5ef8b87` | monitor-ui 181 测试 / desktop 3 测试 / pnpm verify 全绿 | 新测试文件经新 lint 门禁拦截 20 条告警后由 lint:fix 清零（门禁自证有效） |
+| 2026-12-01 | T3.1 | `e394b9d` | tsc / badge 单测 33 过 / pnpm verify 全绿 | Phase 0–2 检查点已推送 origin/main（30185d4..6f610daa 共 30 提交） |
