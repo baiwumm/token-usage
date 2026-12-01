@@ -171,10 +171,10 @@
   - **要点**：对齐 Codex/Kimi，在 `!record.terminated` 且完整解析为合法 JSON 后推进 `committedEndOffset`；补 Claude 尾行回归测试。
   - **完成记录**：已落地。采用 copilot 解析器同款实现（`!terminated` 时 JSON.parse 失败即 break、成功即提交 `committedEndOffset = scannedEndOffset`）；新增 claude 用例：无 LF 末行提交至文件大小、后续追加 LF+新轮次恰好只计新行一次。tail-cursor 9 测试 + `pnpm verify` 全绿。
 
-- [ ] **T3.6** `[P2-6]` 清理 `rollout.js` 中约 25 处 `new Date(n * 1000).toISOString()` 的 `RangeError` 隐患
+- [x] **T3.6** `[P2-6]` 清理 `rollout.js` 中约 25 处 `new Date(n * 1000).toISOString()` 的 `RangeError` 隐患（2026-12-01，`38a4f5d`）
   - **涉及文件**：`packages/cli/src/lib/rollout.js`、`packages/cli/test/`
   - **要点**：抽取统一 `safeIsoString(ms)` 或直接向 `toUtcHalfHourStart(ms)` 传数值，避免单条越界时间戳中止整源扫描；补边界单测。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地（实测裸转换点为 12 处而非约 25——审计引用行号已漂移）。新增 `safeIsoString(ms)`（Invalid Date → `undefined`，刻意避开 `new Date(null)=epoch 0` 陷阱），6 处 `toUtcHalfHourStart(new Date(timestampMs).toISOString())` 直接收拢、5 处 tsIso 仅两引用的点收拢为单行、`latestCreditAt` 条件赋值改造。kimi wire 补越界（1e17 秒）用例：坏行跳过、合法行计数、游标推进。tail-cursor 10 测试 + `pnpm verify` 全绿。
 
 - [ ] **T3.7** `[P2-7]` 修复 `upload-queue.js` 与 `queue-drain.js` 4 项队列排空稳定性缺陷
   - **涉及文件**：`packages/cli/src/lib/upload-queue.js`、`packages/cli/src/lib/queue-drain.js`、`packages/cli/src/commands/sync.js`、`packages/cli/src/commands/upload.js`、`packages/cli/test/`
@@ -318,3 +318,4 @@
 | 2026-12-01 | T3.2 | `fb4cc6b` | badge-repo-window 4 测试 / pnpm verify 全绿 | 纯函数抽取便于单测，同 (range, UTC 日) 单键 |
 | 2026-12-01 | T3.3 | `d1c1115` | pricing 契约 7 测试 / pnpm verify 全绿 | FakeSupabase 支持 limit/offset，2001 行用例即跨页测试 |
 | 2026-12-01 | T3.5 | `5cf1c60` | tail-cursor 9 测试 / pnpm verify 全绿 | 采用 copilot 同款实现；T3.4 跳过待决策 D1 |
+| 2026-12-01 | T3.6 | `38a4f5d` | tail-cursor 10 测试 / pnpm verify 全绿 | 实际裸转换 12 处；safeIsoString 返回 undefined 规避 epoch-0 陷阱；**自本任务起按操作者指令改为批次完成统一推送，不再逐任务推送** |
