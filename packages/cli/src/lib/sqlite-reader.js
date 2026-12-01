@@ -64,6 +64,24 @@ function isNodeSqliteUnavailable(err) {
   );
 }
 
+// T3.9 (audit 2026-12-01): the in-process node:sqlite fallback exists for
+// machines WITHOUT the sqlite3 CLI binary. It must not engage when the CLI
+// ran but hit one of its own safety bounds — ETIMEDOUT,
+// ERR_CHILD_PROCESS_STDIO_MAXBUFFER (CLI stdout cap, default 50 MiB here) or
+// an explicit kill mean the database is huge or locked, and the unbounded
+// synchronous DatabaseSync scan is exactly the outcome those bounds exist to
+// prevent (event-loop freeze / heap exhaustion). Unsupported-option errors
+// (old CLI without -json/-readonly) still fall through to node:sqlite.
+function isSqliteCliLimitFailure(err) {
+  if (!err) return false;
+  if (err.code === "ETIMEDOUT" || err.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
+    return true;
+  }
+  if (err.killed) return true;
+  const message = formatError(err).toLowerCase();
+  return message.includes("timed out") || message.includes("maxbuffer");
+}
+
 function readSqliteRowsWithNode(dbPath, sql, { requireFn }) {
   const { DatabaseSync } = requireFn("node:sqlite");
   if (typeof DatabaseSync !== "function") {
@@ -71,6 +89,9 @@ function readSqliteRowsWithNode(dbPath, sql, { requireFn }) {
   }
   const db = new DatabaseSync(dbPath, { readOnly: true });
   try {
+    // A tool writing while we read errors out immediately without a busy
+    // timeout; 5s bounds the wait instead of failing the read on first lock.
+    db.exec("PRAGMA busy_timeout = 5000");
     const rows = db.prepare(sql).all();
     return Array.isArray(rows) ? rows : [];
   } finally {
@@ -97,6 +118,19 @@ function readSqliteJsonRows(dbPath, sql, options = {}) {
     return readSqliteRowsWithCli(dbPath, sql, { execFileSync, timeout, maxBuffer, readOnly: Boolean(options.readOnly) });
   } catch (err) {
     cliError = err;
+  }
+
+  // The CLI ran and tripped one of its own safety bounds: do not re-attempt
+  // the same query unbounded in-process (T3.9).
+  if (isSqliteCliLimitFailure(cliError)) {
+    if (options.throwOnReadFailure) {
+      const err = new Error(
+        `Cannot read ${label} SQLite database at ${dbPath}: ${formatError(cliError)}`,
+      );
+      err.cliError = cliError;
+      throw err;
+    }
+    return [];
   }
 
   let nodeSqliteError = null;
@@ -164,6 +198,18 @@ async function readSqliteJsonRowsAsync(dbPath, sql, options = {}) {
     return await readSqliteRowsWithCliAsync(dbPath, sql, { execFile, timeout, maxBuffer, readOnly: Boolean(options.readOnly) });
   } catch (err) {
     cliError = err;
+  }
+
+  // Mirror of the sync path: a CLI safety bound is final (T3.9).
+  if (isSqliteCliLimitFailure(cliError)) {
+    if (options.throwOnReadFailure) {
+      const err = new Error(
+        `Cannot read ${label} SQLite database at ${dbPath}: ${formatError(cliError)}`,
+      );
+      err.cliError = cliError;
+      throw err;
+    }
+    return [];
   }
 
   let nodeSqliteError = null;
