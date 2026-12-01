@@ -286,11 +286,7 @@ async function buildBadgeData(
   const avatarDataUri = await loadBadgeAvatar(userId);
 
   if (scope === "repo") {
-    const toIso = new Date(now.getTime() + DAY_MS).toISOString();
-    const fromIso =
-      range === "30d"
-        ? new Date(now.getTime() - SERIES_DAYS * DAY_MS).toISOString()
-        : ALL_RANGE_FLOOR;
+    const { fromIso, toIso } = repoBadgeWindow(now, range);
     const { sessions, devices } = await loadSessionRows(userId, fromIso, toIso);
     // §4.2: exact match on the normalized project_key; empty-keyed historical
     // sessions can never equal a requested name, so they drop out here.
@@ -347,6 +343,30 @@ async function buildBadgeData(
     avatarDataUri,
     series: buildSeries(agg, timeZone, now),
   };
+}
+
+/**
+ * Session window for repo badges (pure, unit-tested). Day-bucketed to UTC
+ * day boundaries (T3.2, audit 2026-12-01): the previous millisecond-precision
+ * window minted a fresh `loadSessionRows` cache key per request, so the 10s
+ * read-face cache never hit and every cold public badge re-scanned the
+ * session table. Same keying as `knownProjectsWindowEnd` — the end rides two
+ * UTC days ahead so sessions finishing "tomorrow" stay inside, and a 30d
+ * floor parks on a UTC midnight. One key per (range, UTC day).
+ */
+export function repoBadgeWindow(now: Date, range: BadgeRange) {
+  const dayStartUtc = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+  );
+  const toIso = new Date(dayStartUtc + 2 * DAY_MS).toISOString();
+  const fromIso =
+    range === "30d"
+      ? new Date(dayStartUtc - SERIES_DAYS * DAY_MS).toISOString()
+      : ALL_RANGE_FLOOR;
+
+  return { fromIso, toIso };
 }
 
 type CacheEntry = {
