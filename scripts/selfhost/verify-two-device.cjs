@@ -44,7 +44,7 @@ function loadToken(configPath) {
   const raw = JSON.parse(fs.readFileSync(configPath, "utf8"));
   const token = raw.deviceToken || raw.device_token;
   const baseUrl = raw.deviceTokenBaseUrl || raw.baseUrl || "";
-  if (!token) throw new Error(`no deviceToken in ${configPath} — run \`tracker device-login\` first`);
+  if (!token) throw new Error(`no deviceToken in ${configPath} — run \`tokenusage device-login\` first`);
   if (!baseUrl) throw new Error(`no baseUrl in ${configPath}`);
   return { token, baseUrl: String(baseUrl).trim().replace(/\/$/, "") };
 }
@@ -126,7 +126,7 @@ function buildReport(summary, deviceView) {
 
 async function main() {
   const jsonOut = process.argv.includes("--json");
-  const configPath = path.resolve(readArg("--config") || path.join(os.homedir(), ".tokentracker", "tracker", "config.json"));
+  const configPath = path.resolve(readArg("--config") || path.join(os.homedir(), ".tokenusage", "tracker", "config.json"));
   const { token, baseUrl } = (() => {
     const tokenArg = readArg("--token");
     const baseArg = readArg("--base-url");

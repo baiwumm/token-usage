@@ -31,9 +31,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const BASE_URL_DEFAULT = "https://app.token-usage.cc/api";
 const SYNTHETIC_MACHINE_ID = "selftest-synthetic-0001";
-const SYNTHETIC_CLIENT_INFO = "tokentracker selftest-synthetic-device";
+const SYNTHETIC_CLIENT_INFO = "tokenusage selftest-synthetic-device";
 const SYNTHETIC_SOURCE = "selftest";
 const SYNTHETIC_MODEL = "selftest-synthetic";
 const SYNTHETIC_TOTAL = 12345;
@@ -144,11 +143,17 @@ async function apiGet(url, bearer) {
 
 async function main() {
   const { supabaseUrl, serviceKey } = loadEnv();
-  const baseUrl = (
-    readArg("--base-url")
-    || process.env.TOKEN_USAGE_BASE_URL
-    || BASE_URL_DEFAULT
-  ).replace(/\/$/, "");
+  // Target must be explicit (T2.4, audit 2026-12-01): this script enrolls a
+  // synthetic device and uploads rows, so defaulting to the operator's
+  // production instance invited accidents — require --base-url or
+  // TOKEN_USAGE_BASE_URL and fail fast otherwise.
+  const baseUrlRaw = readArg("--base-url") || process.env.TOKEN_USAGE_BASE_URL || "";
+  if (!baseUrlRaw.trim()) {
+    throw new Error(
+      "target required: pass --base-url <https://host/api> or set TOKEN_USAGE_BASE_URL (never defaults to a production instance)",
+    );
+  }
+  const baseUrl = baseUrlRaw.replace(/\/$/, "");
   const keep = hasFlag("--keep");
   const cleanupOnly = hasFlag("--cleanup-only");
   const failures = [];
@@ -199,7 +204,7 @@ async function main() {
   // account-summary authenticates a device token (never the service key), so
   // the baseline comes from this PC's own CLI token.
   const cliToken = readCliToken();
-  check(Boolean(cliToken), "could not read the CLI device token from ~/.tokentracker/tracker/config.json");
+  check(Boolean(cliToken), "could not read the CLI device token from ~/.tokenusage/tracker/config.json");
   if (!cliToken) throw new Error("run this on an enrolled PC, or pass --token");
 
   const summaryBefore = await apiGet(`${baseUrl}/functions/token-usage-account-summary`, cliToken);
@@ -351,7 +356,7 @@ async function cleanupSynthetic(supabaseUrl, serviceKey, deviceId) {
 function readCliToken() {
   const tokenArg = readArg("--token");
   if (tokenArg) return tokenArg;
-  const configPath = path.join(os.homedir(), ".tokentracker", "tracker", "config.json");
+  const configPath = path.join(os.homedir(), ".tokenusage", "tracker", "config.json");
   try {
     const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
     return config.deviceToken || config.device_token || null;

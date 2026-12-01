@@ -12,9 +12,11 @@
 | `admin/achievement-assets/generate.mjs` | 成就徽章出图流水线（MiniMax → QA → 圆形裁切 → 量化） | 新增/重做成就插画，见同目录 `README.md` |
 | `admin/desktop-assets/generate.mjs` | 桌面端图标与托盘素材生成 | 改桌面端品牌资产时 |
 | `admin/desktop-release/assemble-updater-manifest.mjs` | 组装桌面端 updater 清单（`desktop-latest/latest.json`） | `release-desktop.yml` 发版时调用 |
-| `admin/build-viewer.mjs` | 构建 monitor-ui viewer SPA 并复制进 `packages/cli/vendor/monitor-ui`（`pnpm build:viewer`） | 本地跑 `tokenusage start` 前；`release-cli.yml` 发版时以同一逻辑内联执行 |
+| `admin/build-viewer.mjs` | 构建 monitor-ui viewer SPA 并复制进 `packages/cli/vendor/monitor-ui`（`pnpm build:viewer`） | 本地跑 `tokenusage start` 前；`release-cli.yml` 发版时直接 `node scripts/admin/build-viewer.mjs` |
+| `demo/seed.mjs` | 向 Demo 实例写入确定性种子数据（先做多用户防呆校验再写入；`--dry-run` 全离线预览） | 建/重置 demo 实例，见 `docs/demo-instance.md` |
+| `demo/generate.mjs` | demo 种子数据集的确定性生成器（被 `seed.mjs` 引用） | 调整 demo 数据形态时 |
 | `selfhost/verify-two-device.cjs` | 两台采集机的聚合对账（契约端点 vs 表级真值） | 怀疑跨设备汇总漂移时 |
-| `selfhost/verify-cross-device.cjs` | 跨设备去重与账户级来源的对账 | 同上，覆盖 cursor 账户级来源 |
+| `selfhost/verify-cross-device.cjs` | 跨设备去重与账户级来源的对账（`--base-url`/`TOKEN_USAGE_BASE_URL` 必填，不默认指向任何线上实例） | 同上，覆盖 cursor 账户级来源 |
 
 ## 归档（保留为记录，不再执行）
 

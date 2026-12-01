@@ -249,6 +249,7 @@ const DELETE_ORDER = [
   'token_usage_hourly',
   'token_project_repos',
   'token_project_profiles',
+  'token_account_session_states',
   'token_achievement_seen',
   'token_public_badges',
   'token_public_badge_settings',
@@ -331,18 +332,23 @@ async function main() {
     return;
   }
 
-  const { id: userId, created, users } = await ensureUser(
+  // Guard BEFORE any auth write (T2.4, audit 2026-12-01): ensureUser creates
+  // the demo account or overwrites an existing matching password, so the
+  // multi-user refusal must land first or an accidental production target
+  // would already be mutated when we abort.
+  const users = await listUsers(url, secret);
+  if (users.length > 1 && !force) {
+    throw new Error(
+      `Refusing to wipe: the project holds ${users.length} users, expected a single demo account. Pass --force to override.`,
+    );
+  }
+
+  const { id: userId, created } = await ensureUser(
     url,
     secret,
     email,
     password,
   );
-
-  if (!dryRun && users.length > 1 && !force) {
-    throw new Error(
-      `Refusing to wipe: the project holds ${users.length} users, expected a single demo account. Pass --force to override.`,
-    );
-  }
 
   console.log(
     `User    : ${userId}${created ? ' (created)' : ' (existing)'}${
