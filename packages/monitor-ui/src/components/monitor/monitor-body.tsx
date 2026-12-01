@@ -170,7 +170,7 @@ export function MonitorBody({ updater }: { updater?: UpdaterController }) {
     );
   }
   if (phase.kind === "loading" || pairing.gate.kind === "checking") {
-    return <MonitorSkeleton />;
+    return <MonitorSkeleton prefs={prefs} />;
   }
 
   const snapshot = phase.snapshot;
