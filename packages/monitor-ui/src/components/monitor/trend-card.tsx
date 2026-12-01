@@ -1,4 +1,4 @@
-import type { TrendSeries, UsagePoint } from "../../lib/monitor";
+import type { TrendSeries } from "../../lib/monitor";
 
 import { Card, Tabs } from "@heroui/react";
 import { useMemo, useState } from "react";
@@ -10,23 +10,9 @@ import {
   type TrendPoint,
 } from "../charts";
 
-export type TrendMode = "daily" | "monthly";
+import { toTrendPoint } from "./trend-card-helpers";
 
-function toTrendPoint(point: UsagePoint): TrendPoint {
-  return {
-    key: point.key,
-    label:
-      point.key.length === 7 // YYYY-MM-DD → MM-DD (web 同款 slice)
-        ? point.key.slice(5)
-        : point.key,
-    tokens: point.tokens,
-    cost: point.costUsd,
-    conversations: point.conversations,
-    input: point.inputTokens,
-    cached: point.cacheTokens,
-    output: point.outputTokens,
-  };
-}
+export type TrendMode = "daily" | "monthly";
 
 /**
  * 用量趋势卡 (web 仪表盘趋势同款移植): daily / monthly bucket tabs plus the
