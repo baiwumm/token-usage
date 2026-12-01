@@ -110,7 +110,7 @@ CSV / PNG 导出与页内链接在前端自足（Blob 下载 / `window.open`）�
 
 错误码：400 `bad_request`（参数缺失/非法）· 403 `forbidden`（host/token/白名单/路径
 逃逸拒绝）· 404 `not_found` · 405 `method_not_allowed` · 409 `conflict` ·
-413 `too_large` · 500 `internal`。
+413 `too_large` · 429 `busy`（`/cli` 并发超上限）· 500 `internal`。
 
 ## 5. 安全守卫（硬性验收项）
 
@@ -125,8 +125,10 @@ CSV / PNG 导出与页内链接在前端自足（Blob 下载 / `window.open`）�
    guard.js 与 Rust `TRACKER_READ_ALLOWLIST` 同时登记），再兜底拒绝绝对路径
    成分与 `..`、解析后必须仍在 tracker 目录内；`/cli` 首元素限
    `sync` / `status` / `doctor` / `reconcile` / `pause` / `resume` /
-   `project-profiles`（与桌面 `CLI_COMMANDS` 一致）；`open-tracker-dir` 限
-   `data` / `logs`。
+   `project-profiles`（与桌面 `CLI_COMMANDS` 一致），flag 逐命令白名单
+   （与桌面 `validate_cli_args` 同表，`--out` / `--base-url` / `--watch` /
+   `--anon-key-file` 一律拒绝），并发上限 2、超限 429 `busy`；
+   `open-tracker-dir` 限 `data` / `logs`。
 5. **静态伺服防穿越**——解析后的文件路径必须落在 dist 目录内；mime 白名单响应，
    未识别扩展名 403。
 6. **方法与跨源**——仅 GET / POST，其余 405；不发送任何 CORS 头（同源消费）；

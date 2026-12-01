@@ -6,7 +6,8 @@
 //   2. 随机 token 路径段（/t/<token>/ 前缀，timingSafeEqual 比较）
 //   3. tracker 相对路径白名单（先验 UI 实际读取的文件集合，再兜底拒绝对
 //      路径成分与 ..，落点必须仍在目录内）
-//   4. run_cli 命令白名单（与桌面端 Rust 的 CLI_COMMANDS 同一张表）
+//   4. run_cli 命令白名单（与桌面端 Rust 的 CLI_COMMANDS 同一张表）+ 逐命令
+//      flag 形态白名单（与桌面端 validate_cli_args 同表）
 //
 // 守卫失败一律抛 GuardError，由 server.js 统一转成 JSON 错误响应。
 
@@ -114,16 +115,55 @@ function matchTokenPath(urlPath, token) {
   return equal ? subPath : null;
 }
 
-/** POST /cli 的 args 白名单（首元素必须在 CLI_COMMANDS 内）。 */
+/**
+ * 各子命令允许的 flag 形态（T1.2，2026-12-01 审计；与桌面端 Rust
+ * `validate_cli_args` 同表）：查看器 webview 只会发这些固定形态，
+ * `--out`、`--base-url`、`--watch`、`--anon-key-file` 等危险 flag 一律拒绝。
+ * CLI_COMMANDS 新增成员默认零 flag，须在此显式登记后才可带参。
+ */
+function flagsAllowed(command, flags) {
+  switch (command) {
+    case "sync":
+      return flags.length === 0 || flags.join(" ") === "--auto";
+    case "status":
+      return flags.length === 0 || flags.join(" ") === "--json";
+    case "doctor":
+    case "pause":
+    case "resume":
+    case "project-profiles":
+      return flags.length === 0;
+    case "reconcile":
+      // 纯数字天数（1–4 位）；拒绝 `-1`、`7; rm` 等注入形态。
+      return (
+        flags.length === 2 &&
+        flags[0] === "--days" &&
+        /^[0-9]{1,4}$/.test(flags[1])
+      );
+    default:
+      return flags.length === 0;
+  }
+}
+
+/** POST /cli 的 args 白名单（首元素必须在 CLI_COMMANDS 内，flag 逐命令校验）。 */
 function resolveCliArgs(args) {
   if (!Array.isArray(args) || args.length === 0) {
     throw new GuardError("args must be a non-empty string array", 400, "bad_request");
   }
-  if (args.some((value) => typeof value !== "string" || value.includes("\0"))) {
-    throw new GuardError("args must be strings", 400, "bad_request");
+  // 与桌面端 Rust `is_control` 同语义：C0/C1 控制字符一律拒绝。
+  const hasControlChar = (value) =>
+    typeof value === "string" && /[\u0000-\u001f\u007f-\u009f]/.test(value);
+  if (args.some((value) => typeof value !== "string" || hasControlChar(value))) {
+    throw new GuardError("args must be printable strings", 400, "bad_request");
   }
   if (!CLI_COMMANDS.has(args[0])) {
     throw new GuardError(`command not allowed: ${args[0]}`, 403, "forbidden");
+  }
+  if (!flagsAllowed(args[0], args.slice(1))) {
+    throw new GuardError(
+      `arguments not allowed: ${JSON.stringify(args.slice(1))}`,
+      403,
+      "forbidden",
+    );
   }
   return args;
 }

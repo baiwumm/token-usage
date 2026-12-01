@@ -14,10 +14,17 @@
 
 const { spawn } = require("node:child_process");
 
+const { GuardError } = require("./guard");
+
 const STREAM_CAPTURE_BYTES = 1024 * 1024;
 const MAX_AUTH_BLOB_BYTES = 256 * 1024;
 const DEVICE_LOGIN_TAIL_LINES = 12;
 const CLI_COMMAND_TIMEOUT_MS = 10 * 60_000;
+// 并发上限（T1.2，2026-12-01 审计）：webview 可并发发任意多个 /api/cli，
+// 无上限的长跑子进程（sync --watch / reconcile）会耗尽机器资源。UI 实际
+// 形态是「一个手动动作 + 后台 project-profiles 轮询」，上限 2 足够。
+const MAX_CONCURRENT_CLI_COMMANDS = 2;
+let activeCliCommands = 0;
 
 /** spawn 的公共底座：windowsHide 取代 Rust 的 CREATE_NO_WINDOW。 */
 function spawnNode(args, overrides = {}) {
@@ -91,8 +98,11 @@ function probeCliInfo(cliBin) {
   });
 }
 
-/** POST /cli：白名单命令执行，退出码与输出尾部回传。 */
+/** POST /cli：白名单命令执行，退出码与输出尾部回传；并发超限 429 busy。 */
 function runCliCommand(cliBin, args) {
+  if (activeCliCommands >= MAX_CONCURRENT_CLI_COMMANDS) {
+    return Promise.reject(new GuardError("cli runner is busy", 429, "busy"));
+  }
   return new Promise((resolve, reject) => {
     let child;
     try {
@@ -101,15 +111,25 @@ function runCliCommand(cliBin, args) {
       reject(error);
       return;
     }
+    activeCliCommands += 1;
+    // spawn 失败时 error 与 close 都可能到达，计数只放行第一个。
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      activeCliCommands -= 1;
+    };
     const timer = setTimeout(() => child.kill(), CLI_COMMAND_TIMEOUT_MS);
     const stdoutPromise = decodeStream(child.stdout, STREAM_CAPTURE_BYTES);
     const stderrPromise = decodeStream(child.stderr, STREAM_CAPTURE_BYTES);
     child.on("error", (error) => {
       clearTimeout(timer);
+      release();
       reject(error);
     });
     child.on("close", (code) => {
       clearTimeout(timer);
+      release();
       Promise.all([stdoutPromise, stderrPromise])
         .then(([out, err]) => {
           resolve({

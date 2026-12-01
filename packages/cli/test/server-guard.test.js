@@ -120,6 +120,48 @@ test("resolveCliArgs 白名单与桌面端 CLI_COMMANDS 同表", () => {
   assert.throws(() => resolveCliArgs("sync"), GuardError);
 });
 
+test("resolveCliArgs flag 逐命令白名单（T1.2，与桌面端 validate_cli_args 同表）", () => {
+  // UI 实际形态全部放行。
+  for (const value of [
+    ["sync"],
+    ["sync", "--auto"],
+    ["status", "--json"],
+    ["doctor"],
+    ["reconcile", "--days", "7"],
+    ["pause"],
+    ["resume"],
+    ["project-profiles"],
+  ]) {
+    assert.doesNotThrow(() => resolveCliArgs(value), `${JSON.stringify(value)} 应放行`);
+  }
+  // 危险 flag 与注入形态一律 403。
+  const denied = [
+    ["doctor", "--out", "x.json"],
+    ["doctor", "--base-url", "http://169.254.169.254"],
+    ["sync", "--watch"],
+    ["sync", "--anon-key-file", "k"],
+    ["status", "--json", "--json"],
+    ["reconcile", "--days", "-1"],
+    ["reconcile", "--days", "7; rm"],
+    ["reconcile", "--days", "99999"],
+    ["reconcile", "--days"],
+    ["reconcile", "7"],
+    ["pause", "extra"],
+  ];
+  for (const value of denied) {
+    assert.throws(
+      () => resolveCliArgs(value),
+      (error) => error instanceof GuardError && error.status === 403,
+      `expected 403 for ${JSON.stringify(value)}`,
+    );
+  }
+  // 控制字符在 flag 校验之前拦截（400）。
+  assert.throws(
+    () => resolveCliArgs(["status", "a\u0007b"]),
+    (error) => error instanceof GuardError && error.status === 400,
+  );
+});
+
 test("resolveOpenDirTarget 只放行 data 与 logs", () => {
   assert.equal(resolveOpenDirTarget("data"), "data");
   assert.equal(resolveOpenDirTarget("logs"), "logs");
