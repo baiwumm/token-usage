@@ -157,6 +157,11 @@ describe("GET token-usage-pricing (§2.16)", () => {
     expect(keys.length).toBe(2000);
     // Sorted lexicographically, so the truncation keeps the first 2000 keys.
     expect(keys[0]).toBe("model-0000");
+    // T3.3 (audit 2026-12-01): the route reads through selectAll's 1000-row
+    // pages (FakeSupabase honors limit/offset), so this row only exists
+    // because page 2 was fetched — the old unpaged select would have
+    // truncated at PostgREST's 1000-row ceiling.
+    expect(keys).toContain("model-1000");
     expect(keys.at(-1)).toBe("model-1999");
   });
 

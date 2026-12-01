@@ -12,13 +12,13 @@
 
 import { createHash } from "node:crypto";
 
+import { selectAll } from "@/lib/api/account-data";
 import {
   errorResponse,
   jsonResponse,
   methodNotAllowedResponse,
   preflightResponse,
 } from "@/lib/api/http";
-import { select } from "@/lib/api/supabase-rest";
 
 export const dynamic = "force-dynamic";
 
@@ -214,7 +214,11 @@ export async function OPTIONS() {
 
 export async function GET() {
   try {
-    const rows = await select("token_pricing_overrides", { select: "*" });
+    // Paged read (T3.3, audit 2026-12-01): the plain select capped at
+    // PostgREST's 1000-row default and silently truncated a legitimately
+    // large overlay (the table allows MAX_ENTRIES = 2000). selectAll pages
+    // with an overflow probe instead of undercounting.
+    const rows = await selectAll("token_pricing_overrides");
     const overlay = assembleOverlay(rows);
     // revision is derived from the canonical document (stable across identical
     // content), so machines can compare revisions to confirm they see the same
