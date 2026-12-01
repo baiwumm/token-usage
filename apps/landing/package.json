@@ -33,11 +33,12 @@
 		"build:deploy": "pnpm sync:snapshot && next build",
 		"sync:snapshot": "node scripts/sync-snapshot.mjs",
 		"start": "next start",
-		"lint": "eslint --fix",
+		"lint": "eslint . --max-warnings=0",
 		"postinstall": "fumadocs-mdx",
 		"clean:.next": "node -e \"require('node:fs').rmSync('.next', { recursive: true, force: true })\"",
 		"clean:out": "node -e \"require('node:fs').rmSync('out', { recursive: true, force: true })\"",
-		"verify": "pnpm clean:.next && pnpm clean:out && pnpm lint && pnpm exec tsc --noEmit && pnpm build"
+		"verify": "pnpm clean:.next && pnpm clean:out && pnpm lint && pnpm exec tsc --noEmit && pnpm build",
+		"lint:fix": "eslint . --fix"
 	},
 	"dependencies": {
 		"@gravity-ui/icons": "^2.24.0",

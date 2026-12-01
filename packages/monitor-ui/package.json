@@ -18,9 +18,10 @@
 	"scripts": {
 		"dev": "vite",
 		"build": "vite build",
-		"lint": "eslint --fix",
+		"lint": "eslint . --max-warnings=0",
 		"test": "vitest run",
-		"verify": "pnpm lint && pnpm exec tsc --noEmit && pnpm test && pnpm build"
+		"verify": "pnpm lint && pnpm exec tsc --noEmit && pnpm test && pnpm build",
+		"lint:fix": "eslint . --fix"
 	},
 	"dependencies": {
 		"@gravity-ui/icons": "^2.24.0",

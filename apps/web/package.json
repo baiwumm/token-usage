@@ -32,11 +32,12 @@
 		"dev": "next dev",
 		"build": "next build",
 		"start": "next start",
-		"lint": "eslint --fix",
+		"lint": "eslint . --max-warnings=0",
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"clean:.next": "node -e \"require('node:fs').rmSync('.next', { recursive: true, force: true })\"",
-		"verify": "pnpm clean:.next && pnpm lint && pnpm exec tsc --noEmit && pnpm test && pnpm build"
+		"verify": "pnpm clean:.next && pnpm lint && pnpm exec tsc --noEmit && pnpm test && pnpm build",
+		"lint:fix": "eslint . --fix"
 	},
 	"dependencies": {
 		"@gravity-ui/icons": "^2.24.0",
