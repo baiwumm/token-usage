@@ -186,10 +186,10 @@
   - **要点**：① 修复 `readCache` 保留合法 `{ overlay: null }` 缓存命中；② 缓存写盘改用 `writeFileAtomic`；③ LiteLLM 拒绝负价且 `kept === 0` 时不覆盖有效磁盘缓存；④ `validateOverlayDoc` 防 `__proto__` 并在循环内即检 `MAX_ENTRIES`；补单测。
   - **完成记录**：已落地（四项全做）。①readCache 与 sync 版同规则；②两处缓存写盘原子化；③负价不入 slim、空可用集写盘前抛错（实测磁盘 kept_models 保持、source=stale-cache）；④null 原型内部映射 + 出口按段 spread（`__proto__` 落为字面量自身属性，fuzzy 数组透传——首版实现漏数组展开被测试当场拦下）+ 逐项计数超限即拒。pricing-overlay 20 测试（新增 4）+ `pnpm verify` 全绿。
 
-- [ ] **T3.9** `[P2-9]` 修复 `sqlite-reader.js` 超时/超 `maxBuffer` 时盲目回退 `node:sqlite`
+- [x] **T3.9** `[P2-9]` 修复 `sqlite-reader.js` 超时/超 `maxBuffer` 时盲目回退 `node:sqlite`（2026-12-01，`775a716`）
   - **涉及文件**：`packages/cli/src/lib/sqlite-reader.js`、`packages/cli/test/`
   - **要点**：仅当 `sqlite3` CLI 不可用或不支持 `-json`/`-readonly` 时回退 `node:sqlite`，超时与 `ERR_CHILD_PROCESS_STDIO_MAXBUFFER` 直接返回错误；打开 `DatabaseSync` 时设置 `PRAGMA busy_timeout`。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。新增 `isSqliteCliLimitFailure`（ETIMEDOUT / ERR_CHILD_PROCESS_STDIO_MAXBUFFER / killed / 报文特征），同步+异步双路径在 CLI 安全边界错误处就地终结（throwOnReadFailure 上抛带 cliError）；`PRAGMA busy_timeout = 5000` 补齐；ENOENT 警告路径与旧 CLI 不支持选项的回落保持原行为。新建 `test/sqlite-reader.test.js` 6 用例 + `pnpm verify` 全绿。
 
 - [ ] **T3.10** `[P2-10]` 消除 `config.json` 权限窗口并修复 `machine-id.js` 非原子并发写
   - **涉及文件**：`packages/cli/src/lib/fs.js`、`packages/cli/src/commands/init.js`、`packages/cli/src/lib/machine-id.js`
@@ -321,3 +321,4 @@
 | 2026-12-01 | T3.6 | `38a4f5d` | tail-cursor 10 测试 / pnpm verify 全绿 | 实际裸转换 12 处；safeIsoString 返回 undefined 规避 epoch-0 陷阱；**自本任务起按操作者指令改为批次完成统一推送，不再逐任务推送** |
 | 2026-12-01 | T3.7 | `8448759` | upload-guards 14 测试 / pnpm verify 全绿 | 生成器实现中发现并修复同块余量丢失 bug（测试先行暴露） |
 | 2026-12-01 | T3.8 | `da70306` | pricing-overlay 20 测试 / pnpm verify 全绿 | fuzzy 数组展开遗漏被既有 deep-equal 测试当场拦下 |
+| 2026-12-01 | T3.9 | `775a716` | sqlite-reader 6 测试 / pnpm verify 全绿 | 报文断言首版用 maxbuffer 正则被 ENOBUFS 实际报文纠正 |
