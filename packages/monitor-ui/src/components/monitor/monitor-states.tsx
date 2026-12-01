@@ -160,7 +160,7 @@ export function MonitorSkeleton({ prefs }: { prefs: Preferences }) {
               <div key={index} className="rounded-2xl px-3 py-2.5">
                 <div className="flex items-start justify-between gap-3">
                   <span className="flex min-w-0 items-center gap-3">
-                    <Skeleton className="size-8 shrink-0 rounded-[8px]" />
+                    <Skeleton className="size-8 shrink-0 rounded-lg" />
                     <span className="flex min-w-0 flex-col gap-1">
                       <Skeleton className="h-4 w-44 rounded-full" />
                       <Skeleton className="h-3 w-28 rounded-full" />

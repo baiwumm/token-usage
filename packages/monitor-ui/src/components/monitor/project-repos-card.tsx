@@ -153,7 +153,7 @@ export function ProjectReposCard({
                     <span className="flex w-full items-start justify-between gap-3 px-3 py-2.5">
                       <span className="flex min-w-0 items-center gap-3">
                         <ProjectLogo
-                          className="size-8 rounded-[8px] text-sm"
+                          className="size-8 rounded-lg text-sm"
                           dimension={32}
                           name={displayName}
                           urls={logoUrls}
