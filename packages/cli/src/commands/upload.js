@@ -22,7 +22,7 @@ const { formatDeviceLine } = require("../lib/progress");
 const { buildDeviceIdentity } = require("../lib/device-identity");
 const { readJson } = require("../lib/fs");
 const { cloudUsageResetBlocksUpload } = require("../lib/cloud-usage-reset");
-const { compactPendingQueue } = require("../lib/upload-queue");
+const { compactPendingQueue, normalizeQueueOffset } = require("../lib/upload-queue");
 const { resolveRuntimeConfig } = require("../lib/runtime-config");
 const { UsageError } = require("../lib/cli-errors");
 const { parseFlags } = require("../lib/cli-flags");
@@ -50,7 +50,7 @@ async function pendingBytes(queuePath, queueStatePath) {
     fs.stat(queuePath).then((st) => st.size).catch(() => 0),
     readJson(queueStatePath),
   ]);
-  return Math.max(0, size - Number(state?.offset || 0));
+  return Math.max(0, size - normalizeQueueOffset(state?.offset));
 }
 
 async function cmdUpload(argv, options = {}) {

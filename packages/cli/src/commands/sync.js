@@ -218,7 +218,7 @@ const {
   recordUploadSuccess,
   parseRetryAfterMs,
 } = require("../lib/upload-throttle");
-const { compactPendingQueue, iterateQueueLines, sessionSnapshotMs } = require("../lib/upload-queue");
+const { compactPendingQueue, iterateQueueLines, normalizeQueueOffset, sessionSnapshotMs } = require("../lib/upload-queue");
 const { sanitizeBucketForUpload } = require("../lib/ingest-sanitize");
 const { normalizeQueueRow } = require("../lib/queue-row-normalize");
 const { UsageError, unknownOptionError } = require("../lib/cli-errors");
@@ -3867,7 +3867,7 @@ async function cmdSync(argv, context = {}) {
       const queueSizeBefore = await safeStatSize(queuePath);
       const pendingBytesBefore = Math.max(
         0,
-        queueSizeBefore - Number(uploadStateBefore.offset || 0),
+        queueSizeBefore - normalizeQueueOffset(uploadStateBefore.offset),
       );
       // Automatic producers honor success and failure deadlines. A verified
       // manual recheck may probe changed membership; the server decides access.

@@ -340,3 +340,126 @@ test("buildSessionUploadRows counts sessions whose model detail was dropped", ()
   // mapSessionRow omits the models key entirely when the array was dropped.
   assert.equal(result.rows.find((row) => row.session_id === "s2").models, undefined);
 });
+
+// ---------------------------------------------------------------------------
+// 4. T3.7（2026-12-01 审计）：去重键防碰撞 / 413 折半重试 / 游标消毒与队列截断
+// ---------------------------------------------------------------------------
+
+test("readQueueBatch 的去重键防 | 字符碰撞（JSON 键）", async () => {
+  // 旧行为：`source|model|hour|project` 拼接下，model "a|b" + project "x" 与
+  // model "a" + project "b|x" 产生同一个键，两行只剩一行（静默丢行）。
+  const rowA = validBucket({ hour_start: "2026-10-26T01:00:00.000Z", model: "a|b", project_key: "x" });
+  const rowB = validBucket({ hour_start: "2026-10-26T01:00:00.000Z", model: "a", project_key: "b|x" });
+  const queuePath = writeQueue("queue-pipe.jsonl", [rowA, rowB]);
+
+  const result = await readQueueBatch(queuePath, 0, 500);
+  assert.equal(result.buckets.length, 2, "both rows survive the dedup key");
+});
+
+test("413 折半批量重试同一 offset，随后逐行上传成功", async () => {
+  const rows = Array.from({ length: 9 }, (_, i) =>
+    validBucket({ hour_start: `2026-10-26T${String(i % 24).padStart(2, "0")}:00:00.000Z` }),
+  );
+  const queuePath = writeQueue("queue-413.jsonl", rows);
+  const queueStatePath = path.join(tmpDir, "queue.state.json");
+
+  const statuses = [];
+  const bodies = [];
+  let phase = 0;
+  const fetchImpl = async (_url, init) => {
+    phase += 1;
+    const hourly = JSON.parse(init.body).hourly;
+    statuses.push(413);
+    bodies.push(hourly.length);
+    if (phase <= 3) return fakeResponse({ ok: false, status: 413, body: { error: "Upload too large" } });
+    statuses[statuses.length - 1] = 200;
+    return fakeResponse({ ok: true, status: 200, body: { inserted: hourly.length, skipped: 0, upload_scope: "private" } });
+  };
+
+  const result = await drainQueueToCloud({
+    baseUrl: "https://example.test/api",
+    deviceToken: "d".repeat(64),
+    queuePath,
+    queueStatePath,
+    maxBatches: 30,
+    batchSize: 8,
+    maxDurationMs: 10_000,
+    fetchImpl,
+  });
+
+  assert.equal(result.inserted, 9, "every row eventually uploaded");
+  // 前三次调用（limit 8→4→2）全部 413；第四次 limit=1 成功且只带 1 行。
+  assert.deepEqual(statuses.slice(0, 4), [413, 413, 413, 200]);
+  assert.deepEqual(bodies.slice(0, 4), [8, 4, 2, 1]);
+});
+
+test("queue.state.json 的垃圾 offset 消毒为 0 并正常上传", async () => {
+  const { rows, queuePath, queueStatePath } = poisonDrainFixture();
+  fs.writeFileSync(queueStatePath, JSON.stringify({ offset: "garbage" }));
+
+  const fetchImpl = async (_url, init) => {
+    const hourly = JSON.parse(init.body).hourly;
+    return fakeResponse({ ok: true, status: 200, body: { inserted: hourly.length, skipped: 0, upload_scope: "private" } });
+  };
+  const result = await drainQueueToCloud({
+    baseUrl: "https://example.test/api",
+    deviceToken: "d".repeat(64),
+    queuePath,
+    queueStatePath,
+    maxBatches: 5,
+    maxDurationMs: 5_000,
+    fetchImpl,
+  });
+
+  assert.equal(result.inserted, rows.length, "a NaN offset restarts from byte 0");
+  const state = JSON.parse(fs.readFileSync(queueStatePath, "utf8"));
+  assert.equal(state.offset, fs.statSync(queuePath).size);
+});
+
+test("队列截断小于持久化 offset 时重置游标并告警，不再静默卡死", async () => {
+  const { queuePath, queueStatePath } = poisonDrainFixture();
+  fs.writeFileSync(queueStatePath, JSON.stringify({ offset: 999_999 }));
+
+  const warnings = [];
+  const originalWrite = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (chunk) => {
+    warnings.push(String(chunk));
+    return true;
+  };
+  let inserted = 0;
+  try {
+    const fetchImpl = async (_url, init) => {
+      inserted += 1;
+      const hourly = JSON.parse(init.body).hourly;
+      return fakeResponse({ ok: true, status: 200, body: { inserted: hourly.length, skipped: 0, upload_scope: "private" } });
+    };
+    const result = await drainQueueToCloud({
+      baseUrl: "https://example.test/api",
+      deviceToken: "d".repeat(64),
+      queuePath,
+      queueStatePath,
+      maxBatches: 5,
+      maxDurationMs: 5_000,
+      fetchImpl,
+    });
+    assert.equal(result.inserted, 2, "both rows re-uploaded from the reset cursor");
+  } finally {
+    process.stderr.write = originalWrite;
+  }
+  assert.ok(warnings.join("").includes("resetting to 0"), "the truncation is loud");
+});
+
+test("单条超限巨行被整体跳过，游标越过整行而非停在行中", async () => {
+  // T3.7（2026-12-01 审计）：iterateQueueLines 对无 LF 且超 8 MiB 上限的行
+  // 走 skip-scan（截断前缀 + fullLength）。旧行为会把 readQueueBatch 的
+  // nextOffset 停在行中，后续批次永远读不到完整行——队头永久卡死。
+  const giant = '{"hour_start":"2026-10-26T01:00:00.000Z","pad":"' + "x".repeat(9 * 1024 * 1024) + '"}\n';
+  const good = JSON.stringify(validBucket({ hour_start: "2026-10-26T02:00:00.000Z" })) + "\n";
+  const queuePath = path.join(tmpDir, "queue-giant.jsonl");
+  fs.writeFileSync(queuePath, giant + good);
+
+  const result = await readQueueBatch(queuePath, 0, 500);
+  assert.equal(result.buckets.length, 1, "only the healthy row is admitted");
+  assert.equal(result.buckets[0].hour_start, "2026-10-26T02:00:00.000Z");
+  assert.equal(result.nextOffset, fs.statSync(queuePath).size, "the offset jumps past the whole giant line");
+});
