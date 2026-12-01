@@ -118,10 +118,10 @@
   - **要点**：`lint` 脚本去掉 `--fix`，新增 `lint:fix` 供本地使用；清零现有 lint warning 后启用 `--max-warnings=0`；评估将 `apps/web/tests/` 纳入 lint。
   - **完成记录**：已落地。四包 `lint` = `eslint . --max-warnings=0`（存量即为零告警，直接全绿），新增 `lint:fix`。**tests 纳入评估结论：暂不纳入**——`apps/web/tests/` 实测 1950 条告警（1931 可自动修复），纳入需大面积重排测试文件（与「lint --fix 重排使 patch 失配」已知坑冲突），留作独立任务。`pnpm verify` 全绿。
 
-- [ ] **T2.3** `[P1-12, P1-13]` 补齐 3 张新表 `REVOKE/GRANT` 迁移并治理非幂等迁移防误重放
+- [x] **T2.3** `[P1-12, P1-13]` 补齐 3 张新表 `REVOKE/GRANT` 迁移并治理非幂等迁移防误重放（2026-12-01，`8b38dac`）
   - **涉及文件**：`supabase/migrations/20261201000000_revoke_recent_tables.sql`（新建）、`supabase/migrations/20261024000002_storage_avatars_optional.sql`、`AGENTS.md`、`README.md`、`README.zh-CN.md`、`docs/deploy-guide.md`、`apps/landing/src/content/docs/start.mdx`
   - **要点**：新增幂等迁移为 `token_public_badge_settings`、`token_public_badges`、`token_pricing_overrides` 补齐 `REVOKE ALL FROM public, anon, authenticated` 与 `GRANT ALL TO service_role`；为 `20261024000002` 补 `drop policy if exists`；在全仓文档明确标注存量库严禁重放 `20261113000000_token_public_badges_reset.sql`。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。新迁移（幂等 REVOKE/GRANT ×3 表）+ storage 4 policy 补 `drop policy if exists`；五处文档（AGENTS 仓库表 / README 双语部署步骤 / deploy-guide §2 / start.mdx 建库步骤与升级 Callout）补唯一例外警示。`pnpm verify` 全绿。**注意**：新迁移需操作者在生产库执行后才生效（不可逆操作由操作者放行，见 Phase 2 收尾提醒）。
 
 - [ ] **T2.4** `[P1-14, P2-24]` 修复 `scripts/demo/seed.mjs` 保护闸门顺序与 `scripts/selfhost/` 废弃路径
   - **涉及文件**：`scripts/demo/seed.mjs`、`scripts/selfhost/verify-two-device.cjs`、`scripts/selfhost/verify-cross-device.cjs`、`scripts/README.md`
@@ -310,3 +310,4 @@
 | 2026-12-01 | T1.9 | `46c012c` | zstd-native.test.js（5 过）/ pnpm verify 全绿 | 上限前置到解码器；Codex 输入侧 64 MiB 对齐 DSH |
 | 2026-12-01 | T2.1 | `d6a54f1` | monitor-ui 171 测试 / tsc / pnpm verify 全绿 | long_context 经核实无队列写入方，透传收窄为 pricing_tier + priority_* 5 列 |
 | 2026-12-01 | T2.2 | `4d11e4b` | 四包 0 告警 lint / pnpm verify 全绿 | amend 修正了首误提交的 package.json 全文件缩进重排（tab 保持） |
+| 2026-12-01 | T2.3 | `8b38dac` | pnpm verify 全绿 | 新迁移待操作者在生产库执行（操作者放行项） |
