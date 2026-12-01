@@ -181,10 +181,10 @@
   - **要点**：① `iterateQueueLines` 增加 `maxRecordBytes` 上限并避免 $O(N^2)$ `Buffer.concat`；② `queue-drain.js:365` 改用 `JSON.stringify` 防 `|` 键碰撞；③ 校验 `offset` 为非负安全整数并处理队列截断（`offset > queueSize`）；④ HTTP 413 先折半 `batchSize` 重试再计入隔离。
   - **完成记录**：已落地。①`MAX_RECORD_BYTES = 8 MiB` + skip-scan 模式（截断前缀 + fullLength；compaction 丢弃超限垃圾行；readQueueBatch 按 fullLength 越过整行防队头卡死——实现中发现并修复「超限行终止 LF 与后续行同块时余量被丢弃」的生成器 bug）；②去重键改 `JSON.stringify`；③`normalizeQueueOffset` 消毒（drain + sync/upload 展示位）+ 截断重置游标并 stderr 告警；④413 折半 limit 重试同一 offset（不耗 strike），limit=1 仍 413 才入 strike/隔离。upload-guards 14 测试（新增 5）+ `pnpm verify` 全绿。
 
-- [ ] **T3.8** `[P2-8]` 修复定价 Overlay（`overlay: null` 缓存失效）与 LiteLLM 缓存健壮性
+- [x] **T3.8** `[P2-8]` 修复定价 Overlay（`overlay: null` 缓存失效）与 LiteLLM 缓存健壮性（2026-12-01，`da70306`）
   - **涉及文件**：`packages/cli/src/lib/pricing/overlay.js`、`packages/cli/src/lib/pricing/litellm-fetcher.js`、`packages/cli/test/pricing-overlay.test.js`
   - **要点**：① 修复 `readCache` 保留合法 `{ overlay: null }` 缓存命中；② 缓存写盘改用 `writeFileAtomic`；③ LiteLLM 拒绝负价且 `kept === 0` 时不覆盖有效磁盘缓存；④ `validateOverlayDoc` 防 `__proto__` 并在循环内即检 `MAX_ENTRIES`；补单测。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地（四项全做）。①readCache 与 sync 版同规则；②两处缓存写盘原子化；③负价不入 slim、空可用集写盘前抛错（实测磁盘 kept_models 保持、source=stale-cache）；④null 原型内部映射 + 出口按段 spread（`__proto__` 落为字面量自身属性，fuzzy 数组透传——首版实现漏数组展开被测试当场拦下）+ 逐项计数超限即拒。pricing-overlay 20 测试（新增 4）+ `pnpm verify` 全绿。
 
 - [ ] **T3.9** `[P2-9]` 修复 `sqlite-reader.js` 超时/超 `maxBuffer` 时盲目回退 `node:sqlite`
   - **涉及文件**：`packages/cli/src/lib/sqlite-reader.js`、`packages/cli/test/`
@@ -320,3 +320,4 @@
 | 2026-12-01 | T3.5 | `5cf1c60` | tail-cursor 9 测试 / pnpm verify 全绿 | 采用 copilot 同款实现；T3.4 跳过待决策 D1 |
 | 2026-12-01 | T3.6 | `38a4f5d` | tail-cursor 10 测试 / pnpm verify 全绿 | 实际裸转换 12 处；safeIsoString 返回 undefined 规避 epoch-0 陷阱；**自本任务起按操作者指令改为批次完成统一推送，不再逐任务推送** |
 | 2026-12-01 | T3.7 | `8448759` | upload-guards 14 测试 / pnpm verify 全绿 | 生成器实现中发现并修复同块余量丢失 bug（测试先行暴露） |
+| 2026-12-01 | T3.8 | `da70306` | pricing-overlay 20 测试 / pnpm verify 全绿 | fuzzy 数组展开遗漏被既有 deep-equal 测试当场拦下 |
