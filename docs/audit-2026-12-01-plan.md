@@ -73,10 +73,10 @@
   - **要点**：抽离 `index.html` 中的内联主题初始化脚本至静态文件，将 `"csp": null` 替换为严格策略（禁止 `'unsafe-inline'` 脚本与任意外域执行，仅放行必需连接源）；验证桌面端主题首帧、pricing overlay 与 updater 正常工作。
   - **完成记录**：已落地。`csp`：`script-src 'self'`（Tauri 注入脚本自动补 nonce）+ `style-src 'self' 'unsafe-inline'`（React 内联 style 属性）+ `img-src 'self' data:` + `font-src 'self'` + `connect-src 'self' https: http://localhost:* http://127.0.0.1:* ipc: http://ipc.localhost`（定价 overlay 与自托管 http 基址可达）+ `object-src/base-uri/frame-src` 全关；`devCsp` 另列放行 Vite HMR（ws://localhost:1420 与 React 刷新内联模块）。主题引导脚本外置为 `public/theme-init.js`，应用侧零内联脚本。构建产物含 theme-init.js、cargo clippy/test（18 过）与 `pnpm verify` 全绿。**待操作者运行时验收**：首帧主题无闪、定价 overlay 拉取与 updater 检查更新在 CSP 下正常（视觉/运行时验收由操作者自做）。
 
-- [ ] **T1.4** `[P1-4]` 修复 `tokenusage start` 本地查看器全部品牌/模型 Logo 裂图
+- [x] **T1.4** `[P1-4]` 修复 `tokenusage start` 本地查看器全部品牌/模型 Logo 裂图（2026-12-01，`08c153c`）
   - **涉及文件**：`packages/monitor-ui/src/lib/source-logos.ts`、`packages/monitor-ui/public/brand-logos/`、`scripts/admin/build-viewer.mjs`、`.github/workflows/ci.yml`
   - **要点**：将 `brand-logos/` 资产收口并打包进 `monitor-ui` 产物；将 `/brand-logos/...` 改为基于 `import.meta.env.BASE_URL` 或 `./brand-logos/...` 相对路径；在 `ci.yml` viewer 冒烟中增加 logo HTTP 200 校验，并确认桌面端与查看器均正常渲染。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。52 个图标文件（与桌面端同套，`freebuff` 补齐归 T2.1）收口进 `monitor-ui/public/brand-logos/`，经 vite `base "./"` 随产物进 vendor；新增 `brandLogoUrl` 按 `import.meta.env.BASE_URL` 拼接（viewer → `./brand-logos/...`，桌面 `/` 形态不变），`darkLogoFile` 兼容两种前缀剥离；`ci.yml` Linux viewer smoke 增补 `zcode.svg` / `acode.png` 200 断言。本机端到端实测（build-viewer → 真实 `tokenusage start` → curl token 前缀下 index/svg/png/dark 全 200）+ monitor-ui 全部测试 + `pnpm verify` 全绿。桌面端图标渲染沿用原绝对路径不受影响。
 
 - [ ] **T1.5** `[P1-5]` 修复 `tokenusage start` 设置页「数据目录」按钮 403 报错
   - **涉及文件**：`packages/monitor-ui/src/transport/http-transport.ts`、`packages/cli/src/server/guard.js`、`docs/local-viewer-plan.md`
@@ -301,3 +301,4 @@
 | 2026-12-01 | T1.1 | `c9e24e6` | cargo clippy/test（18 过）/ node --test guard+integration（17 过）/ pnpm verify 全绿 | 白名单按 UI 实际读取面收敛为 6 文件（较计划初拟 10 文件更严），local-viewer-plan §5 已回写 |
 | 2026-12-01 | T1.2 | `62f853c` | node --test guard+bridge+integration（19 过）/ pnpm verify 全绿 | flag 表与 Rust validate_cli_args 同表；并发上限 2 取自 UI 实际形态（手动动作 + profiles 轮询） |
 | 2026-12-01 | T1.3 | `00f02f4` | desktop build / cargo clippy+test（18 过）/ pnpm verify 重跑全绿（首跑遇 projects.test.ts FakeSupabase 端口偶发，单跑 17 过后复跑干净绿） | CSP 运行时行为（首帧主题/定价 overlay/updater）待操作者验收 |
+| 2026-12-01 | T1.4 | `08c153c` | 本机 viewer 端到端（token 前缀下 logo 全 200）/ monitor-ui 测试 / pnpm verify 全绿 | 52 图标收口进 monitor-ui/public；freebuff 图标补齐归 T2.1 |
