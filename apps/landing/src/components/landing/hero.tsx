@@ -6,8 +6,8 @@
 // GitHub 仓库链接（2026-11-16 换：文档区内页已落地，第一跳直接进文档）。
 
 import { ArrowUpRight, ChartLineArrowUp } from "@gravity-ui/icons";
-import { Button, Typography } from "@heroui/react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { buttonVariants, Typography } from "@heroui/react";
 
 import { FlowNumber } from "./flow-number";
 import { SourceLogoLoop } from "./source-logo-loop";
@@ -19,7 +19,6 @@ import { formatCompactTokens, formatCost, SNAPSHOT } from "@/lib/snapshot";
 
 export function Hero() {
   const copy = LANDING_COPY.zh;
-  const router = useRouter();
   const { totals, meta } = SNAPSHOT;
 
   const counters = [
@@ -97,39 +96,36 @@ export function Hero() {
             </Typography>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Button
-                className="landing-reveal"
-                size="lg"
+              {/* 语义链接（T3.15, audit 2026-12-01）：CTA 之前是 Button +
+                  onPress 编程导航——SEO 不发现、中键/新标签页/无 JS 全废。
+                  buttonVariants 保留按钮视觉，Link 回归语义锚点。 */}
+              <Link
+                className={`${buttonVariants({ size: "lg", variant: "primary" })} landing-reveal`}
+                href={DEPLOY_GUIDE_URL}
                 style={{ animationDelay: "240ms" }}
-                variant="primary"
-                onPress={() => router.push(DEPLOY_GUIDE_URL)}
               >
                 {copy.hero.startCta}
-              </Button>
-              <Button
-                className="landing-reveal"
-                size="lg"
+              </Link>
+              <Link
+                className={`${buttonVariants({ size: "lg", variant: "outline" })} landing-reveal`}
+                href={DEMO_URL}
+                rel="noopener noreferrer"
                 style={{ animationDelay: "320ms" }}
-                variant="outline"
-                onPress={() =>
-                  window.open(DEMO_URL, "_blank", "noopener,noreferrer")
-                }
+                target="_blank"
               >
                 {copy.hero.liveDemoCta}
                 <ChartLineArrowUp className="size-4" />
-              </Button>
-              <Button
-                className="landing-reveal"
-                size="lg"
+              </Link>
+              <Link
+                className={`${buttonVariants({ size: "lg", variant: "tertiary" })} landing-reveal`}
+                href={REPO_URL}
+                rel="noopener noreferrer"
                 style={{ animationDelay: "400ms" }}
-                variant="tertiary"
-                onPress={() =>
-                  window.open(REPO_URL, "_blank", "noopener,noreferrer")
-                }
+                target="_blank"
               >
                 {copy.hero.githubCta}
                 <ArrowUpRight className="size-4" />
-              </Button>
+              </Link>
             </div>
           </div>
 

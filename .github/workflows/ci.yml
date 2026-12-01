@@ -17,12 +17,13 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-26.04
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           cache: pnpm
@@ -40,6 +41,9 @@ jobs:
           node scripts/admin/build-viewer.mjs
           node packages/cli/bin/tokenusage.js start --no-open --port 8431 > "$RUNNER_TEMP/viewer-smoke.log" 2>&1 &
           VIEWER_PID=$!
+          # T3.15（2026-12-01 审计）：任何前置失败都不能把后台查看器泄漏给
+          # 后续步骤——trap 保证脚本退出时必然回收进程。
+          trap 'kill "$VIEWER_PID" 2>/dev/null || true' EXIT
           URL=""
           for i in $(seq 1 40); do
             URL=$(grep -o 'http://127.0.0.1:8431/t/[0-9a-f]*/' "$RUNNER_TEMP/viewer-smoke.log" | head -1)
@@ -56,17 +60,16 @@ jobs:
           CODE=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8431/")
           [ "$CODE" = "403" ] || { echo "no-token guard returned $CODE"; exit 1; }
           echo "viewer smoke ok: $URL"
-          kill "$VIEWER_PID"
 
   verify-windows-cli:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           cache: pnpm
@@ -128,11 +131,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           cache: pnpm
@@ -143,11 +146,11 @@ jobs:
       - name: Build desktop frontend (tauri macro needs frontendDist)
         run: pnpm --filter @token-usage/desktop build
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: rustfmt, clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: apps/desktop/src-tauri
 

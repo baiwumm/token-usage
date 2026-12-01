@@ -87,7 +87,7 @@ export const viewport: Viewport = {
 // 遮罩 div 上要加 suppressHydrationWarning：脚本在水合前改 className，
 // React 19 水合默认会把 className 修回服务端值、抹掉状态类（实测踩过），
 // 该豁免让 React 不碰这个元素的属性（同 next-themes 对 <html> 的做法）。
-const BOOT_VEIL_SCRIPT = `(function(){var v=document.getElementById("boot-veil");if(!v)return;var first=false;try{first=!sessionStorage.getItem("token-usage-boot-veil");if(first)sessionStorage.setItem("token-usage-boot-veil","1")}catch(e){first=true}if(!first)return;v.classList.add("boot-veil-on");var done=function(){v.classList.add("boot-veil-done")};if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){setTimeout(done,150)})}else{setTimeout(done,150)}setTimeout(done,3000)})();`;
+const BOOT_VEIL_SCRIPT = `(function(){var v=document.getElementById("boot-veil");if(!v)return;var first=false;try{first=!sessionStorage.getItem("token-usage-boot-veil");if(first)sessionStorage.setItem("token-usage-boot-veil","1")}catch(e){first=false}if(!first)return;v.classList.add("boot-veil-on");var done=function(){v.classList.add("boot-veil-done")};if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){setTimeout(done,150)})}else{setTimeout(done,150)}setTimeout(done,3000)})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   // 暗色单主题（2026-11-08 拍板）：class 写死在 html 上。文档区的 fumadocs
@@ -113,9 +113,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             src="/logo-dark.svg"
             width={40}
           />
-          <p className="text-muted-foreground text-xs tracking-[0.25em]">
+          <span className="text-muted text-xs tracking-[0.25em]">
             TOKEN USAGE
-          </p>
+          </span>
         </div>
         <script dangerouslySetInnerHTML={{ __html: BOOT_VEIL_SCRIPT }} />
         <script

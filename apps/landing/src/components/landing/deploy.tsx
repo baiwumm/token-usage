@@ -4,8 +4,8 @@
 // 移除 Vercel 一键与 GitHub 按钮；2026-11-16 起指南指本站文档区 /docs/start/）。
 
 import { BookOpen } from "@gravity-ui/icons";
-import { Button, Typography } from "@heroui/react";
-import { useRouter } from "next/navigation";
+import { buttonVariants, Typography } from "@heroui/react";
+import Link from "next/link";
 
 import { SectionHeader } from "./section-header";
 
@@ -14,7 +14,6 @@ import { DEPLOY_GUIDE_URL } from "@/lib/repo-links";
 
 export function Deploy() {
   const copy = LANDING_COPY.zh;
-  const router = useRouter();
 
   return (
     <section className="border-t border-default/50" id="deploy">
@@ -48,14 +47,15 @@ export function Deploy() {
         </div>
 
         <div className="mt-10 flex flex-wrap items-center gap-3">
-          <Button
-            size="lg"
-            variant="outline"
-            onPress={() => router.push(DEPLOY_GUIDE_URL)}
+          <Link
+            className={buttonVariants({ size: "lg", variant: "outline" })}
+            href={DEPLOY_GUIDE_URL}
+            rel="noopener noreferrer"
+            target="_blank"
           >
             <BookOpen className="size-4" />
             {copy.deploy.guideCta}
-          </Button>
+          </Link>
         </div>
       </div>
     </section>

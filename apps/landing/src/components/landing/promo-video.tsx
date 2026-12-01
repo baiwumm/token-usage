@@ -47,10 +47,10 @@ export function PromoVideo() {
               <img
                 alt=""
                 className="h-full w-full object-cover object-top"
-                height={900}
+                height={1080}
                 loading="lazy"
                 src={POSTER_SRC}
-                width={1440}
+                width={1920}
               />
               <span
                 aria-hidden="true"

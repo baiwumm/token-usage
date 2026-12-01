@@ -21,6 +21,20 @@ on:
     branches: [main]
     paths:
       - 'apps/landing/**'
+      # The landing build reads these too (T3.15, audit 2026-12-01):
+      # edgeone.json configures the deploy itself; page.tsx imports
+      # packages/cli/package.json for JSON-LD softwareVersion; badge-url.ts
+      # and sync-snapshot.mjs parse README.md.
+      - 'edgeone.json'
+      - 'packages/cli/package.json'
+      - 'README.md'
+
+# Two rapid pushes both touch apps/landing → two runs racing the same
+# force-push to landing-release; the older run must not overwrite the newer
+# deploy (T3.15).
+concurrency:
+  group: deploy-landing
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -28,9 +42,10 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout the triggering main commit
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
