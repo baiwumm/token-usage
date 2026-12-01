@@ -150,8 +150,10 @@ section by section, and report the result of each section:
 
 1. Create a Supabase project; write Project URL / publishable key / secret key into
    apps/web/.env.local (never commit them).
-2. Apply every migration in supabase/migrations/ in filename order (idempotent); confirm
-   the token_* tables exist and no RLS policies were added.
+2. Apply every migration in supabase/migrations/ in filename order (idempotent, except
+   `20261113000000_token_public_badges_reset.sql`, which unconditionally drops
+   `token_public_badges` — run it only on a fresh database, never replay it on an existing
+   install); confirm the token_* tables exist and no RLS policies were added.
 3. Configure Supabase Auth: Site URL plus wildcard Redirect URLs (https://<domain>/**),
    and disable public sign-ups.
 4. Deploy apps/web to Vercel with the four required environment variables.

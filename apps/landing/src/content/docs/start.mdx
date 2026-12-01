@@ -15,7 +15,9 @@ description: Supabase 建库 → Vercel 部署 → 建号 → 配对采集端，
 ## 创建 Supabase 项目
 
 1. 新建项目（Free 档即可），记下 **Project URL / Publishable key / Secret key**；
-2. 按**文件名顺序**执行 `supabase/migrations/` 里的全部迁移（幂等，可重复跑）；
+2. 按**文件名顺序**执行 `supabase/migrations/` 里的全部迁移（幂等，可重复跑；
+   唯一例外 `20261113000000_token_public_badges_reset.sql` 只属于全新建库，
+   存量库严禁重放——它会清空公开徽章表）；
 3. Auth 配置：**关闭公开注册**，站点 URL 填你的部署域名；邀请制用
    `token_allowed_emails` 白名单控制谁能被邀请。
 
@@ -73,8 +75,10 @@ tokenusage sync --drain  # 首轮全量补传
 </Steps>
 
 <Callout title="升级已有部署">
-迁移幂等、按文件名顺序补跑 → push 部署（main 出 Production）→ 冒烟
-（`/` 200、`/api/badge/data` 可用）。CLI 升级后跑一次
+迁移幂等、按文件名顺序补跑（例外：存量库严禁重放
+`20261113000000_token_public_badges_reset.sql`，它会清空公开徽章表）→
+push 部署（main 出 Production）→ 冒烟（`/` 200、`/api/badge/data` 可用）。
+CLI 升级后跑一次
 `tokenusage init --yes --no-integrations --no-open` 刷新运行时副本，再 `doctor`。
 回滚用 Vercel 的 Deployment Rollback。完整清单见
 [launch-runbook](https://github.com/baiwumm/token-usage/blob/main/docs/launch-runbook.md)。

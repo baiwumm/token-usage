@@ -15,7 +15,7 @@ workspace）。开源、可自部署；每个实例只写自己的 Supabase，�
 | `packages/monitor-ui` | 监控 UI 共享源码包（桌面端与 CLI 查看器共用，transport 适配层） |
 | `apps/landing` | 官方站（静态导出：营销首页 + `/docs` 文档区，fumadocs；部署 token-usage.cc） |
 | `apps/desktop` | 桌面端托盘伴生工具（Tauri 2 + web 同构前端栈） |
-| `supabase/migrations/` | Postgres 迁移，按文件名顺序执行，幂等 |
+| `supabase/migrations/` | Postgres 迁移，按文件名顺序执行，幂等；例外：存量库**严禁重放** `20261113000000_token_public_badges_reset.sql`（它无条件 drop `token_public_badges`，仅服务当次徽章模型重置），存量库只增量补跑新迁移 |
 | `scripts/` | 运维脚本；活脚本与归档的区分见 `scripts/README.md` |
 | `docs/` | 需求、契约、UI 规范、部署与运维手册；历史记录在 `docs/archive/` |
 

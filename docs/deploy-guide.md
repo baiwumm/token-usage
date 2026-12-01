@@ -27,7 +27,10 @@ Dashboard → **New project**，起名（如 `token-usage`），设置数据库�
 
 ## 2. 建库
 
-迁移在 `supabase/migrations/`，幂等，可重复执行。二选一：
+迁移在 `supabase/migrations/`，幂等，可重复执行。**唯一例外**：
+`20261113000000_token_public_badges_reset.sql` 会无条件 drop `token_public_badges`
+（仅服务 2026-11-13 那次徽章模型重置）——全新建库照常执行，**存量库升级时严禁重放**，
+只增量补跑新迁移。二选一：
 
 **方式 A：Supabase CLI（推荐）**
 

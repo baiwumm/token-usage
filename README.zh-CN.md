@@ -143,8 +143,9 @@ tokenusage start         # 在浏览器看本机监控盘（仅回环，Ctrl+C �
 请按本仓库 docs/deploy-guide.md 从零部署 Token Usage，逐节执行并在每节末尾报告结果：
 
 1. 建 Supabase 项目，把 Project URL / publishable key / secret key 记入 apps/web/.env.local（密钥不提交）；
-2. 按文件名顺序执行 supabase/migrations/ 下全部迁移（幂等，可重复跑），并确认 token_* 表存在、
-   不添加任何 RLS policy；
+2. 按文件名顺序执行 supabase/migrations/ 下全部迁移（幂等，可重复跑；例外
+   `20261113000000_token_public_badges_reset.sql` 会无条件 drop `token_public_badges`，只能在
+   全新库执行、存量库严禁重跑），并确认 token_* 表存在、不添加任何 RLS policy；
 3. 配置 Supabase Auth：Site URL 与 Redirect URLs（通配 https://<域名>/**），关闭公开注册；
 4. 部署 apps/web 到 Vercel（Root Directory 按 monorepo 配置），配齐 4 个环境变量；
 5. 用 scripts/admin/create-user.cjs 建管理员账号；
