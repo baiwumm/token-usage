@@ -328,4 +328,4 @@
 | 2026-12-01 | T3.12 | `e47d282` | packaging 7 测试 / pnpm verify 复跑全绿（route-guard 端口偶发单跑过） | 门禁挂发布期而非测试期，fresh checkout verify 不受影响 |
 | 2026-12-01 | T3.13 | `40ed48c` | Rust 22 测试 / clippy -D warnings / pnpm verify 全绿 | URL 解析用 tauri::Url 复用零新依赖；运行时行为待操作者验收 |
 | 2026-12-01 | T3.14 | `24f5dec` | monitor-ui 181 测试 / tsc ×2 / pnpm verify 全绿 | 14 文件批量；(mtime,size) 跳过与预计算两项随 T5.1；D2 待确认 |
-| 2026-12-01 | T3.15 | _本次提交_ | YAML/JSON 语法 / landing verify / 全仓 pnpm verify 全绿 | D4 的 Node 版本与 /api/search 实测待确认；**按要求仅本地提交不推送，明天续做 T4.1** |
+| 2026-12-01 | T3.15 | `aeb8191` | YAML/JSON 语法 / landing verify / 全仓 pnpm verify 全绿 | D4 的 Node 版本与 /api/search 实测待确认；**按要求仅本地提交不推送，明天续做 T4.1** |
