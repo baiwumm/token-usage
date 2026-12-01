@@ -83,10 +83,10 @@
   - **要点**：统一 `"tracker"` 与 `"data"` 映射（推荐在 `http-transport.ts` 映射或双端统一并同步契约文档），补充 `http-transport` 单测与 CI 冒烟验证。
   - **完成记录**：已落地。在 `http-transport.ts` 的 `open_tracker_dir` 分支映射 `tracker → data`（`logs` 原样透传），Rust 与 CLI 守卫契约均不动；新建 `http-transport.test.ts`（node 环境下 mock fetch）钉住映射与 token 前缀 URL 拼接共 2 用例，完整指令面契约测试归 T2.6。新测试 + `pnpm verify` 全绿。CI 冒烟未单独加（open-tracker-dir 是 shell 副作用端点，CI 环境无桌面目录可开，映射已由单测覆盖）。
 
-- [ ] **T1.6** `[P1-6]` 修复桌面端 `TailRead` 字段名 `file_size` → `fileSize`（camelCase）
+- [x] **T1.6** `[P1-6]` 修复桌面端 `TailRead` 字段名 `file_size` → `fileSize`（camelCase）（2026-12-01，`a865c82`）
   - **涉及文件**：`apps/desktop/src-tauri/src/lib.rs`
   - **要点**：为 `struct TailRead` 增加 `#[serde(rename_all = "camelCase")]`，并补 Rust 单元测试断言序列化输出含 `"fileSize"`。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。补 `#[serde(rename_all = "camelCase")]` 与同文件其余 IPC 结构对齐；新增 `tail_read_serializes_camel_case_file_size` 单测（断言 `fileSize` 存在且 `file_size` 缺席）。cargo clippy/test（19 过）+ `pnpm verify` 全绿。
 
 - [ ] **T1.7** `[P1-7]` 修复桌面端 `useUpdater` 启动自动更新检查被自取消 bug
   - **涉及文件**：`apps/desktop/src/hooks/use-updater.ts`、`apps/desktop/src/hooks/use-updater.test.ts`（新建）
@@ -303,3 +303,4 @@
 | 2026-12-01 | T1.3 | `00f02f4` | desktop build / cargo clippy+test（18 过）/ pnpm verify 重跑全绿（首跑遇 projects.test.ts FakeSupabase 端口偶发，单跑 17 过后复跑干净绿） | CSP 运行时行为（首帧主题/定价 overlay/updater）待操作者验收 |
 | 2026-12-01 | T1.4 | `08c153c` | 本机 viewer 端到端（token 前缀下 logo 全 200）/ monitor-ui 测试 / pnpm verify 全绿 | 52 图标收口进 monitor-ui/public；freebuff 图标补齐归 T2.1 |
 | 2026-12-01 | T1.5 | `ae7af7c` | http-transport.test.ts（2 过）/ pnpm verify 全绿 | 映射落在 transport 适配层，双端契约零变更 |
+| 2026-12-01 | T1.6 | `a865c82` | cargo clippy/test（19 过）/ pnpm verify 全绿 | 序列化单测同时断言 camelCase 存在与 snake_case 缺席 |
