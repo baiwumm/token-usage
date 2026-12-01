@@ -198,3 +198,15 @@ test("every auto-sync spawn point shares one launcher contract", () => {
     "the launcher prelude must only require node: built-ins",
   );
 });
+
+test("prepublishOnly gates on the vendored viewer assets (T3.12)", () => {
+  const pkg = JSON.parse(readSource("package.json"));
+  assert.ok(
+    (pkg.scripts.prepublishOnly || "").includes("check-publish-vendor.js"),
+    "a manual npm publish from a fresh checkout must fail before shipping a broken tokenusage start",
+  );
+  assert.ok(
+    fs.existsSync(path.join(PACKAGE_ROOT, "scripts", "check-publish-vendor.js")),
+    "the gate script itself ships in the repo",
+  );
+});
