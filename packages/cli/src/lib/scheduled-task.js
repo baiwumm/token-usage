@@ -141,6 +141,17 @@ function writeSyncEntry({ binDir, trackerDir, packageEntry = cliEntryPath() }) {
  * points: a half-copied runtime, a missing global prefix and an npx-less
  * machine are all resolved in one place and surface as a non-zero exit code.
  */
+// VBScript string literal (T3.11, audit 2026-12-01): a double quote doubles,
+// and a CR/LF would break the generated .vbs line structure outright — a
+// profile path can never legally contain one, so reject instead of mangling.
+function vbsQuote(value) {
+  const text = String(value);
+  if (/[\r\n]/.test(text)) {
+    throw new Error(`path contains a newline and cannot be embedded: ${JSON.stringify(text)}`);
+  }
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
 function buildHiddenRunnerVbs({ nodeExe, syncEntryJs }) {
   // --from-scheduled: the run reports trigger=scheduled, self-logs via autoLog
   // and uploads without consulting the cloud-sync preference.
@@ -155,8 +166,8 @@ function buildHiddenRunnerVbs({ nodeExe, syncEntryJs }) {
     "Dim shell, nodeExe, syncEntryJs, cmd, q",
     "Set shell = CreateObject(\"WScript.Shell\")",
     "q = Chr(34)",
-    `nodeExe = "${nodeExe}"`,
-    `syncEntryJs = "${syncEntryJs}"`,
+    `nodeExe = ${vbsQuote(nodeExe)}`,
+    `syncEntryJs = ${vbsQuote(syncEntryJs)}`,
     "cmd = q & nodeExe & q & \" \" & q & syncEntryJs & q & \" sync --from-scheduled\"",
     "WScript.Quit shell.Run(cmd, 0, True)",
     "",
@@ -378,7 +389,12 @@ function buildSystemdService({ launcherPath }) {
     "",
     "[Service]",
     "Type=oneshot",
-    `ExecStart=/bin/sh ${systemdLiteral(launcherPath)}`,
+    // Single-quoted for systemd's argument splitter (T3.11, audit
+    // 2026-12-01): a $HOME with spaces used to tokenize into a broken path
+    // plus extra arguments. %% doubling stays INSIDE the quotes (% specifiers
+    // expand at unit-file level regardless of quoting); shSingleQuote handles
+    // an embedded apostrophe.
+    `ExecStart=/bin/sh ${shSingleQuote(systemdLiteral(launcherPath))}`,
     "Nice=10",
     "",
   ].join("\n");

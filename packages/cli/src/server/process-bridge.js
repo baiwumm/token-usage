@@ -185,12 +185,10 @@ class DeviceLoginSession {
 
   start(cliBin) {
     // Confirmed alive: refuse the second spawn (a stray child would race the
-    // first one for config.json).
+    // first one for config.json). GuardError so server.js maps it to a real
+    // 409 instead of the generic 500 (T3.11, audit 2026-12-01).
     if (this.running) {
-      throw Object.assign(new Error("device login is already running"), {
-        status: 409,
-        code: "conflict",
-      });
+      throw new GuardError("device login is already running", 409, "conflict");
     }
     this.code = null;
     this.tail = [];

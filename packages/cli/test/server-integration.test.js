@@ -35,7 +35,7 @@ function stubCli(binName, stdoutText, exitCode = 0) {
 }
 
 /** 原样发送请求（路径与 Host 头不做任何规范化）。 */
-function request(route, { method = "GET", host, body, raw } = {}) {
+function request(route, { method = "GET", host, body, raw, extraHeaders } = {}) {
   const payload =
     raw !== undefined ? raw : body === undefined ? null : JSON.stringify(body);
   return new Promise((resolve, reject) => {
@@ -48,6 +48,7 @@ function request(route, { method = "GET", host, body, raw } = {}) {
         headers: {
           host: host ?? `127.0.0.1:${viewer.port}`,
           ...(payload !== null ? { "content-length": Buffer.byteLength(payload) } : {}),
+          ...extraHeaders,
         },
       },
       (res) => {
@@ -277,4 +278,35 @@ test("未知 API 路由 404、静态守卫与 405", async () => {
     ).status,
     405,
   );
+});
+
+// ---------------------------------------------------------------------------
+// T3.11（2026-12-01 审计）：纵深防御响应头 / POST Origin 校验
+// ---------------------------------------------------------------------------
+
+test("所有响应携带纵深防御头（成功与错误路径一致）", async () => {
+  const ok = await request("/api/tracker-paths");
+  assert.equal(ok.headers["referrer-policy"], "no-referrer");
+  assert.equal(ok.headers["x-content-type-options"], "nosniff");
+  assert.equal(ok.headers["x-frame-options"], "deny");
+
+  const denied = await request("/api/tracker?file=config.json&mode=full");
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers["referrer-policy"], "no-referrer");
+  assert.equal(denied.headers["x-frame-options"], "deny");
+});
+
+test("POST 跨源 Origin 403，同源 Origin 放行", async () => {
+  const foreign = await request("/api/cli", {
+    method: "POST",
+    body: { args: ["status", "--json"] },
+    extraHeaders: { origin: "https://evil.example" },
+  });
+  assert.equal(foreign.status, 403);
+
+  const sameOrigin = await request("/api/device-login/start", {
+    method: "POST",
+    extraHeaders: { origin: `http://127.0.0.1:${viewer.port}` },
+  });
+  assert.equal(sameOrigin.status, 204);
 });

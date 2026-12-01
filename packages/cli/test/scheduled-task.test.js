@@ -27,6 +27,7 @@ const {
   buildSystemdTimer,
   buildSyncLauncherScript,
   buildSyncEntryScript,
+  buildHiddenRunnerVbs,
   writeSyncEntry,
   formatTaskStartBoundary,
   launchAgentPath,
@@ -150,7 +151,7 @@ test("the macOS LaunchAgent runs hourly at load and logs next to the CLI logs", 
 test("the systemd units are a user timer that survives downtime", () => {
   const service = buildSystemdService({ launcherPath: "/home/me/.tokenusage/bin/run-sync-scheduled.sh" });
   assert.match(service, /Type=oneshot/);
-  assert.match(service, /ExecStart=\/bin\/sh \/home\/me\/\.tokenusage\/bin\/run-sync-scheduled\.sh/);
+  assert.match(service, /ExecStart=\/bin\/sh '\/home\/me\/\.tokenusage\/bin\/run-sync-scheduled\.sh'/);
 
   const timer = buildSystemdTimer();
   assert.match(timer, /OnUnitInactiveSec=60min/, "an hour after the previous pass finishes");
@@ -161,8 +162,53 @@ test("the systemd units are a user timer that survives downtime", () => {
 test("systemd percent signs are escaped so they cannot become specifiers", () => {
   const service = buildSystemdService({ launcherPath: "/home/me/100%/run-sync.sh" });
   assert.ok(
-    service.includes("ExecStart=/bin/sh /home/me/100%%/run-sync.sh"),
+    service.includes("ExecStart=/bin/sh '/home/me/100%%/run-sync.sh'"),
     "a single % would be expanded by systemd and break the command",
+  );
+});
+
+// T3.11（2026-12-01 审计）：ExecStart 此前不加引号——$HOME 含空格即被
+// systemd 的参数切分拆成坏路径 + 多余参数。
+test("systemd ExecStart quotes paths with spaces and embedded quotes", () => {
+  const spaced = buildSystemdService({
+    launcherPath: "/home/my home/.tokenusage/bin/run-sync.sh",
+  });
+  assert.ok(
+    spaced.includes("ExecStart=/bin/sh '/home/my home/.tokenusage/bin/run-sync.sh'"),
+    "an unquoted path with spaces tokenizes into a broken command",
+  );
+
+  const quoted = buildSystemdService({
+    launcherPath: "/home/it's/.tokenusage/bin/run-sync.sh",
+  });
+  assert.ok(
+    quoted.includes("ExecStart=/bin/sh '/home/it'\\''s/.tokenusage/bin/run-sync.sh'"),
+    "an embedded apostrophe uses the '\\'' escape inside the single quotes",
+  );
+});
+
+// T3.11：VBS 字符串字面量此前裸插值——路径含双引号即破坏字面量，含换行
+// 直接破坏生成的 .vbs 行结构。
+test("the hidden runner VBS escapes double quotes and rejects newlines", () => {
+  const vbs = buildHiddenRunnerVbs({
+    nodeExe: "C:\\Program Files\\nodejs\\node.exe",
+    syncEntryJs: "C:\\Users\\me\\.tokenusage\\bin\\sync-entry.js",
+  });
+  assert.ok(vbs.includes('nodeExe = "C:\\Program Files\\nodejs\\node.exe"'));
+
+  const tricky = buildHiddenRunnerVbs({
+    nodeExe: 'C:\\we"ird\\node.exe',
+    syncEntryJs: "x.js",
+  });
+  assert.ok(
+    tricky.includes('nodeExe = "C:\\we""ird\\node.exe"'),
+    "quotes double inside the literal",
+  );
+
+  assert.throws(
+    () => buildHiddenRunnerVbs({ nodeExe: "C:\\bad\\no\nline.exe", syncEntryJs: "x.js" }),
+    /newline/,
+    "a newline in the path cannot survive the .vbs line structure",
   );
 });
 
