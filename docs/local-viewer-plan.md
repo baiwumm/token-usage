@@ -118,8 +118,12 @@ CSV / PNG 导出与页内链接在前端自足（Blob 下载 / `window.open`）�
 2. **Host 头校验**——仅接受 `127.0.0.1:<port>` / `localhost:<port>`（防 DNS rebinding），
    其余 403。
 3. **随机 token 路径段**——`/t/<token>/` 前缀不匹配即 403；token 不落盘、不进日志。
-4. **白名单三件**（照搬桌面端 Rust 守卫）：`file` 相对路径不得含绝对路径成分与
-   `..`，解析后必须仍在 tracker 目录内；`/cli` 首元素限
+4. **白名单三件**（照搬桌面端 Rust 守卫）：`file` 相对路径先过**精确文件
+   白名单**（仅 UI 实际读取的 `queue.jsonl` / `session.queue.jsonl` /
+   `queue.state.json` / `pause.flag.json` / `project.repos.state.json` /
+   `logs/sync.log`——机密文件与数据同目录，落点检查拦不住，新文件须在
+   guard.js 与 Rust `TRACKER_READ_ALLOWLIST` 同时登记），再兜底拒绝绝对路径
+   成分与 `..`、解析后必须仍在 tracker 目录内；`/cli` 首元素限
    `sync` / `status` / `doctor` / `reconcile` / `pause` / `resume` /
    `project-profiles`（与桌面 `CLI_COMMANDS` 一致）；`open-tracker-dir` 限
    `data` / `logs`。

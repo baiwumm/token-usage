@@ -47,6 +47,42 @@ test("resolveTrackerRelPath 放行目录内相对路径", () => {
   assert.match(resolveTrackerRelPath(dir, "logs/sync.log"), /logs[\\/]sync\.log$/);
 });
 
+test("resolveTrackerRelPath 只放行 UI 实际读取的文件（T1.1 白名单）", () => {
+  const dir = "/home/user/.tokenusage/tracker";
+  // monitor-ui 全部读取面：use-monitor（queue/pause/queue.state/repos）、
+  // use-sessions（session sidecar 整读+头读）、use-pairing（logs/sync.log）。
+  const allowed = [
+    "queue.jsonl",
+    "session.queue.jsonl",
+    "queue.state.json",
+    "pause.flag.json",
+    "project.repos.state.json",
+    "logs/sync.log",
+  ];
+  for (const rel of allowed) {
+    assert.doesNotThrow(() => resolveTrackerRelPath(dir, rel), `${rel} 应放行`);
+  }
+  // 机密文件与 tracker 数据同目录，落点检查拦不住，必须白名单拒绝。
+  const denied = [
+    "config.json",
+    "cloud-device-token.json",
+    "deepseek-api-key.json",
+    "relay-cookies.json",
+    "logs/sync.log.1",
+    "sub/queue.jsonl",
+    "./queue.jsonl",
+    "queue.jsonl?x=1",
+    "QUEUE.JSONL",
+  ];
+  for (const rel of denied) {
+    assert.throws(
+      () => resolveTrackerRelPath(dir, rel),
+      (error) => error instanceof GuardError && error.status === 403,
+      `expected 403 GuardError for ${rel}`,
+    );
+  }
+});
+
 test("resolveTrackerRelPath 拒绝绝对路径与逃逸", () => {
   const dir = "/home/user/.tokenusage/tracker";
   const cases = [

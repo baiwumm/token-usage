@@ -158,9 +158,14 @@ test("契约 #2 tracker 整读、逃逸 403 与 413 too_large", async () => {
   );
   assert.equal(escape.status, 403);
 
-  const big = path.join(trackerDir, "big.jsonl");
+  // 白名单外文件一律 403（T1.1）：config.json（设备令牌）等机密与 tracker
+  // 数据同目录，落点检查拦不住，必须由精确文件白名单拦截。
+  const secret = await request("/api/tracker?file=config.json&mode=full");
+  assert.equal(secret.status, 403);
+
+  const big = path.join(trackerDir, "session.queue.jsonl");
   fs.writeFileSync(big, "x".repeat(8 * 1024 * 1024 + 1));
-  const tooLarge = await request("/api/tracker?file=big.jsonl&mode=full");
+  const tooLarge = await request("/api/tracker?file=session.queue.jsonl&mode=full");
   assert.equal(tooLarge.status, 413);
   assert.equal(tooLarge.json.error, "too_large");
 });

@@ -8,8 +8,9 @@
 //
 // Command surface (all invokable only by the `main` webview):
 //   tracker_paths       — home / tracker dir / hostname for labels
-//   read_tracker_file   — scoped read of ~/.tokenusage/tracker/<rel> (None if
-//                         missing, 8 MiB cap, canonicalized prefix check)
+//   read_tracker_file   — allowlisted read of ~/.tokenusage/tracker/<rel>
+//                         (None if missing, 8 MiB cap, exact-file allowlist +
+//                         canonicalized prefix check)
 //   read_tracker_tail   — append-order tail for the queue.jsonl capacity wall
 //                         (≤2 MiB, whole rows only, carries the file size so
 //                         pending-byte math stays whole-file accurate)
@@ -62,6 +63,27 @@ const CLI_COMMANDS: [&str; 7] = [
 ];
 const MAX_TRACKER_FILE_BYTES: u64 = 8 * 1024 * 1024;
 const DEFAULT_DASHBOARD_URL: &str = "https://app.token-usage.cc";
+
+/// Relative paths the webview may read through the tracker bridge (T1.1,
+/// audit 2026-12-01). Canonical containment alone made every file under the
+/// tracker dir readable — including `config.json` (device token),
+/// `cloud-device-token.json` and `deepseek-api-key.json`, which all live
+/// there. Enumerate exactly what the UI reads; a new file needs an explicit
+/// entry here AND in the CLI viewer's twin allowlist (`guard.js`) before it
+/// becomes reachable.
+const TRACKER_READ_ALLOWLIST: [&str; 6] = [
+    "queue.jsonl",
+    "session.queue.jsonl",
+    "queue.state.json",
+    "pause.flag.json",
+    "project.repos.state.json",
+    "logs/sync.log",
+];
+
+/// Exact-match gate for the three tracker read commands. Pure — unit-tested.
+fn is_tracker_read_allowed(rel_path: &str) -> bool {
+    TRACKER_READ_ALLOWLIST.contains(&rel_path)
+}
 
 fn tracker_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
@@ -407,6 +429,9 @@ fn tracker_paths(app: AppHandle) -> Result<TrackerPaths, String> {
 
 #[tauri::command]
 fn read_tracker_file(app: AppHandle, rel_path: String) -> Result<Option<String>, String> {
+    if !is_tracker_read_allowed(&rel_path) {
+        return Err("tracker file not allowed".into());
+    }
     let tracker = tracker_dir(&app)?;
     let tracker_canonical = match tracker.canonicalize() {
         Ok(path) => path,
@@ -451,6 +476,9 @@ fn read_tracker_tail(
     use std::io::{Read, Seek, SeekFrom};
 
     const MAX_TAIL_BYTES: u64 = 2 * 1024 * 1024;
+    if !is_tracker_read_allowed(&rel_path) {
+        return Err("tracker file not allowed".into());
+    }
     let tracker = tracker_dir(&app)?;
     let tracker_canonical = match tracker.canonicalize() {
         Ok(path) => path,
@@ -531,6 +559,9 @@ fn read_tracker_head(
     use std::io::Read;
 
     const MAX_HEAD_BYTES: u64 = 512 * 1024;
+    if !is_tracker_read_allowed(&rel_path) {
+        return Err("tracker file not allowed".into());
+    }
     let tracker = tracker_dir(&app)?;
     let tracker_canonical = match tracker.canonicalize() {
         Ok(path) => path,
@@ -1637,5 +1668,39 @@ mod tests {
         assert!(cli_entry_from_package_json(&root).is_err());
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // --- is_tracker_read_allowed: the tracker bridge allowlist (T1.1, audit
+    // 2026-12-01). Credential files living next to the tracker data
+    // (config.json with the device token, cloud-device-token.json,
+    // deepseek-api-key.json, relay-cookies.json) must never be reachable
+    // through read_tracker_*. ---
+
+    #[test]
+    fn tracker_reads_admit_exactly_the_files_monitor_ui_reads() {
+        for rel in TRACKER_READ_ALLOWLIST {
+            assert!(is_tracker_read_allowed(rel), "{rel} should pass");
+        }
+    }
+
+    #[test]
+    fn tracker_reads_reject_credential_files_and_path_tricks() {
+        let rejected = [
+            "config.json",
+            "cloud-device-token.json",
+            "deepseek-api-key.json",
+            "relay-cookies.json",
+            "logs/sync.log.1",
+            "sub/queue.jsonl",
+            "sub/../queue.jsonl",
+            "./queue.jsonl",
+            "/queue.jsonl",
+            "queue.jsonl\\",
+            "QUEUE.JSONL",
+            "",
+        ];
+        for rel in rejected {
+            assert!(!is_tracker_read_allowed(rel), "{rel} should be rejected");
+        }
     }
 }

@@ -4,7 +4,8 @@
 //
 //   1. Host 头校验（防 DNS rebinding —— 恶意网页把 127.0.0.1 指到自己的域）
 //   2. 随机 token 路径段（/t/<token>/ 前缀，timingSafeEqual 比较）
-//   3. tracker 相对路径白名单（拒绝绝对路径成分与 ..，落点必须仍在目录内）
+//   3. tracker 相对路径白名单（先验 UI 实际读取的文件集合，再兜底拒绝对
+//      路径成分与 ..，落点必须仍在目录内）
 //   4. run_cli 命令白名单（与桌面端 Rust 的 CLI_COMMANDS 同一张表）
 //
 // 守卫失败一律抛 GuardError，由 server.js 统一转成 JSON 错误响应。
@@ -38,7 +39,22 @@ const CLI_COMMANDS = new Set([
   "project-profiles",
 ]);
 
-/** tracker 相对路径参数白名单（路径逃逸拒绝）。 */
+/**
+ * tracker 相对路径只读白名单（T1.1，2026-12-01 审计）。config.json（设备
+ * 令牌）、cloud-device-token.json、deepseek-api-key.json、relay-cookies.json
+ * 与 tracker 数据同目录，仅靠落点检查拦不住它们；此处只放行 UI 实际读取的
+ * 文件（与桌面端 Rust `TRACKER_READ_ALLOWLIST` 同表）。新文件须两处同时登记。
+ */
+const TRACKER_READ_ALLOWLIST = new Set([
+  "queue.jsonl",
+  "session.queue.jsonl",
+  "queue.state.json",
+  "pause.flag.json",
+  "project.repos.state.json",
+  "logs/sync.log",
+]);
+
+/** tracker 相对路径参数白名单（先验精确文件，再兜底拒绝路径逃逸）。 */
 function resolveTrackerRelPath(trackerDir, relPath) {
   if (typeof relPath !== "string" || relPath.length === 0) {
     throw new GuardError("file parameter is required", 400, "bad_request");
@@ -49,6 +65,10 @@ function resolveTrackerRelPath(trackerDir, relPath) {
   if (relPath.includes("\0") || relPath.includes("\\")) {
     throw new GuardError("file parameter is invalid", 400, "bad_request");
   }
+  if (!TRACKER_READ_ALLOWLIST.has(relPath)) {
+    throw new GuardError("file parameter is not readable", 403, "forbidden");
+  }
+  // 白名单成员本身安全；以下落点检查保留为纵深防御（防未来登记出错）。
   // POSIX 语义下校验（relPath 已保证无反斜杠），显式 ".." 段拒绝先于
   // resolve 落点检查（后者在同一平台语义里兜底）。
   const normalized = path.posix.normalize(relPath);
