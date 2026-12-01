@@ -3516,8 +3516,7 @@ async function parseOpencodeMessageFile({
     };
   }
 
-  const tsIso = new Date(timestampMs).toISOString();
-  const bucketStart = toUtcHalfHourStart(tsIso);
+  const bucketStart = toUtcHalfHourStart(safeIsoString(timestampMs));
   if (!bucketStart) {
     return {
       messageKey,
@@ -4554,7 +4553,7 @@ function repairCountedOpencodeForkCopy({
   if (!countedAt) {
     const timestampMs = coerceEpochMs(msg?.time?.completed) || coerceEpochMs(msg?.time?.created);
     if (!timestampMs) return false;
-    const bucketStart = toUtcHalfHourStart(new Date(timestampMs).toISOString());
+    const bucketStart = toUtcHalfHourStart(safeIsoString(timestampMs));
     if (!bucketStart) return false;
     const { modelId: repairModelId } = normalizeOpencodeModelFields(msg);
     countedAt = {
@@ -4797,6 +4796,19 @@ function totalsKey(totals) {
   const key = priority.some((value) => value > 0) ? `${base}|p:${priority.join(",")}` : base;
   const credits = Number(totals.credits) || 0;
   return credits > 0 ? `${key}|c:${credits}` : key;
+}
+
+// new Date(n).toISOString() throws RangeError "Invalid time value" for any
+// finite-but-out-of-range number (beyond ±8.64e15 ms): a single corrupt or
+// unit-mismatched timestamp in one log line used to abort that provider's
+// whole incremental pass before cursors were saved (T3.6, audit 2026-12-01).
+// Returns undefined for invalid input — new Date(undefined) is Invalid Date,
+// so toUtcHalfHourStart(undefined) correctly maps to null (new Date(null)
+// would be epoch 0, a 1970 bucket).
+function safeIsoString(ms) {
+  const date = new Date(ms);
+
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
 function toUtcHalfHourStart(ts) {
@@ -6537,8 +6549,7 @@ async function parseOpencodeDbIncremental({
       continue;
     }
 
-    const tsIso = new Date(timestampMs).toISOString();
-    const bucketStart = toUtcHalfHourStart(tsIso);
+    const bucketStart = toUtcHalfHourStart(safeIsoString(timestampMs));
     if (!bucketStart) {
       messagesProcessed += 1;
       continue;
@@ -6912,7 +6923,7 @@ async function parseQoderDbIncremental({
     const currentBase = normalizeQoderTokens(row?.token_info);
     const timestampMs = coerceEpochMs(row?.gmt_create);
     const bucketStart = timestampMs
-      ? toUtcHalfHourStart(new Date(timestampMs).toISOString())
+      ? toUtcHalfHourStart(safeIsoString(timestampMs))
       : null;
     if (!messageKey || !currentBase || !bucketStart) {
       messagesProcessed += 1;
@@ -7317,7 +7328,7 @@ async function parseQoderNewIncremental({
       if (!base && !isBillable && nominalCredits <= 0) continue;
       const timestampMs = qoderNewTimestampMs(record);
       if (!timestampMs) continue;
-      const bucketStart = toUtcHalfHourStart(new Date(timestampMs).toISOString());
+      const bucketStart = toUtcHalfHourStart(safeIsoString(timestampMs));
       if (!bucketStart) continue;
       const messageKey = qoderNewMessageKey(record, filePath, lineIdx);
       if (!messageKey) continue;
@@ -7761,7 +7772,7 @@ async function parseClaudeScienceIncremental({
     const base = normalizeClaudeScienceTokens(row);
     const timestampMs = claudeScienceFrameTimestampMs(row);
     const bucketStart = timestampMs
-      ? toUtcHalfHourStart(new Date(timestampMs).toISOString())
+      ? toUtcHalfHourStart(safeIsoString(timestampMs))
       : null;
     if (!frameId || !base || !bucketStart) {
       recordsProcessed += 1;
@@ -8691,8 +8702,7 @@ async function parseHermesIncremental({ hermesPath, dbPath, cursors, queuePath, 
       // Prefer ended_at for bucket placement; fall back to started_at
       const epochSec = endedAt ?? startedAt;
       if (!epochSec || !Number.isFinite(epochSec)) continue;
-      const tsIso = new Date(epochSec * 1000).toISOString();
-      const bucketStart = toUtcHalfHourStart(tsIso);
+      const bucketStart = toUtcHalfHourStart(safeIsoString(epochSec * 1000));
       if (!bucketStart) continue;
 
       const model = normalizeModelInput(row.model) || "hermes-agent";
@@ -9327,7 +9337,8 @@ async function readKiroCliV2SessionTurns(messagesPath) {
                 timestampMs > Date.parse(latestCreditAt)
               )
             ) {
-              latestCreditAt = new Date(timestampMs).toISOString();
+              const iso = safeIsoString(timestampMs);
+              if (iso) latestCreditAt = iso;
             }
           }
         }
@@ -10324,8 +10335,7 @@ async function parseKimiIncremental({ wireFiles, cursors, queuePath, onProgress,
 
       const epochSec = entry.timestamp ?? payload.timestamp;
       if (epochSec == null || !Number.isFinite(Number(epochSec))) continue;
-      const tsIso = new Date(Number(epochSec) * 1000).toISOString();
-      const bucketStart = toUtcHalfHourStart(tsIso);
+      const bucketStart = toUtcHalfHourStart(safeIsoString(Number(epochSec) * 1000));
       if (!bucketStart) continue;
 
       const delta = {
@@ -10576,8 +10586,7 @@ async function parseKimiCodeIncremental({ wireFiles, cursors, queuePath, onProgr
 
       const ms = entry.time ?? evt.time;
       if (ms == null || !Number.isFinite(Number(ms))) continue;
-      const tsIso = new Date(Number(ms)).toISOString();
-      const bucketStart = toUtcHalfHourStart(tsIso);
+      const bucketStart = toUtcHalfHourStart(safeIsoString(Number(ms)));
       if (!bucketStart) continue;
 
       const delta = {
@@ -14228,7 +14237,7 @@ function lmstudioRecordFromSlices({ usageBuffer, metadataBuffer, carried, filePa
   ) || DEFAULT_MODEL;
   const timestampMs = lastLmstudioTimestamp(metadataBuffer) || carried.timestamp || fallbackTimestamp;
   const bucketStart = timestampMs
-    ? toUtcHalfHourStart(new Date(timestampMs).toISOString())
+    ? toUtcHalfHourStart(safeIsoString(timestampMs))
     : null;
   if (!bucketStart) return null;
   const fallback = crypto.createHash("sha256")
@@ -14811,7 +14820,7 @@ function normalizeUnslothUsageRow(row) {
   const id = normalizeMessageKeyPart(row?.id == null ? "" : String(row.id));
   const timestampMs = coerceEpochMs(row?.created_at) || parseIsoTimestampMs(row?.created_at);
   const bucketStart = timestampMs
-    ? toUtcHalfHourStart(new Date(timestampMs).toISOString())
+    ? toUtcHalfHourStart(safeIsoString(timestampMs))
     : null;
   if (!id || !totals || !bucketStart) return null;
   const kind = row?.usage_kind === "api" ? "api" : "chat";

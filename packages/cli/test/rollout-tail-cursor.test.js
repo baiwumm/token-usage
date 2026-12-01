@@ -280,6 +280,31 @@ test("kimi wire: a trailing partial line is not committed until complete", async
   assert.equal(cursors.kimi.fileOffsets[file].size, Buffer.byteLength(completeLine + grownLine));
 });
 
+// T3.6（2026-12-01 审计）：单条越界数值时间戳（秒值 ×1000 后超出 ±8.64e15 ms）
+// 此前在 toISOString 处抛未捕获 RangeError，整轮增量扫描中止且游标不落盘；
+// 现在按普通坏字段跳过该行，后续合法行照常计数。
+test("kimi wire: an out-of-range timestamp skips the row instead of throwing", async () => {
+  const queuePath = path.join(tmpDir, "queue.jsonl");
+  const file = path.join(tmpDir, "wire-range.jsonl");
+  const wildLine = kimiStatusLine({ id: "kim_wild", tsEpochSec: 1e17, input: 999, output: 999 }) + "\n";
+  const goodLine = kimiStatusLine({ id: "kim_good", tsEpochSec: 1763712000, input: 10, output: 5 }) + "\n";
+  fs.writeFileSync(file, wildLine + goodLine);
+
+  const cursors = { kimi: { seenIds: [], fileOffsets: {} } };
+  const result = await parseKimiIncremental({
+    wireFiles: [file],
+    cursors,
+    queuePath,
+    model: "kimi-tail-test",
+  });
+  assert.equal(result.eventsAggregated, 1, "only the in-range line is counted");
+  assert.equal(
+    cursors.kimi.fileOffsets[file].size,
+    Buffer.byteLength(wildLine + goodLine),
+    "the cursor still commits past the skipped row",
+  );
+});
+
 // ── workbuddy / codebuddy / copilot ────────────────────────────────────────
 // Same cursor discipline after the 2026-11-22 conversion: these readers used
 // to commit the post-drain stat size off a readline stream, so a sync racing
