@@ -197,9 +197,10 @@
   - **完成记录**：已落地。`writeJson({mode})` + `updateJsonLocked`/`init` 补 0600（存量文件靠 chmod 兜底）；machine-id 改写前重读合并 + tmp(0600) 原子 rename，并发 deviceToken 存活有测试钉住。**注**：完整加锁串行化因同步/异步锁面不一致暂缓（残留毫秒级窗口已在提交信息记录），如需彻底收口另立任务。0600 断言做 POSIX 平台门控（Windows 模拟语义恒 0666）。device-identity 8 测试 + `pnpm verify` 全绿。
 
 - [ ] **T3.11** `[P2-11, P2-12]` 修复调度器引号转义与本地查看器 409 / 优雅退出 / `bytesRead` / 安全响应头
+- [x] **T3.11** `[P2-11, P2-12]` 修复调度器引号转义与本地查看器 409 / 优雅退出 / `bytesRead` / 安全响应头（2026-12-01，`9438b0c`）
   - **涉及文件**：`packages/cli/src/lib/scheduled-task.js`、`packages/cli/src/lib/grok-hook.js`、`packages/cli/src/server/{server,process-bridge,tracker-io,static}.js`、`packages/cli/src/commands/start.js`、`packages/cli/test/`
   - **要点**：① Linux systemd `ExecStart` 加双引号转义，Windows VBS 转义 `"` 并拒绝换行（核实 Grok Hook 宿主）；② `DeviceLoginSession` 冲突改抛 `GuardError(409)`、`viewer.close()` 取消子进程并调用 `server.closeAllConnections?.()`；③ `tracker-io.js` 按 `bytesRead` 切片；④ 补 `Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY` 及 POST `Origin` 校验；⑤ 顺手修 `static.js` `URIError`、超限体 400 与 `TOKENUSAGE_VIEWER_PORT` 范围校验。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地（grok-hook 维持待确认 Q5 未动；systemd 采用单引号方案而非双引号——`%%` 转义在单引号内仍有效、嵌入单引号走 `'\''`）。②③④⑤全做，另补 finish 日志 try/catch。scheduled-task 22 / server-integration 12 / process-bridge 3 测试 + `pnpm verify` 全绿。docs/local-viewer-plan.md §5 的守卫条目同步归 T4.1 一并处理（响应头与 Origin 已属实现事实）。
 
 - [ ] **T3.12** `[P2-13]` 在 `packages/cli` 打包/发布前校验 `vendor/monitor-ui/index.html` 存在
   - **涉及文件**：`packages/cli/package.json`、`packages/cli/test/packaging.test.js`
@@ -323,3 +324,4 @@
 | 2026-12-01 | T3.8 | `da70306` | pricing-overlay 20 测试 / pnpm verify 全绿 | fuzzy 数组展开遗漏被既有 deep-equal 测试当场拦下 |
 | 2026-12-01 | T3.9 | `775a716` | sqlite-reader 6 测试 / pnpm verify 全绿 | 报文断言首版用 maxbuffer 正则被 ENOBUFS 实际报文纠正 |
 | 2026-12-01 | T3.10 | `ff67817` | device-identity 8 测试 / pnpm verify 全绿 | machine-id 完整加锁暂缓（同步/异步锁面不一致），残留毫秒级窗口已记录 |
+| 2026-12-01 | T3.11 | `9438b0c` | scheduled-task 22 / integration 12 / bridge 3 测试 / pnpm verify 全绿 | grok-hook 维持 Q5 待确认未动；systemd 用单引号方案 |
