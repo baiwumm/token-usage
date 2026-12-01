@@ -65,7 +65,7 @@ export const BACKLOG_BYTES_OPTIONS = [10 * MIB, 20 * MIB, 50 * MIB, 100 * MIB];
 
 export const DEFAULT_PREFERENCES: Preferences = {
   theme: "system",
-  period: "today",
+  period: "all",
   dailySummary: true,
   dailySummaryHour: 21,
   failureAlerts: true,

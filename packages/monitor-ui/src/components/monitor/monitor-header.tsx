@@ -32,7 +32,7 @@ function openInBrowser(invoke: TransportInvoke, url: string): void {
 }
 
 /**
- * Window header: the period filter (今日 / 7D / 30D / 总计) leads, the right
+ * Window header: the period filter (总计 / 今日 / 7D / 30D) leads, the right
  * group is tertiary icon buttons — the four CLI actions and the share button
  * (<640px they hide; the sync card keeps the CLI buttons as the narrow
  * fallback), then the sessions view toggle (D11), landing / dashboard (0.4.1),

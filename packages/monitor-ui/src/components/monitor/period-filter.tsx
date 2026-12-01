@@ -3,10 +3,10 @@ import type { UsagePeriod } from "../../lib/preferences";
 import { ToggleButton, ToggleButtonGroup } from "@heroui/react";
 
 const OPTIONS: Array<{ id: UsagePeriod; label: string }> = [
+  { id: "all", label: "总计" },
   { id: "today", label: "今日" },
   { id: "7d", label: "7D" },
   { id: "30d", label: "30D" },
-  { id: "all", label: "总计" },
 ];
 
 /**
@@ -16,7 +16,8 @@ const OPTIONS: Array<{ id: UsagePeriod; label: string }> = [
  * switch at 340 px. Buttons keep HeroUI's default (filled) variant: a ghost
  * unselected segment is the same color as the card behind it, so the control
  * reads as a bare label instead of a switch (operator review 2026-11-10).
- * Defaults to 今日 (operator request 2026-11-11); a stored 近 7 天 stays.
+ * Options run 总计 → 今日 → 7D → 30D (operator request 2026-12-01), matching
+ * the default; a stored 近 7 天 stays.
  */
 export function PeriodFilter({
   period,

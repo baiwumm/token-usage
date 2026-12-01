@@ -940,8 +940,8 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
 - 400×620（min 340×480），单页滚动无路由；主内容列 `mx-auto max-w-6xl` 定宽居中（同 web 仪表盘
   1152px），最大化窗口不满宽拉伸。卡片一律 `Card` 复合结构（`Header` / `Title` /
   `Description` + `Content` / `Footer`）。
-- 页头左侧为周期筛选 `PeriodFilter`（连接式 `ToggleButtonGroup`「今日 / 7D / 30D / 总计」，
-  `size` sm、默认今日、写 preferences）。右侧依次：暂停 chip、CLI 四枚图标按钮（立即同步 /
+- 页头左侧为周期筛选 `PeriodFilter`（连接式 `ToggleButtonGroup`「总计 / 今日 / 7D / 30D」，
+  `size` sm、默认总计、写 preferences）。右侧依次：暂停 chip、CLI 四枚图标按钮（立即同步 /
   暂停·恢复 / Doctor / 对账，`hidden sm:inline-flex`，<640px 由采集与同步卡内按钮兜底）、落地页
   （`Globe`，恒显，`token-usage.cc`）、仪表盘（`Display`，仅已配对时出现）、分享卡片
   （`NodesRight`，`hidden sm:inline-flex`，窗口无用量时禁用）、会话视图切换（`ListUl` ⇄

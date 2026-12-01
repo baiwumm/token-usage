@@ -179,8 +179,8 @@ describe("theme cycle", () => {
     expect(periodLabel("all")).toBe("总计");
   });
 
-  it("defaults the period to today and keeps stored valid periods", () => {
-    expect(DEFAULT_PREFERENCES.period).toBe("today");
+  it("defaults the period to 总计 and keeps stored valid periods", () => {
+    expect(DEFAULT_PREFERENCES.period).toBe("all");
     for (const period of ["today", "7d", "30d", "all"] as const) {
       expect(normalizePreferences({ period }).period).toBe(period);
     }
