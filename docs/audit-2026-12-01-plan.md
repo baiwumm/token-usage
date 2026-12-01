@@ -123,10 +123,10 @@
   - **要点**：新增幂等迁移为 `token_public_badge_settings`、`token_public_badges`、`token_pricing_overrides` 补齐 `REVOKE ALL FROM public, anon, authenticated` 与 `GRANT ALL TO service_role`；为 `20261024000002` 补 `drop policy if exists`；在全仓文档明确标注存量库严禁重放 `20261113000000_token_public_badges_reset.sql`。
   - **完成记录**：已落地。新迁移（幂等 REVOKE/GRANT ×3 表）+ storage 4 policy 补 `drop policy if exists`；五处文档（AGENTS 仓库表 / README 双语部署步骤 / deploy-guide §2 / start.mdx 建库步骤与升级 Callout）补唯一例外警示。`pnpm verify` 全绿。**注意**：新迁移需操作者在生产库执行后才生效（不可逆操作由操作者放行，见 Phase 2 收尾提醒）。
 
-- [ ] **T2.4** `[P1-14, P2-24]` 修复 `scripts/demo/seed.mjs` 保护闸门顺序与 `scripts/selfhost/` 废弃路径
+- [x] **T2.4** `[P1-14, P2-24]` 修复 `scripts/demo/seed.mjs` 保护闸门顺序与 `scripts/selfhost/` 废弃路径（2026-12-01，`f329fa0`）
   - **涉及文件**：`scripts/demo/seed.mjs`、`scripts/selfhost/verify-two-device.cjs`、`scripts/selfhost/verify-cross-device.cjs`、`scripts/README.md`
   - **要点**：`seed.mjs` 改为先 `listUsers()` 校验 `users.length <= 1` 再调用 `ensureUser()`，并将 `token_account_session_states` 纳入 `DELETE_ORDER`；两份 `selfhost` 脚本改用 `~/.tokenusage/tracker/config.json`、`tokenusage` 命名，移除 `app.token-usage.cc` 硬编码默认写目标（改为显式传 `--base-url`）；同步 `scripts/README.md`。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。防呆独立前置（ensureUser 前先 listUsers 校验，命中即抛、零写入）；`token_account_session_states` 确认有 `user_id` 列后入 `DELETE_ORDER`；两份 selfhost 脚本路径/命令/client_info 全部对齐现行命名，cross-device 目标改为 `--base-url`/`TOKEN_USAGE_BASE_URL` 必填并快速失败；`scripts/README.md` 补 demo/* 两行并如实修正 build-viewer 条目。`node --check` ×3 + `pnpm verify` 全绿（首跑遇 legacy-alias 测试 next dev 启动超时的环境偶发，复跑干净绿）。
 
 - [ ] **T2.5** `[P1-15]` 修正官方站 `/docs/` 严重事实错误与部署手册迁移清单
   - **涉及文件**：`apps/landing/src/content/docs/sources.mdx`、`apps/landing/src/content/docs/badge.mdx`、`apps/landing/src/content/docs/contract.mdx`、`apps/landing/src/content/docs/desktop.mdx`、`apps/landing/src/lib/copy.ts`、`apps/landing/src/app/page.tsx`、`docs/deploy-guide.md`、`docs/demo-instance.md`
@@ -311,3 +311,4 @@
 | 2026-12-01 | T2.1 | `d6a54f1` | monitor-ui 171 测试 / tsc / pnpm verify 全绿 | long_context 经核实无队列写入方，透传收窄为 pricing_tier + priority_* 5 列 |
 | 2026-12-01 | T2.2 | `4d11e4b` | 四包 0 告警 lint / pnpm verify 全绿 | amend 修正了首误提交的 package.json 全文件缩进重排（tab 保持） |
 | 2026-12-01 | T2.3 | `8b38dac` | pnpm verify 全绿 | 新迁移待操作者在生产库执行（操作者放行项） |
+| 2026-12-01 | T2.4 | `f329fa0` | node --check ×3 / pnpm verify 复跑全绿（首跑 legacy-alias next dev 启动偶发超时） | seed 防呆改为零写入前置校验 |
