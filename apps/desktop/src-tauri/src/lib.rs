@@ -34,7 +34,7 @@ use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, ErrorKind, Read};
 use std::path::PathBuf;
 use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -42,7 +42,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, State, WindowEvent,
+    AppHandle, Emitter, Manager, RunEvent, State, WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
 
@@ -63,6 +63,13 @@ const CLI_COMMANDS: [&str; 7] = [
 ];
 const MAX_TRACKER_FILE_BYTES: u64 = 8 * 1024 * 1024;
 const DEFAULT_DASHBOARD_URL: &str = "https://app.token-usage.cc";
+// Dead InsForge URLs the CLI keeps persisted as migration markers but refuses
+// to upload to; the desktop's config whitelist drops them at read time.
+const RETIRED_CONFIG_HOSTS: [&str; 3] = [
+    "example.invalid", // CLI test-isolation placeholder
+    "b46ug8xu.us-east.insforge.app",
+    "srctyff5.us-east.insforge.app",
+];
 
 /// Relative paths the webview may read through the tracker bridge (T1.1,
 /// audit 2026-12-01). Canonical containment alone made every file under the
@@ -259,6 +266,11 @@ fn build_cli_command(args: &[String]) -> Result<Command, String> {
 /// the menu), so the window learns about it through two events — a start
 /// bracket flips the action card's pending state, the done bracket re-reads
 /// the tracker files (the pause flag included) once the child exits.
+/// One tray-launched CLI command at a time (T3.13, audit 2026-12-01):
+/// overlapping sync/pause spawns raced config.json and double-fired the tray
+/// brackets.
+static TRAY_CLI_INFLIGHT: AtomicBool = AtomicBool::new(false);
+
 fn spawn_cli_watched(app: &AppHandle, args: Vec<String>) -> Result<(), String> {
     let command = args.first().cloned().unwrap_or_default();
 
@@ -266,6 +278,14 @@ fn spawn_cli_watched(app: &AppHandle, args: Vec<String>) -> Result<(), String> {
     // rejected argument must not strand the action card in its pending state.
     validate_cli_args(&args)?;
     let mut child_command = build_cli_command(&args)?;
+
+    if TRAY_CLI_INFLIGHT.swap(true, Ordering::SeqCst) {
+        return Err("a tray command is already running".into());
+    }
+    child_command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
 
     if let Err(err) = app.emit(
         "tray-cli-start",
@@ -277,11 +297,18 @@ fn spawn_cli_watched(app: &AppHandle, args: Vec<String>) -> Result<(), String> {
         eprintln!("tray cli event failed: {err}");
     }
 
-    let mut child = child_command.spawn().map_err(|e| e.to_string())?;
+    let mut child = match child_command.spawn() {
+        Ok(child) => child,
+        Err(err) => {
+            TRAY_CLI_INFLIGHT.store(false, Ordering::SeqCst);
+            return Err(err.to_string());
+        }
+    };
     let handle = app.clone();
 
     std::thread::spawn(move || {
         let exit_code = child.wait().ok().and_then(|status| status.code());
+        TRAY_CLI_INFLIGHT.store(false, Ordering::SeqCst);
         if let Err(err) = handle.emit("tray-cli-done", TrayCliEvent { command, exit_code }) {
             eprintln!("tray cli event failed: {err}");
         }
@@ -297,14 +324,20 @@ struct TrayCliEvent {
     exit_code: Option<i32>,
 }
 
-fn open_url(url: &str) -> Result<(), String> {
-    let lower = url.to_ascii_lowercase();
-    if !lower.starts_with("https://") && !lower.starts_with("http://") {
+fn open_url(raw: &str) -> Result<(), String> {
+    // Parse, don't sniff (T3.13, audit 2026-12-01): the prefix check let
+    // `https://host"<hooks>` and userinfo tricks through to ShellExecute.
+    // tauri::Url (the url crate, re-exported — no new dependency) makes the
+    // scheme and host authoritative; only the canonical serialization
+    // reaches the OS opener.
+    let parsed = tauri::Url::parse(raw).map_err(|e| format!("invalid url: {e}"))?;
+    if !matches!(parsed.scheme(), "http" | "https") {
         return Err("only http(s) URLs are allowed".into());
     }
-    if url.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err("invalid URL".into());
+    if parsed.host_str().is_none() {
+        return Err("URL has no host".into());
     }
+    let url = parsed.as_str().to_string();
     #[cfg(target_os = "windows")]
     {
         // explorer.exe hands the URL to ShellExecute directly, so `&` / `^` /
@@ -335,6 +368,23 @@ fn open_url(url: &str) -> Result<(), String> {
     }
 }
 
+/// The config URL is "live" when its parsed host is not one of the retired
+/// migration markers. Module-level pure fn (unit-tested): the host comes from
+/// a real URL parse (T3.13) instead of the old string split that mangled
+/// userinfo and query strings.
+fn live_url(value: Option<String>) -> Option<String> {
+    let value = value?;
+    let host = tauri::Url::parse(value.trim())
+        .ok()?
+        .host_str()?
+        .to_lowercase();
+    if RETIRED_CONFIG_HOSTS.contains(&host.as_str()) {
+        None
+    } else {
+        Some(value)
+    }
+}
+
 fn read_instance_config_inner(app: &AppHandle) -> Result<InstanceConfig, String> {
     // The CLI writes config.json keys in camelCase (baseUrl / dashboardUrl /
     // machineId — see runtime-config.js); before 2026-11-09 this struct read
@@ -345,29 +395,7 @@ fn read_instance_config_inner(app: &AppHandle) -> Result<InstanceConfig, String>
     // markers; the CLI's own resolver drops them at read time
     // (LEGACY_INSFORGE_HOSTS in runtime-config.js) but this raw parse would not.
     // Mirror that here: the desktop must never open a URL the CLI itself
-    // refuses to upload to. Values are always absolute https URLs written by
-    // the CLI, so extracting the authority segment is enough to identify the
-    // host.
-    const RETIRED_CONFIG_HOSTS: [&str; 3] = [
-        "example.invalid", // CLI test-isolation placeholder
-        "b46ug8xu.us-east.insforge.app",
-        "srctyff5.us-east.insforge.app",
-    ];
-    fn live_url(value: Option<String>) -> Option<String> {
-        let value = value?;
-        let host = value
-            .trim()
-            .split("://")
-            .nth(1)?
-            .split(['/', ':'])
-            .next()?
-            .to_lowercase();
-        if RETIRED_CONFIG_HOSTS.contains(&host.as_str()) {
-            None
-        } else {
-            Some(value)
-        }
-    }
+    // refuses to upload to.
     #[derive(Deserialize, Default)]
     #[serde(default, rename_all = "camelCase")]
     struct CliConfigFields {
@@ -427,19 +455,26 @@ fn tracker_paths(app: AppHandle) -> Result<TrackerPaths, String> {
     })
 }
 
-#[tauri::command]
-fn read_tracker_file(app: AppHandle, rel_path: String) -> Result<Option<String>, String> {
-    if !is_tracker_read_allowed(&rel_path) {
+/// Allowlist gate (T1.1) + canonical containment, shared by the three read
+/// commands. `Ok(None)` = tracker dir or file missing (every file reads as
+/// missing on a fresh machine), so commands keep their NotFound → Ok(None)
+/// semantics while the canonical `PathBuf` moves into spawn_blocking and the
+/// actual I/O never runs on the async worker (T3.13).
+fn resolve_tracker_file(
+    app: &AppHandle,
+    rel_path: &str,
+) -> Result<Option<std::path::PathBuf>, String> {
+    if !is_tracker_read_allowed(rel_path) {
         return Err("tracker file not allowed".into());
     }
-    let tracker = tracker_dir(&app)?;
+    let tracker = tracker_dir(app)?;
     let tracker_canonical = match tracker.canonicalize() {
         Ok(path) => path,
         // No CLI data dir at all → every file reads as missing.
         Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
         Err(err) => return Err(err.to_string()),
     };
-    let target = tracker.join(&rel_path);
+    let target = tracker.join(rel_path);
     let canonical = match target.canonicalize() {
         Ok(path) => path,
         Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
@@ -448,13 +483,35 @@ fn read_tracker_file(app: AppHandle, rel_path: String) -> Result<Option<String>,
     if !canonical.starts_with(&tracker_canonical) {
         return Err("path outside tracker dir".into());
     }
-    let meta = std::fs::metadata(&canonical).map_err(|e| e.to_string())?;
+    Ok(Some(canonical))
+}
+
+fn read_tracker_file_blocking(canonical: std::path::PathBuf) -> Result<String, String> {
+    use std::io::Read;
+    // Open-handle metadata (T3.13): metadata-before-open raced a concurrent
+    // rewrite, and read_to_string was unbounded if the file grew after the
+    // size check. One handle gives consistent size+bytes; take() bounds it.
+    let file = std::fs::File::open(&canonical).map_err(|e| e.to_string())?;
+    let meta = file.metadata().map_err(|e| e.to_string())?;
     if meta.len() > MAX_TRACKER_FILE_BYTES {
         return Err("tracker file too large".into());
     }
-    std::fs::read_to_string(&canonical)
-        .map(Some)
-        .map_err(|e| e.to_string())
+    let mut text = String::new();
+    file.take(MAX_TRACKER_FILE_BYTES)
+        .read_to_string(&mut text)
+        .map_err(|e| e.to_string())?;
+    Ok(text)
+}
+
+#[tauri::command]
+async fn read_tracker_file(app: AppHandle, rel_path: String) -> Result<Option<String>, String> {
+    let canonical = resolve_tracker_file(&app, &rel_path)?;
+    tauri::async_runtime::spawn_blocking(move || match canonical {
+        Some(canonical) => read_tracker_file_blocking(canonical).map(Some),
+        None => Ok(None),
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Read only the tail of a tracker file, with the file's total size. The
@@ -468,44 +525,39 @@ fn read_tracker_file(app: AppHandle, rel_path: String) -> Result<Option<String>,
 /// `queue.state.json`'s whole-file offset meaningful (pending bytes stay
 /// correct on the partial view).
 #[tauri::command]
-fn read_tracker_tail(
+async fn read_tracker_tail(
     app: AppHandle,
     rel_path: String,
     max_bytes: Option<u64>,
 ) -> Result<Option<TailRead>, String> {
-    use std::io::{Read, Seek, SeekFrom};
+    let canonical = resolve_tracker_file(&app, &rel_path)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::{Read, Seek, SeekFrom};
 
-    const MAX_TAIL_BYTES: u64 = 2 * 1024 * 1024;
-    if !is_tracker_read_allowed(&rel_path) {
-        return Err("tracker file not allowed".into());
-    }
-    let tracker = tracker_dir(&app)?;
-    let tracker_canonical = match tracker.canonicalize() {
-        Ok(path) => path,
-        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(err) => return Err(err.to_string()),
-    };
-    let target = tracker.join(&rel_path);
-    let canonical = match target.canonicalize() {
-        Ok(path) => path,
-        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(err) => return Err(err.to_string()),
-    };
-    if !canonical.starts_with(&tracker_canonical) {
-        return Err("path outside tracker dir".into());
-    }
-    let meta = std::fs::metadata(&canonical).map_err(|e| e.to_string())?;
-    let cap = max_bytes.unwrap_or(MAX_TAIL_BYTES).min(MAX_TAIL_BYTES);
-    let start = meta.len().saturating_sub(cap);
-    let mut file = std::fs::File::open(&canonical).map_err(|e| e.to_string())?;
-    file.seek(SeekFrom::Start(start))
-        .map_err(|e| e.to_string())?;
-    let mut buffer = Vec::new();
-    file.read_to_end(&mut buffer).map_err(|e| e.to_string())?;
-    let file_size = meta.len();
-    let text = tail_whole_rows(buffer, start > 0);
+        const MAX_TAIL_BYTES: u64 = 2 * 1024 * 1024;
+        let Some(canonical) = canonical else {
+            return Ok(None);
+        };
+        let mut file = std::fs::File::open(&canonical).map_err(|e| e.to_string())?;
+        let meta = file.metadata().map_err(|e| e.to_string())?;
+        let cap = max_bytes.unwrap_or(MAX_TAIL_BYTES).min(MAX_TAIL_BYTES);
+        let start = meta.len().saturating_sub(cap);
+        file.seek(SeekFrom::Start(start))
+            .map_err(|e| e.to_string())?;
+        let mut buffer = Vec::new();
+        // take() bounds the read: a producer appending during the window used
+        // to make read_to_end run past the cap (T3.13).
+        (&mut file)
+            .take(cap)
+            .read_to_end(&mut buffer)
+            .map_err(|e| e.to_string())?;
+        let file_size = meta.len();
+        let text = tail_whole_rows(buffer, start > 0);
 
-    Ok(Some(TailRead { text, file_size }))
+        Ok(Some(TailRead { text, file_size }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[derive(Serialize)]
@@ -552,41 +604,37 @@ fn head_whole_rows(text: String, whole_file: bool) -> Option<String> {
 /// 512 KiB cap; a cut in the middle of the final line is dropped so the parser
 /// only sees whole JSONL rows (0.4.2).
 #[tauri::command]
-fn read_tracker_head(
+async fn read_tracker_head(
     app: AppHandle,
     rel_path: String,
     max_bytes: Option<u64>,
 ) -> Result<Option<String>, String> {
-    use std::io::Read;
+    let canonical = resolve_tracker_file(&app, &rel_path)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::Read;
 
-    const MAX_HEAD_BYTES: u64 = 512 * 1024;
-    if !is_tracker_read_allowed(&rel_path) {
-        return Err("tracker file not allowed".into());
-    }
-    let tracker = tracker_dir(&app)?;
-    let tracker_canonical = match tracker.canonicalize() {
-        Ok(path) => path,
-        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(err) => return Err(err.to_string()),
-    };
-    let target = tracker.join(&rel_path);
-    let canonical = match target.canonicalize() {
-        Ok(path) => path,
-        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(err) => return Err(err.to_string()),
-    };
-    if !canonical.starts_with(&tracker_canonical) {
-        return Err("path outside tracker dir".into());
-    }
-    let meta = std::fs::metadata(&canonical).map_err(|e| e.to_string())?;
-    let limit = max_bytes.unwrap_or(MAX_HEAD_BYTES).min(MAX_HEAD_BYTES);
-    let to_read = limit.min(meta.len());
-    let mut file = std::fs::File::open(&canonical).map_err(|e| e.to_string())?;
-    let mut buffer = vec![0u8; to_read as usize];
-    file.read_exact(&mut buffer).map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&buffer).into_owned();
+        const MAX_HEAD_BYTES: u64 = 512 * 1024;
+        let Some(canonical) = canonical else {
+            return Ok(None);
+        };
+        let mut file = std::fs::File::open(&canonical).map_err(|e| e.to_string())?;
+        let meta = file.metadata().map_err(|e| e.to_string())?;
+        let limit = max_bytes.unwrap_or(MAX_HEAD_BYTES).min(MAX_HEAD_BYTES);
+        let to_read = limit.min(meta.len());
+        // take()+read_to_end instead of read_exact: a concurrent rewrite that
+        // shrank the file below the planned window surfaced as UnexpectedEof
+        // before; reading what is actually there degrades gracefully (T3.13).
+        let mut buffer = Vec::with_capacity(to_read as usize);
+        (&mut file)
+            .take(to_read)
+            .read_to_end(&mut buffer)
+            .map_err(|e| e.to_string())?;
+        let text = String::from_utf8_lossy(&buffer).into_owned();
 
-    Ok(head_whole_rows(text, to_read == meta.len()))
+        Ok(head_whole_rows(text, buffer.len() as u64 == meta.len()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -733,35 +781,82 @@ fn validate_export_filename(filename: &str) -> Result<(&str, &str), String> {
         return Err("filename not allowed".into());
     }
     match filename.rsplit_once('.') {
-        Some((stem, ext)) if !stem.is_empty() && !ext.is_empty() => Ok((stem, ext)),
+        Some((stem, ext)) if !stem.is_empty() && !ext.is_empty() => {
+            // Extension allowlist (T3.13, audit 2026-12-01): the character
+            // whitelist alone accepted payload.exe / drop.bat / run.ps1 — an
+            // arbitrary executable landed in Downloads or the chosen folder
+            // with no confirmation. Only the two shapes the UI emits pass.
+            if !matches!(ext.to_ascii_lowercase().as_str(), "png" | "csv") {
+                return Err("extension not allowed".into());
+            }
+            Ok((stem, ext))
+        }
         _ => Err("filename must have an extension".into()),
     }
+}
+
+/// Exports are UI-rendered PNGs or CSV tables; a hard cap turns memory or
+/// disk exhaustion into a clean error instead of an OOM (T3.13).
+const MAX_EXPORT_BYTES: usize = 20 * 1024 * 1024;
+
+fn check_export_size(contents: &[u8]) -> Result<(), String> {
+    if contents.len() > MAX_EXPORT_BYTES {
+        return Err(format!(
+            "export exceeds {} MiB",
+            MAX_EXPORT_BYTES / (1024 * 1024)
+        ));
+    }
+    Ok(())
 }
 
 /// Save user-initiated exports (share-card PNG) to the OS Downloads folder —
 /// the desktop counterpart of the web's `<a download>` (desktop-2026-11.md 附录（原 desktop-plan）§12.13).
 /// A name collision suffixes `-2`, `-3`, … instead of overwriting.
 #[tauri::command]
-fn save_to_downloads(
+async fn save_to_downloads(
     app: AppHandle,
     filename: String,
     contents: Vec<u8>,
 ) -> Result<String, String> {
     let (stem, ext) = validate_export_filename(&filename)?;
+    let (stem, ext) = (stem.to_string(), ext.to_string());
+    check_export_size(&contents)?;
     let dir = app
         .path()
         .download_dir()
         .map_err(|e| format!("download dir unavailable: {e}"))?;
-    let mut candidate = dir.join(&filename);
-    let mut counter = 2;
 
-    while candidate.exists() {
-        candidate = dir.join(format!("{stem}-{counter}.{ext}"));
-        counter += 1;
-    }
-    std::fs::write(&candidate, contents).map_err(|e| format!("write failed: {e}"))?;
-
-    Ok(candidate.to_string_lossy().into_owned())
+    // Off the IPC thread and onto a blocking worker (T3.13); create_new under
+    // a bounded suffix loop replaces the exists()+write TOCTOU — racing saves
+    // land on distinct names or one fails cleanly.
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::Write;
+        let mut candidate = dir.join(&filename);
+        let mut counter = 2;
+        loop {
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&candidate)
+            {
+                Ok(mut file) => {
+                    file.write_all(&contents)
+                        .map_err(|e| format!("write failed: {e}"))?;
+                    return Ok(candidate.to_string_lossy().into_owned());
+                }
+                Err(err) if err.kind() == ErrorKind::AlreadyExists => {
+                    if counter > 1000 {
+                        return Err("could not find a free filename".into());
+                    }
+                    candidate = dir.join(format!("{stem}-{counter}.{ext}"));
+                    counter += 1;
+                }
+                Err(err) => return Err(format!("write failed: {err}")),
+            }
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Save an export through the native save dialog, defaulting to the Desktop
@@ -808,9 +903,14 @@ async fn save_file_as(
         .into_path()
         .map_err(|e| format!("unsupported save target: {e}"))?;
 
-    std::fs::write(&path, contents).map_err(|e| format!("write failed: {e}"))?;
-
-    Ok(Some(path.to_string_lossy().into_owned()))
+    check_export_size(&contents)?;
+    // Same off-thread discipline as save_to_downloads (T3.13).
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::write(&path, contents).map_err(|e| format!("write failed: {e}"))?;
+        Ok::<Option<String>, String>(Some(path.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 // --- D3 device login: managed `device-login --json` child process ---
@@ -1026,88 +1126,110 @@ struct DeviceLoginPoll {
 }
 
 #[tauri::command]
-async fn device_login_start(state: State<'_, DeviceLoginState>) -> Result<(), String> {
-    let mut guard = lock(&state.0);
-    if let Some(active) = guard.as_mut() {
-        match active.child.try_wait() {
-            // Confirmed alive: refuse the second spawn (a stray child would
-            // race the first one for config.json).
-            Ok(None) => return Err("device login is already running".into()),
-            // Exited, or the pipe state is unreadable — either way the slot
-            // must not leak the old child, so the replacement below takes it.
-            Ok(Some(_)) | Err(_) => kill_process_tree(&mut active.child),
+async fn device_login_start(state: State<'_, Arc<DeviceLoginState>>) -> Result<(), String> {
+    let state = state.inner().clone();
+    // taskkill + reader drains block; keep them off the async workers (T3.13).
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut guard = lock(&state.0);
+        if let Some(active) = guard.as_mut() {
+            match active.child.try_wait() {
+                // Confirmed alive: refuse the second spawn (a stray child would
+                // race the first one for config.json).
+                Ok(None) => return Err("device login is already running".into()),
+                // Exited, or the pipe state is unreadable — either way the slot
+                // must not leak the old child, so the replacement below takes it.
+                Ok(Some(_)) | Err(_) => kill_process_tree(&mut active.child),
+            }
         }
-    }
-    let mut command = build_cli_command(&["device-login".to_string(), "--json".to_string()])?;
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(|e| e.to_string())?;
-    let code = Arc::new(Mutex::new(None));
-    let stdout_tail = Arc::new(Mutex::new(VecDeque::new()));
-    let stderr_tail = Arc::new(Mutex::new(VecDeque::new()));
-    let readers_done = Arc::new(AtomicUsize::new(0));
-    let mut readers = 0;
-    if let Some(out) = child.stdout.take() {
-        spawn_stdout_reader(out, code.clone(), stdout_tail.clone(), readers_done.clone());
-        readers += 1;
-    }
-    if let Some(err) = child.stderr.take() {
-        spawn_stderr_reader(err, stderr_tail.clone(), readers_done.clone());
-        readers += 1;
-    }
-    *guard = Some(ActiveDeviceLogin {
-        child,
-        code,
-        stdout_tail,
-        stderr_tail,
-        readers,
-        readers_done,
-    });
-    Ok(())
+        let mut command = build_cli_command(&["device-login".to_string(), "--json".to_string()])?;
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn().map_err(|e| e.to_string())?;
+        let code = Arc::new(Mutex::new(None));
+        let stdout_tail = Arc::new(Mutex::new(VecDeque::new()));
+        let stderr_tail = Arc::new(Mutex::new(VecDeque::new()));
+        let readers_done = Arc::new(AtomicUsize::new(0));
+        let mut readers = 0;
+        if let Some(out) = child.stdout.take() {
+            spawn_stdout_reader(out, code.clone(), stdout_tail.clone(), readers_done.clone());
+            readers += 1;
+        }
+        if let Some(err) = child.stderr.take() {
+            spawn_stderr_reader(err, stderr_tail.clone(), readers_done.clone());
+            readers += 1;
+        }
+        *guard = Some(ActiveDeviceLogin {
+            child,
+            code,
+            stdout_tail,
+            stderr_tail,
+            readers,
+            readers_done,
+        });
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-async fn device_login_poll(state: State<'_, DeviceLoginState>) -> Result<DeviceLoginPoll, String> {
-    let mut guard = lock(&state.0);
-    let Some(active) = guard.as_mut() else {
-        return Ok(DeviceLoginPoll {
-            running: false,
-            exit_code: None,
-            code: None,
-            output_tail: String::new(),
-        });
-    };
-    match active.child.try_wait() {
-        Ok(None) => Ok(DeviceLoginPoll {
-            running: true,
-            exit_code: None,
-            code: lock(&active.code).clone(),
-            output_tail: active.output_tail(),
-        }),
-        Ok(Some(status)) => {
-            active.wait_for_readers();
-            Ok(DeviceLoginPoll {
+async fn device_login_poll(
+    state: State<'_, Arc<DeviceLoginState>>,
+) -> Result<DeviceLoginPoll, String> {
+    let state = state.inner().clone();
+    // wait_for_readers sleeps up to 500 ms under the mutex — blocking work
+    // that used to park a Tokio worker (T3.13).
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut guard = lock(&state.0);
+        let Some(active) = guard.as_mut() else {
+            return Ok(DeviceLoginPoll {
                 running: false,
-                exit_code: status.code(),
+                exit_code: None,
+                code: None,
+                output_tail: String::new(),
+            });
+        };
+        match active.child.try_wait() {
+            Ok(None) => Ok(DeviceLoginPoll {
+                running: true,
+                exit_code: None,
                 code: lock(&active.code).clone(),
                 output_tail: active.output_tail(),
-            })
+            }),
+            Ok(Some(status)) => {
+                active.wait_for_readers();
+                let poll = DeviceLoginPoll {
+                    running: false,
+                    exit_code: status.code(),
+                    code: lock(&active.code).clone(),
+                    output_tail: active.output_tail(),
+                };
+                // The exit state is delivered exactly once — free the slot so
+                // the tail buffers don't sit in memory until the next start
+                // or cancel (T3.13).
+                *guard = None;
+                Ok(poll)
+            }
+            Err(err) => Ok(DeviceLoginPoll {
+                running: false,
+                exit_code: None,
+                code: None,
+                output_tail: err.to_string(),
+            }),
         }
-        Err(err) => Ok(DeviceLoginPoll {
-            running: false,
-            exit_code: None,
-            code: None,
-            output_tail: err.to_string(),
-        }),
-    }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-async fn device_login_cancel(state: State<'_, DeviceLoginState>) -> Result<(), String> {
-    stop_device_login(&state);
-    Ok(())
+async fn device_login_cancel(state: State<'_, Arc<DeviceLoginState>>) -> Result<(), String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || stop_device_login(&state))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Menu-item handles + pause mirror so the webview can push tray label
@@ -1245,20 +1367,34 @@ fn create_tray(app: &tauri::App) -> tauri::Result<()> {
         ],
     )?;
 
-    TrayIconBuilder::with_id(TRAY_ID)
-        .icon(
-            app.default_window_icon()
-                .cloned()
-                .expect("app icon missing"),
-        )
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Token Usage")
-        .menu(&menu)
+        .menu(&menu);
+    // Icon absence is a packaging bug, not a panic-worthy invariant (T3.13):
+    // `panic = "abort"` made this expect take the whole process down.
+    if let Some(icon) = app.default_window_icon().cloned() {
+        builder = builder.icon(icon);
+    }
+    builder
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             // Period switch: the webview owns the preference and the labels,
             // so the menu only forwards the choice.
             "period-today" | "period-7d" | "period-30d" | "period-all" => {
                 let period = event.id.as_ref().trim_start_matches("period-");
+                // Re-assert all four check marks immediately (T3.13): clicking
+                // an already-checked radio item toggled it OFF at the OS level,
+                // and nothing re-checked it until the next webview label push —
+                // a visible zero-checked menu.
+                let handles = app.state::<TrayHandles>();
+                for (item, key) in [
+                    (&handles.period_today, "today"),
+                    (&handles.period_week, "7d"),
+                    (&handles.period_month, "30d"),
+                    (&handles.period_all, "all"),
+                ] {
+                    let _ = item.set_checked(period == key);
+                }
                 if let Err(err) = app.emit("tray-period", period) {
                     eprintln!("tray period emit failed: {err}");
                 }
@@ -1270,12 +1406,11 @@ fn create_tray(app: &tauri::App) -> tauri::Result<()> {
                 }
             }
             "pause-toggle" => {
-                let paused = app
-                    .state::<TrayHandles>()
-                    .paused
-                    .lock()
-                    .map(|flag| *flag)
-                    .unwrap_or(false);
+                let paused = {
+                    let handles = app.state::<TrayHandles>();
+                    let guard = lock(&handles.paused);
+                    *guard
+                };
                 let command = if paused { "resume" } else { "pause" };
                 if let Err(err) = spawn_cli_watched(app, vec![command.to_string()]) {
                     eprintln!("tray {command} spawn failed: {err}");
@@ -1291,8 +1426,8 @@ fn create_tray(app: &tauri::App) -> tauri::Result<()> {
             "quit" => {
                 // A pending pairing must not outlive the app as an orphan
                 // node process polling the server.
-                if let Some(state) = app.try_state::<DeviceLoginState>() {
-                    stop_device_login(&state);
+                if let Some(state) = app.try_state::<Arc<DeviceLoginState>>() {
+                    stop_device_login(state.inner());
                 }
                 app.exit(0);
             }
@@ -1346,7 +1481,9 @@ pub fn run() {
         // relaunches through the process plugin after an in-place install.
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(DeviceLoginState::default())
+        // Arc'd so the device_login_* commands can move a clone into
+        // spawn_blocking workers (T3.13).
+        .manage(Arc::new(DeviceLoginState::default()))
         .invoke_handler(tauri::generate_handler![
             tracker_paths,
             read_tracker_file,
@@ -1372,10 +1509,17 @@ pub fn run() {
             // startup jump). If the webview never gets there, this shows the
             // default-centered window instead of stranding the app.
             if let Some(window) = app.get_webview_window("main") {
+                let handle = app.handle().clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(Duration::from_secs(3));
                     if let Ok(false) = window.is_visible() {
-                        let _ = window.show();
+                        // A registered tray means close-to-tray works: a
+                        // window hidden within the first 3s was hidden ON
+                        // PURPOSE (user → tray), not stranded — forcing it
+                        // back used to fight the user (T3.13).
+                        if !tray_registered(&handle) {
+                            let _ = window.show();
+                        }
                     }
                 });
             }
@@ -1396,8 +1540,18 @@ pub fn run() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|app, event| {
+            // Any exit path — tray quit, updater relaunch, window close with
+            // no tray — must not orphan the pairing child (T3.13): the quit
+            // menu handled it, but CloseRequested/relaunch never did.
+            if let RunEvent::Exit = event {
+                if let Some(state) = app.try_state::<Arc<DeviceLoginState>>() {
+                    stop_device_login(state.inner());
+                }
+            }
+        });
 }
 
 #[cfg(test)]
@@ -1499,6 +1653,59 @@ mod tests {
         assert!(validate_export_filename("noext").is_err());
         let long = format!("{}.png", "a".repeat(118));
         assert!(validate_export_filename(&long).is_err());
+    }
+
+    // --- T3.13 (audit 2026-12-01): the character whitelist alone accepted
+    // payload.exe / drop.bat — an arbitrary executable into Downloads or the
+    // chosen folder with no confirmation. Only the two shapes the UI emits
+    // (png / csv) pass. ---
+
+    #[test]
+    fn export_filename_rejects_executable_extensions() {
+        for name in [
+            "payload.exe",
+            "drop.bat",
+            "run.ps1",
+            "x.cmd",
+            "x.msi",
+            "x.svg",
+        ] {
+            assert!(
+                validate_export_filename(name).is_err(),
+                "{name} must be rejected"
+            );
+        }
+        // Case-insensitive allowance for the two real shapes.
+        assert!(validate_export_filename("a.PNG").is_ok());
+        assert!(validate_export_filename("a.CSV").is_ok());
+    }
+
+    // --- T3.13: live_url now parses (tauri::Url) instead of string-splitting
+    // the authority segment, which mangled userinfo and query strings. ---
+
+    #[test]
+    fn live_url_drops_retired_hosts_and_keeps_live_ones() {
+        assert_eq!(
+            live_url(Some("https://app.token-usage.cc".into())).as_deref(),
+            Some("https://app.token-usage.cc")
+        );
+        assert_eq!(live_url(Some("https://example.invalid".into())), None);
+        assert_eq!(
+            live_url(Some("https://b46ug8xu.us-east.insforge.app".into())),
+            None
+        );
+        assert_eq!(live_url(None), None);
+    }
+
+    #[test]
+    fn live_url_handles_userinfo_query_and_invalid_input() {
+        // The old split took "user@app.example" as the host; parse the URL.
+        assert_eq!(
+            live_url(Some("https://user@app.example/path?x=1".into())).as_deref(),
+            Some("https://user@app.example/path?x=1")
+        );
+        // Not a URL at all → dropped, same as before.
+        assert_eq!(live_url(Some("not a url".into())), None);
     }
 
     // --- whitelist_auth: the device-login bridge drops everything outside the
