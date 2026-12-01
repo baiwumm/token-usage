@@ -149,10 +149,10 @@
   - **要点**：成就缓存以归一化 `tz`（限制长度）作键，并接入 `pruneCache` 淘汰过期与超容条目；为 `avatarCache`、`knownProjectsCache`、`badge cache` 增加上限与过期清理。
   - **完成记录**：已落地。成就键改为解析后 tz 上下文（时区名截 64 + 偏移分钟）替代原始 query string；snapshotCache 每次访问清扫过期（保留 inFlight）+ 上限 64；badge 三缓存接 pruneBadgeCache（同 account-data 形状），上限 256/256/32，洪峰淘汰方向为重取。tsc + badge 单测 33 过 + `pnpm verify` 全绿。
 
-- [ ] **T3.2** `[P2-3]` 修复 Repo 徽章毫秒级时间窗击穿 `loadSessionRows` 缓存
+- [x] **T3.2** `[P2-3]` 修复 Repo 徽章毫秒级时间窗击穿 `loadSessionRows` 缓存（2026-12-01，`fb4cc6b`）
   - **涉及文件**：`apps/web/src/lib/badge/data.ts`
   - **要点**：复用 `knownProjectsWindowEnd` 按 UTC 日边界对齐 `fromIso`/`toIso`，使 10s 会话窗口缓存生效，并补单测验证相同 UTC 日内缓存键稳定。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。抽取纯函数 `repoBadgeWindow`（导出供单测）：终点 = UTC 日界 + 2 天（同 `knownProjectsWindowEnd`），30d 下限 = UTC 午夜 − 30 天，累计下限固定历史起点；新建 `tests/unit/badge-repo-window.test.ts` 4 用例（同日键稳定 / 跨日前移 / 两端边界 / 累计下限）。4 测试 + `pnpm verify` 全绿。
 
 - [ ] **T3.3** `[P2-4]` 修复 `token-usage-pricing` 未分页截断风险
   - **涉及文件**：`apps/web/src/app/api/functions/token-usage-pricing/route.ts`、`apps/web/tests/contract/pricing-overlay.test.ts`
@@ -315,3 +315,4 @@
 | 2026-12-01 | T2.5 | `5bb09c5` | landing verify（静态导出构建）全绿 | deploy-guide 迁移表与 T2.3 新迁移同步收敛为 24 个 |
 | 2026-12-01 | T2.6 | `5ef8b87` | monitor-ui 181 测试 / desktop 3 测试 / pnpm verify 全绿 | 新测试文件经新 lint 门禁拦截 20 条告警后由 lint:fix 清零（门禁自证有效） |
 | 2026-12-01 | T3.1 | `e394b9d` | tsc / badge 单测 33 过 / pnpm verify 全绿 | Phase 0–2 检查点已推送 origin/main（30185d4..6f610daa 共 30 提交） |
+| 2026-12-01 | T3.2 | `fb4cc6b` | badge-repo-window 4 测试 / pnpm verify 全绿 | 纯函数抽取便于单测，同 (range, UTC 日) 单键 |
