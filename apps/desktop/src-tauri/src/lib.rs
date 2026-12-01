@@ -18,7 +18,8 @@
 //   read_instance_config— config.json filtered to baseUrl / dashboardUrl /
 //                         machineId (never deviceToken / anonKey)
 //   cli_info            — `tokenusage --version` presence probe
-//   run_cli             — allowlisted CLI subcommand runner (cmd /C)
+//   run_cli             — allowlisted CLI subcommand runner (strict arg
+//                         allowlist, no shell on any platform)
 //   open_in_browser     — http(s)-validated default-browser open
 //   open_tracker_dir    — reveal the tracker data / logs folder in Explorer
 //                         (whitelisted to those two, never an arbitrary path)
@@ -28,6 +29,7 @@
 //                         whole flow, the bridge only shepherds the process
 
 use std::collections::VecDeque;
+use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, ErrorKind, Read};
 use std::path::PathBuf;
 use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
@@ -66,10 +68,10 @@ fn tracker_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(home.join(".tokenusage").join("tracker"))
 }
 
-/// Console-less child process on Windows: a GUI process spawning `cmd` would
-/// otherwise flash a console window (the same conhost issue the CLI's
-/// scheduled task had to hide).
-fn gui_command(program: &str) -> Command {
+/// Console-less child process on Windows: a GUI process spawning a console
+/// program would otherwise flash a console window (the same conhost issue the
+/// CLI's scheduled task had to hide).
+fn gui_command(program: impl AsRef<OsStr>) -> Command {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
@@ -84,21 +86,150 @@ fn gui_command(program: &str) -> Command {
     }
 }
 
-/// `tokenusage` launcher: on Windows the npm global binary is a `.cmd` shim,
-/// so it goes through `cmd /C`; other platforms exec the binary directly.
-fn build_cli_command(args: &[String]) -> Command {
+/// Strict per-subcommand argument allowlist for the webview-driven runner.
+/// The UI only ever sends the fixed shapes below (monitor-ui's
+/// monitor-header / sync-status-card / use-pairing / use-monitor), and every
+/// accepted token is a known literal or digits — so a compromised webview can
+/// neither smuggle shell metacharacters nor reach dangerous CLI flags
+/// (`--out`, `--base-url`, `--watch`, `--anon-key-file`) through this bridge.
+/// `device-login` is deliberately absent: pairing is driven exclusively
+/// through the managed device_login_start / _poll / _cancel commands.
+fn validate_cli_args(args: &[String]) -> Result<(), String> {
+    let command = match args.first() {
+        Some(value) => value.as_str(),
+        None => return Err("missing command".into()),
+    };
+    // Belt and suspenders before the allowlists: no control characters (NUL,
+    // CR/LF, ESC, …) in any token.
+    if args.iter().any(|arg| arg.chars().any(char::is_control)) {
+        return Err("argument contains control characters".into());
+    }
+    if !CLI_COMMANDS.contains(&command) {
+        return Err(format!("command not allowed: {command}"));
+    }
+    let flags = &args[1..];
+    let allowed = match command {
+        "sync" => flags.is_empty() || flags == ["--auto"],
+        "status" => flags.is_empty() || flags == ["--json"],
+        "doctor" | "pause" | "resume" | "project-profiles" => flags.is_empty(),
+        "reconcile" => {
+            flags.len() == 2
+                && flags[0] == "--days"
+                && !flags[1].is_empty()
+                && flags[1].len() <= 4
+                && flags[1].bytes().all(|byte| byte.is_ascii_digit())
+        }
+        // A command added to CLI_COMMANDS without a flag rule here stays
+        // zero-flag by default — new surface must opt in explicitly.
+        _ => flags.is_empty(),
+    };
+    if !allowed {
+        return Err(format!("arguments not allowed: {flags:?}"));
+    }
+    Ok(())
+}
+
+/// How to start `tokenusage` on Windows. npm installs the global binary as a
+/// `.cmd` shim, which CreateProcess cannot exec directly — and routing
+/// through `cmd /C` made the whole command line shell-interpretable (cmd.exe
+/// parses `& | > ^ %VAR%` no matter how Rust quotes argv), turning
+/// webview-supplied args into an OS command-injection surface. Resolve the
+/// real launch target instead: a standalone `.exe` shim when one exists
+/// (pnpm / scoop style), otherwise the package's entry JS run under `node`.
+#[cfg(target_os = "windows")]
+enum CliLauncher {
+    Exe(PathBuf),
+    NodeJs(PathBuf),
+}
+
+/// Find the launch target on PATH (covers custom npm prefixes and other
+/// package managers' bin dirs), then fall back to npm's default global
+/// prefix. Returns an error when no installation can be located.
+#[cfg(target_os = "windows")]
+fn resolve_windows_launcher() -> Result<CliLauncher, String> {
+    const PACKAGE: &str = "tokenusage-cli";
+
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            // A real executable shim can be spawned directly.
+            let exe = dir.join("tokenusage.exe");
+            if exe.is_file() {
+                return Ok(CliLauncher::Exe(exe));
+            }
+            // npm's `.cmd` shim lives next to node_modules/<package>.
+            if dir.join("tokenusage.cmd").is_file() {
+                roots.push(dir.join("node_modules").join(PACKAGE));
+            }
+        }
+    }
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        roots.push(
+            PathBuf::from(appdata)
+                .join("npm")
+                .join("node_modules")
+                .join(PACKAGE),
+        );
+    }
+
+    for root in roots {
+        match cli_entry_from_package_json(&root) {
+            Ok(Some(entry)) => return Ok(CliLauncher::NodeJs(entry)),
+            Ok(None) => continue,
+            Err(err) => eprintln!("cli entry probe failed at {}: {err}", root.display()),
+        }
+    }
+    Err("tokenusage CLI not found (install with: npm install -g tokenusage-cli)".into())
+}
+
+/// Read `bin.tokenusage` out of the package's package.json and resolve it to
+/// an existing file. `Ok(None)` = package present but entry unresolvable, so
+/// the caller can try the next root.
+#[cfg(target_os = "windows")]
+fn cli_entry_from_package_json(root: &std::path::Path) -> Result<Option<PathBuf>, String> {
+    let text = std::fs::read_to_string(root.join("package.json")).map_err(|e| e.to_string())?;
+    let json: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let relative = match json.get("bin") {
+        Some(serde_json::Value::String(value)) => value.clone(),
+        Some(serde_json::Value::Object(map)) => match map.get("tokenusage") {
+            Some(serde_json::Value::String(value)) => value.clone(),
+            _ => return Ok(None),
+        },
+        _ => return Ok(None),
+    };
+    let entry = root.join(relative);
+    if entry.is_file() {
+        Ok(Some(entry))
+    } else {
+        Ok(None)
+    }
+}
+
+/// `tokenusage` launcher. Windows resolves a real launch target (see
+/// `resolve_windows_launcher`) — never a shell; other platforms exec the
+/// global shim script's shebang binary directly.
+fn build_cli_command(args: &[String]) -> Result<Command, String> {
     #[cfg(target_os = "windows")]
     {
-        let mut command = gui_command("cmd");
-        command.arg("/C").arg("tokenusage");
-        command.args(args);
-        command
+        match resolve_windows_launcher()? {
+            CliLauncher::Exe(exe) => {
+                let mut command = gui_command(exe);
+                command.args(args);
+                Ok(command)
+            }
+            CliLauncher::NodeJs(entry) => {
+                let mut command = gui_command("node");
+                command.arg(entry);
+                command.args(args);
+                Ok(command)
+            }
+        }
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let mut command = Command::new("tokenusage");
+        let mut command = gui_command("tokenusage");
         command.args(args);
-        command
+        Ok(command)
     }
 }
 
@@ -108,6 +239,11 @@ fn build_cli_command(args: &[String]) -> Command {
 /// the tracker files (the pause flag included) once the child exits.
 fn spawn_cli_watched(app: &AppHandle, args: Vec<String>) -> Result<(), String> {
     let command = args.first().cloned().unwrap_or_default();
+
+    // Resolve and validate BEFORE the start bracket: a missing CLI or a
+    // rejected argument must not strand the action card in its pending state.
+    validate_cli_args(&args)?;
+    let mut child_command = build_cli_command(&args)?;
 
     if let Err(err) = app.emit(
         "tray-cli-start",
@@ -119,9 +255,7 @@ fn spawn_cli_watched(app: &AppHandle, args: Vec<String>) -> Result<(), String> {
         eprintln!("tray cli event failed: {err}");
     }
 
-    let mut child = build_cli_command(&args)
-        .spawn()
-        .map_err(|e| e.to_string())?;
+    let mut child = child_command.spawn().map_err(|e| e.to_string())?;
     let handle = app.clone();
 
     std::thread::spawn(move || {
@@ -435,7 +569,8 @@ struct CliInfo {
 }
 
 fn probe_cli_version() -> CliInfo {
-    let output = build_cli_command(&["--version".to_string()]).output();
+    let output = build_cli_command(&["--version".to_string()])
+        .and_then(|mut command| command.output().map_err(|e| e.to_string()));
     match output {
         Ok(out) if out.status.success() => {
             let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -472,26 +607,29 @@ struct CliRunResult {
 
 #[tauri::command]
 async fn run_cli(args: Vec<String>) -> Result<CliRunResult, String> {
-    let first = match args.first() {
-        Some(value) => value.clone(),
-        None => return Err("missing command".into()),
-    };
-    if !CLI_COMMANDS.contains(&first.as_str()) {
-        return Err(format!("command not allowed: {first}"));
-    }
-    let owned: Vec<String> = args;
-    tauri::async_runtime::spawn_blocking(move || match build_cli_command(&owned).output() {
-        Ok(out) => Ok(CliRunResult {
-            resolved: true,
-            exit_code: out.status.code(),
-            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-        }),
+    validate_cli_args(&args)?;
+    tauri::async_runtime::spawn_blocking(move || match build_cli_command(&args) {
+        Ok(mut command) => match command.output() {
+            Ok(out) => Ok(CliRunResult {
+                resolved: true,
+                exit_code: out.status.code(),
+                stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+                stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+            }),
+            Err(err) => Ok(CliRunResult {
+                resolved: false,
+                exit_code: None,
+                stdout: String::new(),
+                stderr: err.to_string(),
+            }),
+        },
+        // CLI not installed or entry unresolvable: a graceful "not resolved"
+        // card instead of an error — the UI renders this as install guidance.
         Err(err) => Ok(CliRunResult {
             resolved: false,
             exit_code: None,
             stdout: String::new(),
-            stderr: err.to_string(),
+            stderr: err,
         }),
     })
     .await
@@ -868,7 +1006,7 @@ async fn device_login_start(state: State<'_, DeviceLoginState>) -> Result<(), St
             Ok(Some(_)) | Err(_) => kill_process_tree(&mut active.child),
         }
     }
-    let mut command = build_cli_command(&["device-login".to_string(), "--json".to_string()]);
+    let mut command = build_cli_command(&["device-login".to_string(), "--json".to_string()])?;
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -1376,5 +1514,128 @@ mod tests {
         assert!(whitelist_auth(&value).is_none());
         let value = serde_json::json!({ "user_code": "  ", "verification_uri": "u" });
         assert!(whitelist_auth(&value).is_none());
+    }
+
+    // --- validate_cli_args: the run_cli / tray bridge gate (T0.1, audit
+    // 2026-12-01). Only the exact shapes monitor-ui sends may pass; anything
+    // else — extra flags, unknown commands, injection payloads — is rejected
+    // before a process spawns. ---
+
+    fn cli_args(parts: &[&str]) -> Vec<String> {
+        parts.iter().map(|part| part.to_string()).collect()
+    }
+
+    #[test]
+    fn cli_args_accept_the_exact_shapes_monitor_ui_sends() {
+        let accepted: [&[&str]; 7] = [
+            &["sync", "--auto"],
+            &["status", "--json"],
+            &["doctor"],
+            &["reconcile", "--days", "7"],
+            &["pause"],
+            &["resume"],
+            &["project-profiles"],
+        ];
+        for parts in accepted {
+            assert!(
+                validate_cli_args(&cli_args(parts)).is_ok(),
+                "expected {parts:?} to pass"
+            );
+        }
+    }
+
+    #[test]
+    fn cli_args_reject_unknown_commands_and_injection_payloads() {
+        // Not in the subcommand table — device-login is managed separately.
+        assert!(validate_cli_args(&cli_args(&["device-login", "--json"])).is_err());
+        // cmd.exe metacharacters as standalone args can never satisfy the
+        // literal flag tables.
+        assert!(validate_cli_args(&cli_args(&["status", "&", "calc.exe"])).is_err());
+        assert!(validate_cli_args(&cli_args(&["sync", "--auto&calc"])).is_err());
+        assert!(validate_cli_args(&cli_args(&["sync", "%PATH%"])).is_err());
+        // Dangerous flags from the CLI surface stay out of reach.
+        assert!(validate_cli_args(&cli_args(&["doctor", "--out", "x.json"])).is_err());
+        assert!(validate_cli_args(&cli_args(&[
+            "doctor",
+            "--base-url",
+            "http://169.254.169.254"
+        ]))
+        .is_err());
+        assert!(validate_cli_args(&cli_args(&["sync", "--watch"])).is_err());
+        assert!(validate_cli_args(&cli_args(&["sync", "--anon-key-file", "k"])).is_err());
+        // reconcile --days admits plain day numbers only.
+        assert!(validate_cli_args(&cli_args(&["reconcile", "--days", "-1"])).is_err());
+        assert!(validate_cli_args(&cli_args(&["reconcile", "--days", "7; rm"])).is_err());
+        assert!(validate_cli_args(&cli_args(&["reconcile", "--days", "99999"])).is_err());
+        assert!(validate_cli_args(&cli_args(&["reconcile", "--days"])).is_err());
+        assert!(validate_cli_args(&cli_args(&["reconcile", "7"])).is_err());
+        // No doubled flags, no empty call, no control characters.
+        assert!(validate_cli_args(&cli_args(&["status", "--json", "--json"])).is_err());
+        assert!(validate_cli_args(&cli_args(&["doctor", "extra"])).is_err());
+        assert!(validate_cli_args(&[]).is_err());
+        assert!(validate_cli_args(&cli_args(&["status", "a\u{0000}b"])).is_err());
+        assert!(validate_cli_args(&cli_args(&["status\n"])).is_err());
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_cli_entry_resolves_from_package_json_bin() {
+        let root = std::env::temp_dir().join(format!(
+            "tu-desktop-entry-test-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        let package_dir = root.join("node_modules").join("tokenusage-cli");
+        std::fs::create_dir_all(&package_dir).unwrap();
+        std::fs::write(package_dir.join("entry.js"), "// entry").unwrap();
+
+        // npm layout: bin keyed by the binary name.
+        std::fs::write(
+            package_dir.join("package.json"),
+            r#"{"name":"tokenusage-cli","bin":{"tokenusage":"entry.js"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            cli_entry_from_package_json(&package_dir).unwrap().unwrap(),
+            package_dir.join("entry.js")
+        );
+
+        // A bare-string bin resolves the same way.
+        std::fs::write(package_dir.join("package.json"), r#"{"bin":"entry.js"}"#).unwrap();
+        assert_eq!(
+            cli_entry_from_package_json(&package_dir).unwrap().unwrap(),
+            package_dir.join("entry.js")
+        );
+
+        // Entry file missing → None so the caller tries the next root.
+        std::fs::remove_file(package_dir.join("entry.js")).unwrap();
+        assert!(cli_entry_from_package_json(&package_dir).unwrap().is_none());
+
+        // No package.json at all → Err, also falling through to the next root.
+        std::fs::remove_file(package_dir.join("package.json")).unwrap();
+        assert!(cli_entry_from_package_json(&package_dir).is_err());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_cli_entry_rejects_bin_shapes_without_a_usable_target() {
+        let root = std::env::temp_dir().join(format!(
+            "tu-desktop-entry-test-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+
+        // A bin map without the `tokenusage` key has nothing to launch.
+        std::fs::write(root.join("package.json"), r#"{"bin":{"other":"x.js"}}"#).unwrap();
+        assert!(cli_entry_from_package_json(&root).unwrap().is_none());
+
+        // Malformed JSON is an Err, not a panic.
+        std::fs::write(root.join("package.json"), "{not json").unwrap();
+        assert!(cli_entry_from_package_json(&root).is_err());
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
