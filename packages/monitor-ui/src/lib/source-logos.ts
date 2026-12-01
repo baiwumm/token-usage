@@ -83,6 +83,7 @@ const SOURCE_LABELS: Record<string, string> = {
   unsloth: "Unsloth",
   zed: "Zed",
   minimax: "MiniMax",
+  freebuff: "Freebuff",
 };
 
 /** Logo file under public/brand-logos per canonical id. */
@@ -124,6 +125,7 @@ const SOURCE_LOGOS: Record<string, string> = {
   zed: "zed.svg",
   stepfun: "stepfun.png",
   minimax: "minimax.svg",
+  freebuff: "freebuff.png",
 };
 
 /**

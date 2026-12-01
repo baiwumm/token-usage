@@ -21,6 +21,12 @@ export interface SessionModelUsage {
   outputTokens: number;
   reasoningOutputTokens: number;
   totalTokens: number;
+  /**
+   * Exact read-time cost of this model's counters (web session-cost caliber).
+   * Filled during parsing so the detail dialog and CSV print real per-model
+   * splits instead of a token-share approximation (T2.1, audit 2026-12-01).
+   */
+  costUsd: number;
 }
 
 export interface SessionRow {
@@ -73,7 +79,7 @@ const CSV_COLUMNS = [
 ] as const;
 
 /** Account-level sources the cloud page never shows (contract §2.4). */
-const ACCOUNT_LEVEL_SOURCES = new Set(["cursor", "trae-cn"]);
+const ACCOUNT_LEVEL_SOURCES = new Set(["cursor", "trae-cn", "freebuff"]);
 const COUNTER_FIELDS = [
   "input_tokens",
   "cached_input_tokens",
@@ -95,9 +101,12 @@ function safeInt(value: unknown): number | null {
 // Counter field locations on a sidecar row: session rows nest the five
 // counters under `tokens` (top level mirrors `total_tokens` only), while
 // `model_usage` rows carry them flat. Both shapes admit the same fold.
+// Cost is NOT here: it is priced per model at parse time (sessionCostUsd).
+type SessionModelCounters = Omit<SessionModelUsage, "model" | "costUsd">;
+
 function readTokenCounters(
   row: Record<string, unknown>,
-): Omit<SessionModelUsage, "model"> | null {
+): SessionModelCounters | null {
   const nested =
     row.tokens !== null &&
     typeof row.tokens === "object" &&
@@ -148,9 +157,7 @@ function readTokenCounters(
 // total ≠ identity but total = identity + reasoning; total itself never
 // moves. Vendors that already include reasoning in output have
 // total === identity, so the fold is a no-op for them.
-function foldReasoningIntoOutput(
-  tokens: Omit<SessionModelUsage, "model">,
-): void {
+function foldReasoningIntoOutput(tokens: SessionModelCounters): void {
   const identity =
     tokens.inputTokens +
     tokens.cachedInputTokens +
@@ -199,7 +206,9 @@ function readModels(row: Record<string, unknown>): SessionModelUsage[] {
         break;
       }
       sum += entry.totalTokens;
-      models.push({ model, ...entry });
+      // costUsd is priced below (sessionCostUsd) once the whole model list
+      // validates — the placeholder keeps the literal shape complete.
+      models.push({ model, ...entry, costUsd: 0 });
     }
     if (valid) {
       const total = safeInt(row.total_tokens) ?? -1;
@@ -215,7 +224,9 @@ function sessionCostUsd(source: string, models: SessionModelUsage[]): number {
   let cost = 0;
 
   for (const model of models) {
-    cost += computeRowCost({
+    // Exact per-model cost, stored on the row for the detail dialog and CSV
+    // export (T2.1, audit 2026-12-01) — no token-share approximation.
+    model.costUsd = computeRowCost({
       source,
       model: model.model,
       input_tokens: model.inputTokens,
@@ -226,6 +237,7 @@ function sessionCostUsd(source: string, models: SessionModelUsage[]): number {
       // No `hour_start`: isDeepSeekOffPeak sees NaN and stays on peak rates —
       // exactly the web sessions caliber (contract §2.11 计价口径注记).
     });
+    cost += model.costUsd;
   }
 
   return cost;
@@ -524,13 +536,10 @@ export function buildSessionsCsv(
         row.models.map((model) => ({
           model: model.model,
           total_tokens: model.totalTokens,
-          total_cost_usd: sixDecimals(
-            // Per-model cost shares the session's read-time pricing pass;
-            // split proportionally so the column never disagrees with the row.
-            row.totalTokens > 0
-              ? (row.costUsd * model.totalTokens) / row.totalTokens
-              : 0,
-          ),
+          // Exact per-model read-time cost (stored at parse time) — the
+          // column matches the detail dialog instead of a token-share
+          // approximation (T2.1, audit 2026-12-01).
+          total_cost_usd: sixDecimals(model.costUsd),
         })),
       ),
     ];

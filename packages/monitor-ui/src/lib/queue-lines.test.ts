@@ -81,6 +81,14 @@ describe("parseQueueLine", () => {
       totalCostUsd: 0,
       conversationCount: 2,
       credits: 0,
+      // Tier 字段缺省形态（T2.1）：pricing_tier 为 null、priority 子集为 0，
+      // 定价引擎的 bounded(...) 读 0 → 基础档费率。
+      pricingTier: null,
+      priorityInputTokens: 0,
+      priorityCachedInputTokens: 0,
+      priorityCacheCreationInputTokens: 0,
+      priorityOutputTokens: 0,
+      priorityReasoningOutputTokens: 0,
     });
   });
 

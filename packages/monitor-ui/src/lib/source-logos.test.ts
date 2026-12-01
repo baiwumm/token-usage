@@ -19,6 +19,12 @@ describe("canonicalSource", () => {
     expect(canonicalSource("workbuddy")).toBe("workbuddy");
     expect(canonicalSource("")).toBe("unknown");
   });
+
+  it("keeps the account-level freebuff source labelable and logoed (T2.1)", () => {
+    expect(canonicalSource("freebuff")).toBe("freebuff");
+    expect(sourceDisplayLabel("freebuff")).toBe("Freebuff");
+    expect(sourceLogoFile("freebuff")).toBe("/brand-logos/freebuff.png");
+  });
 });
 
 describe("sourceDisplayLabel / sourceLogoFile", () => {

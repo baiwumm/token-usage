@@ -16,7 +16,7 @@
 // here costs a row exactly like the dashboard; an authoritative positive
 // reporter value (e.g. Grok) still wins, matching web's computeRowCost.
 
-import { computeRowCost } from "./pricing";
+import { computeRowCost, getPricingRevision } from "./pricing";
 
 export interface QueueBucketRow {
   source: string;
@@ -34,6 +34,20 @@ export interface QueueBucketRow {
   totalCostUsd: number;
   conversationCount: number;
   credits: number;
+  /**
+   * Pricing-tier wire passthrough (T2.1, audit 2026-12-01). `pricing_tier`
+   * carries DeepSeek's off-peak marker (no queue writer today — defensive);
+   * the five `priority_*` numbers are Codex's Astra-Fast observed-subset
+   * markers the CLI writes when non-zero. All optional: absent fields mean
+   * the engine's `bounded(...)` reads 0 and the row prices at base rates,
+   * exactly like a wire row missing them on the web side.
+   */
+  pricingTier?: string | null;
+  priorityInputTokens?: number;
+  priorityCachedInputTokens?: number;
+  priorityCacheCreationInputTokens?: number;
+  priorityOutputTokens?: number;
+  priorityReasoningOutputTokens?: number;
 }
 
 export interface SourceUsage {
@@ -106,6 +120,16 @@ function asNumber(value: unknown): number {
  * row below.
  */
 export function rowCostUsd(row: QueueBucketRow): number {
+  // A pricing overlay change must not serve costs memoized under the old
+  // rates: pricing.ts bumps its revision and resets its own WeakMap, and the
+  // row-level cache here re-keys off the same revision (T2.1, audit
+  // 2026-12-01).
+  const revision = getPricingRevision();
+
+  if (revision !== costCacheRevision) {
+    costCacheRevision = revision;
+    costCache = new WeakMap();
+  }
   const cached = costCache.get(row);
 
   if (cached !== undefined) return cached;
@@ -124,6 +148,13 @@ export function rowCostUsd(row: QueueBucketRow): number {
     total_cost_usd: row.totalCostUsd,
     conversation_count: row.conversationCount,
     credits: row.credits,
+    pricing_tier: row.pricingTier ?? null,
+    priority_input_tokens: row.priorityInputTokens ?? 0,
+    priority_cached_input_tokens: row.priorityCachedInputTokens ?? 0,
+    priority_cache_creation_input_tokens:
+      row.priorityCacheCreationInputTokens ?? 0,
+    priority_output_tokens: row.priorityOutputTokens ?? 0,
+    priority_reasoning_output_tokens: row.priorityReasoningOutputTokens ?? 0,
   });
 
   costCache.set(row, cost);
@@ -132,7 +163,8 @@ export function rowCostUsd(row: QueueBucketRow): number {
 }
 
 /** Row identity → computed cost (WeakMap so deduped rows cost once). */
-const costCache = new WeakMap<QueueBucketRow, number>();
+let costCache = new WeakMap<QueueBucketRow, number>();
+let costCacheRevision = getPricingRevision();
 
 export function parseQueueLine(line: string): QueueBucketRow | null {
   const trimmed = line.trim();
@@ -173,6 +205,19 @@ export function parseQueueLine(line: string): QueueBucketRow | null {
       totalCostUsd: asNumber(row.total_cost_usd),
       conversationCount: asNumber(row.conversation_count),
       credits: asNumber(row.credits),
+      pricingTier:
+        typeof row.pricing_tier === "string" && row.pricing_tier
+          ? row.pricing_tier
+          : null,
+      priorityInputTokens: asNumber(row.priority_input_tokens),
+      priorityCachedInputTokens: asNumber(row.priority_cached_input_tokens),
+      priorityCacheCreationInputTokens: asNumber(
+        row.priority_cache_creation_input_tokens,
+      ),
+      priorityOutputTokens: asNumber(row.priority_output_tokens),
+      priorityReasoningOutputTokens: asNumber(
+        row.priority_reasoning_output_tokens,
+      ),
     };
   } catch {
     // Torn tail write or foreign content — the queue stays best-effort.

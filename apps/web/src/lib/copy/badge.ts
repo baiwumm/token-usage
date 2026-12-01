@@ -133,7 +133,7 @@ export const BADGE_COPY: Record<"zh" | "en", BadgeCopy> = {
     projectsDescription: "只有列入白名单的仓库才能绑定到徽章，最多 32 个。",
     projectsHelpLabel: "白名单口径与时区说明",
     projectsCaveat:
-      "口径说明：仓库徽章只统计 Sessions 中带项目名的会话——不含 Cursor / Trae CN 等账户级来源；缺少项目名的历史会话不计入；不同目录下的同名仓库合并统计。",
+      "口径说明：仓库徽章只统计 Sessions 中带项目名的会话——不含 Cursor / Trae CN / Freebuff 等账户级来源；缺少项目名的历史会话不计入；不同目录下的同名仓库合并统计。",
     projectsPlaceholder: "选择仓库",
     projectsEmpty: "暂无带项目名的会话。",
     projectsSave: "保存白名单",
@@ -245,7 +245,7 @@ export const BADGE_COPY: Record<"zh" | "en", BadgeCopy> = {
       "Only allowlisted repositories can be bound to a badge (up to 32).",
     projectsHelpLabel: "Allowlist coverage and time zone",
     projectsCaveat:
-      "Coverage: repo badges count Sessions that carry a project name — account-level sources such as Cursor and Trae CN are excluded, older sessions without a project name are left out, and same-named folders in different places are merged.",
+      "Coverage: repo badges count Sessions that carry a project name — account-level sources such as Cursor, Trae CN and Freebuff are excluded, older sessions without a project name are left out, and same-named folders in different places are merged.",
     projectsPlaceholder: "Choose repositories",
     projectsEmpty: "No sessions with a project name yet.",
     projectsSave: "Save allowlist",

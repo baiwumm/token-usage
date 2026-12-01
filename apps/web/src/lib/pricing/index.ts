@@ -208,6 +208,9 @@ export async function ensurePricingLoaded(
           : curatedWithSelfhost;
         state.revision += 1;
         state.negativeCache.clear();
+        // A fresh overlay must not leave row costs memoized under the old
+        // rates (T2.1, audit 2026-12-01).
+        rowCostCache = new WeakMap();
       }
     } catch {
       // Pricing is display-side data: a failed refresh keeps the previous

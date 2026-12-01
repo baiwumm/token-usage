@@ -189,7 +189,7 @@ export function demoProjectsPayload(
     session_count: 41,
     day_peak: { date: to, total_tokens: 8_100_000 },
     last_active: `${to}T18:02:00.000Z`,
-    sources: ["cursor", "trae-cn"],
+    sources: ["cursor", "trae-cn", "freebuff"],
   });
 
   const attributedTokens = entries.reduce(

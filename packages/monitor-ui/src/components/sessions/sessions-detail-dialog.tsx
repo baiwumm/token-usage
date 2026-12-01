@@ -36,7 +36,9 @@ export function SessionsDetailDialog({
     label: model.model,
     tokens: model.totalTokens,
     share: totalTokens > 0 ? model.totalTokens / totalTokens : 0,
-    cost: session ? modelCost(session, model.totalTokens) : 0,
+    // Exact per-model read-time cost, stored at parse time (T2.1, audit
+    // 2026-12-01) — replaces the token-share approximation.
+    cost: model.costUsd,
   }));
   const tokenRows = session
     ? ([
@@ -199,14 +201,4 @@ export function SessionsDetailDialog({
       </Modal.Container>
     </Modal.Backdrop>
   );
-}
-
-/**
- * Per-model cost of a session: the session's read-time estimate split by
- * token share (the same proportional split the CSV export prints).
- */
-function modelCost(session: SessionRow, modelTokens: number): number {
-  if (session.totalTokens <= 0) return 0;
-
-  return (session.costUsd * modelTokens) / session.totalTokens;
 }
