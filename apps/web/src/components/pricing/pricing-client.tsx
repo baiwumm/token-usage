@@ -145,7 +145,7 @@ export function PricingClient() {
             onChange={setQueryInput}
           >
             <Label>{copy.searchLabel}</Label>
-            <Input placeholder={copy.searchPlaceholder} />
+            <Input placeholder={copy.searchPlaceholder} variant="secondary" />
           </TextField>
         }
         hint={copy.hint}
