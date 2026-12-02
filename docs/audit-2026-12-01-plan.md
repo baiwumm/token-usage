@@ -27,8 +27,8 @@
 | **Phase 2** | P1 数据一致性、CI/迁移防线与核心文档止误 | 6 | 6 | ✅ 完成 |
 | **Phase 3** | P2 稳定性、性能与边界缺陷 | 15 | 14 | 进行中（仅 T3.4 待 D1） |
 | **Phase 4** | 全仓文档同步、P3 清理与测试补齐 | 4 | 3 | 进行中（T4.2 待 D3） |
-| **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 5 | 进行中 |
-| **合计** | | **43** | **41** | **41 / 43** |
+| **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 6 | 进行中 |
+| **合计** | | **43** | **42** | **42 / 43** |
 
 ---
 
@@ -282,10 +282,10 @@
   - **要点**：在只读诊断基础上支持预览差异 → 二次确认 → 仅针对本设备差异窗口执行安全补传/撤回，不误伤同账号其他设备。
   - **完成记录**：_待填写_
 
-- [ ] **T5.7** `[CLI / Monitor-UI P1]` 本地「上下文固定开销诊断」（Context Health）
-  - **涉及文件**：`packages/cli/src/lib/context-health.js`（新建）、`packages/cli/src/commands/doctor.js`、`packages/monitor-ui/`
+- [x] **T5.7** `[CLI / Monitor-UI P1]` 本地「上下文固定开销诊断」（Context Health）（2026-12-02，`1cffd55`）
+  - **涉及文件**：`packages/cli/src/lib/context-health.js`（新建）、`packages/cli/src/commands/doctor.js`、`packages/cli/src/lib/doctor.js`、`packages/monitor-ui/`
   - **要点**：做成 opt-in 纯本地只读 sidecar，扫描 `CLAUDE.md`、`AGENTS.md`、`SKILL.md` 及 MCP 配置估算每轮固定 token 开销与 Top 10 大文件，零内容外泄、不侵入 `queue.jsonl`。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。新增 `doctor --context-health`：文本文件仅 `stat` 测量字节，MCP JSON 只在本机解析服务器数量，按 UTF-8 bytes / 4 与每 MCP 200 tokens 估算固定开销；输出 Top 10 路径/字节/估算值，不含正文、不写队列、不上传。扫描限制 500 文件 / 单文件 1 MiB / 总 16 MiB，截断与坏配置明确报告。Monitor UI 新增默认关闭卡片，页面可见时每 5 分钟刷新；桌面端与本地查看器仅放行固定 `doctor --context-health --json`。CLI help/README、UI/查看器文档与回归测试同步，全仓 `pnpm verify` 全绿，`cargo fmt --check` 通过；Rust test/clippy 仍被本机 `ring` 的 `cl.exe` 构建失败阻塞。
 
 - [ ] **T5.8** `[P1 体验增分]` 终端版 `tokenusage wrapped`、Web 端模型定价目录 `/pricing`、趋势图 IQR 裁剪开关与 `Cmd/Ctrl+K` 命令面板
   - **涉及文件**：`packages/cli/src/commands/wrapped.js`（新建）、`apps/web/src/app/pricing/`（新建）、`apps/web/src/components/charts.tsx`、`apps/web/src/components/app-shell/`
@@ -337,3 +337,4 @@
 | 2026-12-02 | T5.3 | `4a4e8bc` | 全仓 pnpm verify 全绿 | 来源/模型级联筛选 + KPI PoP Delta；仅本地提交不推送 |
 | 2026-12-02 | T5.4 | `9707c1a` | pnpm verify 全绿 / cargo fmt 通过 / Rust test、clippy 被本机 ring 编译失败阻塞 | 订阅限额 + 耗尽 ETA 卡片；仅本地提交不推送 |
 | 2026-12-02 | T5.5 | `5b6305a` | 全仓 pnpm verify 全绿 | 仪表盘 CSV / JSON 全量导出；仅本地提交不推送 |
+| 2026-12-02 | T5.7 | `1cffd55` | pnpm verify 全绿 / cargo fmt 通过 / Rust test、clippy 被本机 ring 编译失败阻塞 | 本机上下文固定开销诊断；仅本地提交不推送 |
