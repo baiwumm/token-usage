@@ -2,7 +2,7 @@
 
 - **关联审计报告**：[`docs/audit-2026-12-01.md`](./audit-2026-12-01.md)
 - **基线提交**：`30185d4`
-- **当前状态**：D1–D7 已拍板；继续完成 T4.2 / T5.6 与 D2 / D4 / D7 剩余项
+- **当前状态**：D1–D7 已拍板；T4.2 已完成，继续 T3.15 D4 / T5.6 / D7 剩余项
 
 ---
 
@@ -26,9 +26,9 @@
 | **Phase 1** | P1 安全边界与跨端已破损功能 | 9 | 9 | ✅ 完成 |
 | **Phase 2** | P1 数据一致性、CI/迁移防线与核心文档止误 | 6 | 6 | ✅ 完成 |
 | **Phase 3** | P2 稳定性、性能与边界缺陷 | 15 | 15 | ✅ 完成 |
-| **Phase 4** | 全仓文档同步、P3 清理与测试补齐 | 4 | 3 | 进行中（T4.2 待 D3） |
+| **Phase 4** | 全仓文档同步、P3 清理与测试补齐 | 4 | 4 | ✅ 完成 |
 | **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 7 | 进行中（仅 T5.6 待 D5） |
-| **合计** | | **43** | **41** | **41 / 43（2 项决策待办） |
+| **合计** | | **43** | **42** | **42 / 43（仅 T5.6 待完成） |
 
 ---
 
@@ -233,10 +233,10 @@
   - **要点**：逐项消解审计报告 §4 表格中剩余的全部文档漂移（来源数 48、CLI 11 端点 / 9 account series、`project-profiles` §2.15、`reconcile` 4 元组、`.env.demo.example` 补 `NEXT_PUBLIC_TOKEN_USAGE_DEMO=on`、移除失效文档链接、归档 `rewrite-plan.md` §7 已完成项、`desktop-plan.md` §4 去重后缀表）。
   - **完成记录**：已落地。来源口径统一为 48 = 45 本地 + 3 账户级（cursor / trae-cn / freebuff，后台 5 源为子集）；CLI README/help 补 `project-profiles`、英文 `--source`、freebuff，reconcile 基线键修正为四元组；环境示例补 demo 前端开关、FX 与缓存变量并移除失效文档引用；rewrite-plan 补 monitor-ui、pricing overlay、公开页字段/长度，已完成项归档至 `docs/archive/rewrite-plan-2026-12.md`；契约/需求/桌面端/本地查看器/徽章/UI 规范同步 11 端点、9 series、桌面成本、pricing overlay、Rust CI、查看器安全头与 `page_enabled`；落地页文案补桌面端 / `tokenusage start` / 项目归属，文档索引修正为 48 来源。D6 的真实备案号与 demo 项目 ID 保持现状。CLI help 冒烟、相对链接检查、全仓 `pnpm verify` 全绿。
 
-- [ ] **T4.2** `[P3 Web]` `⚠️ 依赖决策 D3` Web 端低危安全与一致性清理
-  - **涉及文件**：`apps/web/src/lib/api/{supabase-rest,http,app-session}.ts`、`apps/web/src/proxy.ts`、`apps/web/src/app/api/functions/{token-usage-sync-report,token-usage-account-summary}/route.ts`、`apps/web/src/lib/public-page/data.ts`
-  - **要点**：409 错误脱敏不泄 PostgREST 约束名；Demo 写闸门改为 `/api/*` 默认拒绝；按 D3 补 `/api/app/*` `Origin`/`Sec-Fetch-Site` 断言与 Storage SVG 策略；`sync-report` 消除 TOCTOU；`account-summary` 补 `device_id` UUID 校验；`public-page` 改数值时间比较。
-  - **完成记录**：_待填写_
+- [x] **T4.2** `[P3 Web]` `⚠️ 依赖决策 D3` Web 端低危安全与一致性清理（2026-12-02，`29c7684`）
+  - **涉及文件**：`apps/web/src/lib/api/{supabase-rest,app-session}.ts`、`apps/web/src/proxy.ts`、`apps/web/src/app/api/app/badge/{route.ts,links/[id]/route.ts}`、`apps/web/src/app/api/functions/{token-usage-sync-report,token-usage-account-summary}/route.ts`、`apps/web/src/lib/public-page/data.ts`、`supabase/migrations/2026120200000{0,1}_*.sql`
+  - **要点**：409 错误脱敏不泄 PostgREST 约束名；Demo 写闸门改为 `/api/*` 默认拒绝；按 D3 补 `/api/app/*` 写请求 `Origin`/`Sec-Fetch-Site` 断言与 Storage SVG 策略；`sync-report` 消除 TOCTOU；徽章名称并发判重；`account-summary` 补 `device_id` UUID 校验；`public-page` 改数值时间比较。
+  - **完成记录**：已按 D3 加固落地。409 仅返回 `Conflict`，原始约束信息保留在服务端 details；Demo 所有 `/api/*` 写动词默认 403（契约自身 405 仍优先），`/api/app/*` 写请求拒绝跨源 `Origin`/`Sec-Fetch-Site`；新增头像 MIME 与徽章 label 部分唯一索引两条幂等迁移；sync-report 改单条 `ON CONFLICT DO NOTHING` 原子首写胜出，徽章唯一冲突映射稳定 409；account-summary 拒绝非法 UUID，公开页按时间戳数值比较。契约、徽章、部署、需求与 UI 文档同步；Web 定向 7 文件 155 测试、全仓 `pnpm verify` 全绿（Web 75 文件 / 837 测试）。
 
 - [x] **T4.3** `[P3 清理]` 清理死代码、未用依赖、陈旧配置与 UI 规范小项（2026-12-02，`2c97b27`）
   - **涉及文件**：`apps/landing/package.json`、`apps/landing/src/lib/snapshot.ts`、`apps/landing/src/app/opengraph-image.tsx`、`pnpm-workspace.yaml`、`apps/web/tsconfig.json`、`apps/{web,desktop}/package.json`、`packages/cli/package.json`、`packages/monitor-ui/src/components/*`、未引用静态资源
@@ -344,3 +344,4 @@
 | 2026-12-02 | T5.8d | `8e77570` | 全仓 pnpm verify 全绿 | Cmd/Ctrl+K 命令面板；仅本地提交不推送 |
 | 2026-12-02 | T3.4 | `8067c80` | 全仓 pnpm verify 全绿 | D1-A 公共端点限流与配对码清理；仅本地提交不推送 |
 | 2026-12-02 | T3.14-D2 | `feee71b` | 全仓 pnpm verify 全绿 | 托盘隐藏 60s 低频轮询 + 通知前补拉；仅本地提交不推送 |
+| 2026-12-02 | T4.2 | `29c7684` | 定向 155 测试 / 全仓 pnpm verify 全绿 | D3 同源写入、409 脱敏、TOCTOU、Storage MIME、UUID 与数值时间比较；仅本地提交不推送 |
