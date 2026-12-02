@@ -26,9 +26,9 @@
 | **Phase 1** | P1 安全边界与跨端已破损功能 | 9 | 9 | ✅ 完成 |
 | **Phase 2** | P1 数据一致性、CI/迁移防线与核心文档止误 | 6 | 6 | ✅ 完成 |
 | **Phase 3** | P2 稳定性、性能与边界缺陷 | 15 | 14 | 进行中（仅 T3.4 待 D1） |
-| **Phase 4** | 全仓文档同步、P3 清理与测试补齐 | 4 | 2 | 进行中（T4.2 待 D3） |
+| **Phase 4** | 全仓文档同步、P3 清理与测试补齐 | 4 | 3 | 进行中（T4.2 待 D3） |
 | **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 0 | 待开始 |
-| **合计** | | **43** | **35** | **35 / 43** |
+| **合计** | | **43** | **36** | **36 / 43** |
 
 ---
 
@@ -243,10 +243,10 @@
   - **要点**：移除未用 `clsx`、`formatGrouped`、孤立图标与 `.next-alias-test` 路径；清理过期 `minimumReleaseAgeExclude` 与重复 `packageManager`；`monitor-ui` 4 处 `min-w-[*rem]` 换标准 spacing 类、3 处手写 Skeleton/Alert 换 HeroUI 组件；`landing` `apple-touch-icon` 改 PNG、JSON-LD 转义 `<`。
   - **完成记录**：已落地。移除 landing 未用 `clsx` 与 `formatGrouped`；apple-touch-icon 改 180×180 PNG 并删除未引用 `logo.svg`；新增 `serializeJsonLd` 统一转义首页/布局/文档页 JSON-LD；`pnpm-workspace.yaml` 排除版本对齐 Tailwind 4.3.5 / Vitest 5.1.2；删除 web/desktop 重复 `packageManager`、CLI 子包无效 `onlyBuiltDependencies` 与 `.next-alias-test` 残留；monitor-ui 5 处 rem 任意宽度改标准 spacing，2 处手写 Skeleton 与 1 处手写 Warning Alert 改用 HeroUI。全仓 `pnpm verify` 全绿。
 
-- [ ] **T4.4** `[测试补齐]` 补齐 Web、CLI、Desktop、Landing 剩余测试盲区
+- [x] **T4.4** `[测试补齐]` 补齐 Web、CLI、Desktop、Landing 剩余测试盲区（2026-12-02，`d100fbc`）
   - **涉及文件**：`apps/web/tests/`、`packages/cli/test/`、`apps/desktop/src/`、`apps/landing/`
   - **要点**：Web 补 `demo-login` 处理器与全量 `/api/app/*` 匿名 401 扫测；CLI 补核心解析器/队列异常/定价模糊测试；Landing 补 `sync-snapshot.mjs`、`badge-url.ts` 与 `/docs/` 断链校验。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。Web 新增 demo-login 处理器测试与全量 `/api/app/*` 匿名 401 扫测；CLI 补定价 source-exact / alias / fuzzy 顺序、坏 ref、Claude 坏行跳过与队列 malformed JSON 游标回归；Landing 以 `node:test` 补 sync-snapshot、badge-url、JSON-LD 与 `/docs` 内链校验并接入 `verify`。D7 未批准的 hook 测试装置继续跳过。全仓 `pnpm verify` 全绿（Web 789、CLI 492 pass/1 skip、Landing 11、monitor-ui 181、desktop 3）。
 
 ---
 
@@ -331,3 +331,4 @@
 | 2026-12-01 | T3.15 | `aeb8191` | YAML/JSON 语法 / landing verify / 全仓 pnpm verify 全绿 | D4 的 Node 版本与 /api/search 实测待确认；**按要求仅本地提交不推送，明天续做 T4.1** |
 | 2026-12-02 | T4.1 | `75e63c1` | CLI help 冒烟 / 相对链接检查 / 全仓 pnpm verify 全绿 | 全仓文档同步；D6 真实备案号与 demo 项目 ID 保持现状 |
 | 2026-12-02 | T4.3 | `2c97b27` | 全仓 pnpm verify 全绿 | P3 死代码/依赖/配置/UI 规范清理；按操作者要求仅本地提交不推送 |
+| 2026-12-02 | T4.4 | `d100fbc` | 全仓 pnpm verify 全绿 | Web/CLI/Landing 测试补齐；D7 hook 测试装置仍待决策 |
