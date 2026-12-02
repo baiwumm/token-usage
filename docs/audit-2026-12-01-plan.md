@@ -2,7 +2,7 @@
 
 - **关联审计报告**：[`docs/audit-2026-12-01.md`](./audit-2026-12-01.md)
 - **基线提交**：`30185d4`
-- **当前状态**：D1–D7 已拍板；T4.2 已完成，继续 T3.15 D4 / T5.6 / D7 剩余项
+- **当前状态**：D1–D7 已拍板；T3.15 D4 与 T4.2 已完成，继续 T5.6 / D7 剩余项
 
 ---
 
@@ -219,10 +219,10 @@
   - **要点**：① 修复 `useWindowGeometry` 关闭保存中止、最大化覆写、外接屏丢尺寸与冗余 IPC；② `useMonitor` 用 ref 存 `period` 避免切周期重启轮询、补 `loadSeq` 防竞态、预计算 `hourStartMs`/`endedAtMs`、按文件 `(mtime, size)` 跳过无变更全量解析、按 D2 解决隐藏态通知轮询；③ 修复 `SessionsTable` `pageSize` 分页错位、`useSessions` 跨午夜刷新、`monitor-body` 空态误判、400px 宽度下分享按钮不可达、`repo_hidden` 忽略、热力图筛选 Tooltip 不一致、`SessionsBar` 旋转尺寸与防连点、`csvCell` `\r`、无障碍与查看器文案隔离、`http-transport` URL 校验/`Notification` 守卫/延迟 `revokeObjectURL`。
   - **完成记录**：**主体已落地**（`24f5dec`，14 文件）。①② 的 period-ref / refreshSeq / profiles-clear、③ 的全部分组件项完成；①② 其余两项**记入遗留**：按 `(mtime, size)` 跳过全量重解析与 `hourStartMs` 预计算（涉及队列解析层较深改动，随 T5.1 解析器重构一并做更稳妥）；use-notifications/use-pairing/use-cli-latest 的 seq 守卫为低竞态面暂缓；查看器「桌面端」文案与系统通知配置隔离项归 T4.1 文档批次；**D2 已补完**（`feee71b`）：窗口可见时 10s 刷新，桌面隐藏到托盘后 60s 低频心跳，查看器隐藏标签页停止；通知判定前快照超过 60s 先补拉一次。monitor-ui 197 测试 + tsc + `pnpm verify` 全绿。运行时视觉（分享按钮/热力图 tooltip）与 WebView2 隐藏态实测待操作者验收。
 
-- [x] **T3.15** `[P2-21, P2-22, P2-23]` `⚠️ 部分依赖决策 D4` 修复 Landing 体验/SEO/安全头并加固 CI 工作流（2026-12-01，D4 项除外）
+- [x] **T3.15** `[P2-21, P2-22, P2-23]` `⚠️ 部分依赖决策 D4` 修复 Landing 体验/SEO/安全头并加固 CI 工作流（2026-12-01；D4 于 2026-12-02 补完，`a0fd8d9`）
   - **涉及文件**：`apps/landing/src/components/landing/{badge-preview,hero,nav-bar,deploy,dashboard-preview,promo-video}.tsx`、`apps/landing/src/lib/badge-url.ts`、`apps/landing/src/app/layout.tsx`、`edgeone.json`、`.github/workflows/{ci,deploy-landing,release-desktop,release-cli}.yml`
   - **要点**：① 修 `BadgePreview` 缓存命中与报错态、`BOOT_VEIL_SCRIPT` catch 逻辑与裸 `<p>`、主导航/Hero CTA 改语义链接、修 `DashboardPreview` 空序列边界与 `ShotsCarousel` ARIA；② `edgeone.json` 补安全响应头（及按 D4 调整 Node 版本与 `/api/search` header）；③ `deploy-landing.yml` 加 `concurrency`、`timeout-minutes` 与缺失监听路径；`release-desktop.yml` 补 `monitor-ui verify` + `cargo test/clippy`；`ci.yml` 加 `timeout-minutes` 与 `trap` 清理；固定关键第三方 Action 到 commit SHA。
-  - **完成记录**：**D4 项之外全部落地**。① `BadgePreview` 三态（loading/loaded/error）+ 缓存 complete 检测 + 无 href 非链接降级；`BOOT_VEIL_SCRIPT` storage 禁用时不遮罩（catch first=false）+ 语义 `span`/`text-muted`；Hero/deploy/nav CTA 改 Next `Link` + `buttonVariants`（静态 HTML 已确认渲染真实 `<a href>`，保按钮视觉）；空趋势与 top5=1 守卫；轮播 dots 改 `aria-current` 普通按钮（不再伪装不完整 tabs）；poster 尺寸 1920×1080。② EdgeOne 补 nosniff / Referrer-Policy / X-Frame-Options / Permissions-Policy；**D4 的 Node 版本与 `/api/search` header 实测留待确认**。③ deploy-landing 并发组 + 10min timeout + 3 个缺失 paths；release-desktop 签名前补 monitor-ui verify 与 Rust fmt/clippy/test；ci verify 25min timeout + viewer trap；**全仓 6 个 workflow 的第三方 Action 均已固定到 commit SHA**（含 release-cli 与 schedule/demo smoke，git ls-remote 解析 annotated tag 取 `^{}` 提交）。YAML/JSON 语法、landing verify（静态导出）、全仓 `pnpm verify` 全绿。运行时 EdgeOne header 效果待操作者确认。
+  - **完成记录**：**D4 项之外全部落地**。① `BadgePreview` 三态（loading/loaded/error）+ 缓存 complete 检测 + 无 href 非链接降级；`BOOT_VEIL_SCRIPT` storage 禁用时不遮罩（catch first=false）+ 语义 `span`/`text-muted`；Hero/deploy/nav CTA 改 Next `Link` + `buttonVariants`（静态 HTML 已确认渲染真实 `<a href>`，保按钮视觉）；空趋势与 top5=1 守卫；轮播 dots 改 `aria-current` 普通按钮（不再伪装不完整 tabs）；poster 尺寸 1920×1080。② EdgeOne 补 nosniff / Referrer-Policy / X-Frame-Options / Permissions-Policy；**D4 已补完**（`a0fd8d9`）：`nodeVersion` 升到 `22.19.0`、移除 `NODE_OPTIONS=--experimental-require-module`，`/api/search` 固定 `application/json; charset=utf-8` 与 `max-age=0, must-revalidate`。本机 Node 22.19.0 走同一 `build:landing:deploy` 链路通过，产物搜索索引 JSON 解析通过；线上现状实测为 `200` 且 body 可解析，但 MIME 仍为 `application/octet-stream`，配置部署后需复查该头。EdgeOne 官方文档当前仅推荐预装 `22.11.0`，升级版本存在平台拒绝风险，README 已明确首次部署验收与回退决策，不在代码静默回退。③ deploy-landing 并发组 + 10min timeout + 3 个缺失 paths；release-desktop 签名前补 monitor-ui verify 与 Rust fmt/clippy/test；ci verify 25min timeout + viewer trap；**全仓 6 个 workflow 的第三方 Action 均已固定到 commit SHA**（含 release-cli 与 schedule/demo smoke，git ls-remote 解析 annotated tag 取 `^{}` 提交）。YAML/JSON 语法、landing 14 测试、全仓 `pnpm verify` 全绿。
 
 ---
 
@@ -345,3 +345,4 @@
 | 2026-12-02 | T3.4 | `8067c80` | 全仓 pnpm verify 全绿 | D1-A 公共端点限流与配对码清理；仅本地提交不推送 |
 | 2026-12-02 | T3.14-D2 | `feee71b` | 全仓 pnpm verify 全绿 | 托盘隐藏 60s 低频轮询 + 通知前补拉；仅本地提交不推送 |
 | 2026-12-02 | T4.2 | `29c7684` | 定向 155 测试 / 全仓 pnpm verify 全绿 | D3 同源写入、409 脱敏、TOCTOU、Storage MIME、UUID 与数值时间比较；仅本地提交不推送 |
+| 2026-12-02 | T3.15-D4 | `a0fd8d9` | Node 22.19.0 部署构建链路 / landing 14 测试 / 全仓 pnpm verify 全绿 | EdgeOne Node 升级与 `/api/search` JSON MIME；线上部署后头复查待操作者验收；仅本地提交不推送 |
