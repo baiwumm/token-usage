@@ -7,6 +7,7 @@ import { PairingBody } from "../pairing/pairing-body";
 import { SessionsBody } from "../sessions/sessions-body";
 import { useDesktopNotifications } from "../../hooks/use-notifications";
 import { useMonitor } from "../../hooks/use-monitor";
+import { useUsageLimits } from "../../hooks/use-usage-limits";
 import { useMonitorToasts } from "../../hooks/use-monitor-toasts";
 import { usePairing } from "../../hooks/use-pairing";
 import { usePreferences } from "../../hooks/use-preferences";
@@ -20,6 +21,7 @@ import { periodStartMs } from "../../lib/monitor";
 
 import { DeviceRow } from "./device-row";
 import { HeatmapSection } from "./heatmap-section";
+import { LimitsCard } from "./limits-card";
 import { MonitorHeader, type MonitorView } from "./monitor-header";
 import {
   MonitorEmptyState,
@@ -70,6 +72,7 @@ export function MonitorBody({ updater }: { updater?: UpdaterController }) {
     refreshNow,
     runCli,
   } = useMonitor(prefs.period, formatKey);
+  const limits = useUsageLimits(prefs.showLimits);
 
   useMonitorToasts({ cli, cliResolved, lastOutcome });
   const trayAvailable = useTrayAvailable();
@@ -274,6 +277,14 @@ export function MonitorBody({ updater }: { updater?: UpdaterController }) {
             {snapshot.queuePartial ? <QueuePartialNote /> : null}
             {pairing.gate.kind === "unpaired" ? (
               <UnpairedNote onPair={() => setSkipped(false)} />
+            ) : null}
+            {prefs.showLimits ? (
+              <LimitsCard
+                error={limits.error}
+                loading={limits.loading}
+                providers={limits.providers}
+                onRefresh={() => void limits.refresh()}
+              />
             ) : null}
             {hasAnyData ? (
               <>

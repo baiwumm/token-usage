@@ -126,7 +126,11 @@ function flagsAllowed(command, flags) {
     case "sync":
       return flags.length === 0 || flags.join(" ") === "--auto";
     case "status":
-      return flags.length === 0 || flags.join(" ") === "--json";
+      return (
+        flags.length === 0 ||
+        flags.join(" ") === "--json" ||
+        flags.join(" ") === "--limits --json"
+      );
     case "doctor":
     case "pause":
     case "resume":

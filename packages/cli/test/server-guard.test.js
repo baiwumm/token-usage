@@ -126,6 +126,7 @@ test("resolveCliArgs flag 逐命令白名单（T1.2，与桌面端 validate_cli_
     ["sync"],
     ["sync", "--auto"],
     ["status", "--json"],
+    ["status", "--limits", "--json"],
     ["doctor"],
     ["reconcile", "--days", "7"],
     ["pause"],
