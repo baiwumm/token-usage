@@ -27,8 +27,8 @@
 | **Phase 2** | P1 数据一致性、CI/迁移防线与核心文档止误 | 6 | 6 | ✅ 完成 |
 | **Phase 3** | P2 稳定性、性能与边界缺陷 | 15 | 14 | 进行中（仅 T3.4 待 D1） |
 | **Phase 4** | 全仓文档同步、P3 清理与测试补齐 | 4 | 3 | 进行中（T4.2 待 D3） |
-| **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 4 | 进行中 |
-| **合计** | | **43** | **40** | **40 / 43** |
+| **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 5 | 进行中 |
+| **合计** | | **43** | **41** | **41 / 43** |
 
 ---
 
@@ -272,10 +272,10 @@
   - **要点**：直接复用 `tokenusage status --limits --json`，引入纯函数消耗速率与耗尽 ETA 计算，严守「限额不落 Supabase token 表」双平面铁律。
   - **完成记录**：已落地。新增纯函数按同一重置窗口的采样增量或已知窗口长度估算速率与耗尽时间，跨越重置时间不给出伪 ETA；Monitor UI 新增默认关闭的订阅限额卡片，页面可见时每 5 分钟刷新并支持手动刷新。桌面端与本地查看器仅放行固定形态 `status --limits --json`，限额不写 `queue.jsonl`、不上传 Supabase。UI/本地查看器/来源审计文档同步；`pnpm verify` 全绿，`cargo fmt --check` 通过；Rust test/clippy 因本机 `ring` 的 `cl.exe` 构建失败未能执行。
 
-- [ ] **T5.5** `[Web P0]` Web 仪表盘全量用量导出（CSV / JSON）
-  - **涉及文件**：`apps/web/src/app/api/app/`、`apps/web/src/components/dashboard/`
+- [x] **T5.5** `[Web P0]` Web 仪表盘全量用量导出（CSV / JSON）（2026-12-02，`5b6305a`）
+  - **涉及文件**：`apps/web/src/app/api/app/usage-export/route.ts`、`apps/web/src/lib/api/usage-export.ts`、`apps/web/src/components/dashboard/`、`apps/web/tests/`
   - **要点**：支持按当前筛选时间窗与设备导出原始小时/按日汇总数据，带 CSV 公式注入转义与截断头提示。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。新增 cookie 鉴权的 `/api/app/usage-export`，复用 canonical 行、设备/来源/模型筛选与读取时定价，输出小时明细或按日汇总的 CSV / JSON；CSV 带 BOM、RFC4180 转义与公式注入防护，单次上限 50,000 行 / 8 MiB，响应头暴露总数、导出行数、截断与三年范围钳制状态。筛选条增加四项导出菜单，下载后以 toast 明示截断；UI 规范、纯函数与 FakeSupabase 契约测试同步，全仓 `pnpm verify` 全绿。
 
 - [ ] **T5.6** `[CLI P0]` `⚠️ 依赖决策 D5` `tokenusage reconcile` 增加交互式校准路径
   - **涉及文件**：`packages/cli/src/commands/reconcile.js`、`docs/cli-contract.md`（若涉及契约变更先走确认流程）
@@ -336,3 +336,4 @@
 | 2026-12-02 | T5.2 | `7bc5840` | 全仓 pnpm verify 全绿 | 新增 Qwen/Amp/Warp 本地来源，来源总数 51；仅本地提交不推送 |
 | 2026-12-02 | T5.3 | `4a4e8bc` | 全仓 pnpm verify 全绿 | 来源/模型级联筛选 + KPI PoP Delta；仅本地提交不推送 |
 | 2026-12-02 | T5.4 | `9707c1a` | pnpm verify 全绿 / cargo fmt 通过 / Rust test、clippy 被本机 ring 编译失败阻塞 | 订阅限额 + 耗尽 ETA 卡片；仅本地提交不推送 |
+| 2026-12-02 | T5.5 | `5b6305a` | 全仓 pnpm verify 全绿 | 仪表盘 CSV / JSON 全量导出；仅本地提交不推送 |
