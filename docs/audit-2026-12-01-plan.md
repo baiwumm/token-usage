@@ -27,8 +27,8 @@
 | **Phase 2** | P1 数据一致性、CI/迁移防线与核心文档止误 | 6 | 6 | ✅ 完成 |
 | **Phase 3** | P2 稳定性、性能与边界缺陷 | 15 | 14 | 进行中（仅 T3.4 待 D1） |
 | **Phase 4** | 全仓文档同步、P3 清理与测试补齐 | 4 | 3 | 进行中（T4.2 待 D3） |
-| **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 2 | 进行中 |
-| **合计** | | **43** | **38** | **38 / 43** |
+| **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 3 | 进行中 |
+| **合计** | | **43** | **39** | **39 / 43** |
 
 ---
 
@@ -262,10 +262,10 @@
   - **要点**：接入 Qwen Code CLI、Sourcegraph Amp、Warp Agent 纯本地采集，同步来源展示名、Logo、接线测试与文档。
   - **完成记录**：已落地。新增 `qwen` JSONL、`amp` thread JSON、`warp` 只读 SQLite 三个本地解析器，支持各自环境变量与常见平台路径、累计差值/去重游标；接入 sync 注册/扫描/汇总、init 展示、Web 与 monitor-ui label/logo 和四端品牌资产，来源总数更新为 51（48 本地 + 3 账户级）。新增解析、幂等与来源接线回归测试，全仓 `pnpm verify` 全绿。
 
-- [ ] **T5.3** `[Web P0]` 仪表盘增加「来源 + 模型」级联多选筛选与 KPI 周期环比（PoP Delta）
+- [x] **T5.3** `[Web P0]` 仪表盘增加「来源 + 模型」级联多选筛选与 KPI 周期环比（PoP Delta）（2026-12-02，`4a4e8bc`）
   - **涉及文件**：`apps/web/src/components/dashboard/{filter-bar,filters,hero-card,dashboard-client}.tsx`、`apps/web/src/lib/account/`
   - **要点**：零新依赖使用 HeroUI 原生控件实现搜索式多选（展示 Token 量与占比、归并厂商前缀变体），并在 Hero KPI 补充「较上一周期 ±X%」环比徽章；兼顾切换周期防卡顿（`startTransition`）。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。Dashboard 面 summary/daily/hourly/monthly/heatmap/model-breakdown/dashboard 新增 `source` / `model` 多选滤镜；筛选条使用 HeroUI 多选并按来源级联裁剪模型，URL 与缓存键同步；非总计范围拉取上一等长周期并在 Token/成本 KPI 显示 PoP Delta。契约与 UI 规范、golden 测试同步，全仓 `pnpm verify` 全绿。
 
 - [ ] **T5.4** `[Monitor-UI P0]` 桌面端与 `tokenusage start` 接入「订阅限额 + 耗尽 ETA」卡片
   - **涉及文件**：`packages/monitor-ui/src/lib/limit-pace.ts`（新建）、`packages/monitor-ui/src/components/monitor/`、`packages/cli/src/commands/status.js`
@@ -334,3 +334,4 @@
 | 2026-12-02 | T4.4 | `d100fbc` | 全仓 pnpm verify 全绿 | Web/CLI/Landing 测试补齐；D7 hook 测试装置仍待决策 |
 | 2026-12-02 | T5.1 | `57e8cf7` | 全仓 pnpm verify 全绿 | 解析器首批拆分 + JSONL 读取统一；仅本地提交不推送 |
 | 2026-12-02 | T5.2 | `7bc5840` | 全仓 pnpm verify 全绿 | 新增 Qwen/Amp/Warp 本地来源，来源总数 51；仅本地提交不推送 |
+| 2026-12-02 | T5.3 | `4a4e8bc` | 全仓 pnpm verify 全绿 | 来源/模型级联筛选 + KPI PoP Delta；仅本地提交不推送 |
