@@ -37,20 +37,28 @@ function routeCases(): RouteCase[] {
 
     for (const method of HTTP_METHODS) {
       const handler = module[method];
+
       if (typeof handler !== "function") continue;
 
       cases.push({
         name: `${method} ${file.replace("../../src/app/api/app/", "")}`,
         run: async () => {
-          const request = new NextRequest(`http://localhost/api/app/${method.toLowerCase()}`, {
-            method,
-          });
+          const request = new NextRequest(
+            `http://localhost/api/app/${method.toLowerCase()}`,
+            {
+              method,
+            },
+          );
 
-          return (handler as (
-            request: NextRequest,
-            context: { params: Promise<{ id: string }> },
-          ) => Promise<Response>)(request, {
-            params: Promise.resolve({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }),
+          return (
+            handler as (
+              request: NextRequest,
+              context: { params: Promise<{ id: string }> },
+            ) => Promise<Response>
+          )(request, {
+            params: Promise.resolve({
+              id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            }),
           });
         },
       });

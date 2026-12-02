@@ -28,7 +28,6 @@ export default defineConfig([globalIgnores([
     "**/dist",
     "esm/*",
     "public/*",
-    "tests/*",
     "scripts/*",
     "**/*.config.js",
     "**/.DS_Store",

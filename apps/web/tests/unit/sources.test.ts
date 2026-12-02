@@ -40,7 +40,9 @@ describe("source logo and label", () => {
     expect(sourceLogoFile("claude")).toBe("/brand-logos/claude-code.svg");
     expect(sourceDisplayLabel("claude-code")).toBe("Claude Code");
     expect(sourceDisplayLabel("claude-science")).toBe("Claude Science");
-    expect(sourceLogoFile("claude-science")).toBe("/brand-logos/claude-code.svg");
+    expect(sourceLogoFile("claude-science")).toBe(
+      "/brand-logos/claude-code.svg",
+    );
     expect(sourceDisplayLabel("acode")).toBe("AStudio");
   });
 
@@ -77,7 +79,9 @@ describe("source logo and label", () => {
 
 describe("modelLogoFile", () => {
   it("resolves vendor marks from the model id", () => {
-    expect(modelLogoFile("MiniMax-M3.1-Flash")).toBe("/brand-logos/minimax.svg");
+    expect(modelLogoFile("MiniMax-M3.1-Flash")).toBe(
+      "/brand-logos/minimax.svg",
+    );
     expect(modelLogoFile("deepseek-v4.1-flash-free")).toBe(
       "/brand-logos/deepseek.svg",
     );

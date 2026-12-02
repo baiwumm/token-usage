@@ -1,13 +1,18 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+import { FakeSupabase } from "../helpers/fake-supabase";
+
+import { DEVICE_A, initContractEnv, seedScenario, USER_ID } from "./helpers";
 
 import { usageExportResponseForUser } from "@/lib/api/usage-export";
-import { FakeSupabase } from "../helpers/fake-supabase";
-import {
-  DEVICE_A,
-  initContractEnv,
-  seedScenario,
-  USER_ID,
-} from "./helpers";
 
 const fake = new FakeSupabase();
 const FROM = "2026-10-21T00:00:00.000Z";
@@ -15,7 +20,10 @@ const TO = "2026-10-22T00:00:00.000Z";
 
 beforeAll(async () => {
   initContractEnv(await fake.listen());
-  vi.useFakeTimers({ now: new Date("2026-10-21T12:00:00.000Z"), toFake: ["Date"] });
+  vi.useFakeTimers({
+    now: new Date("2026-10-21T12:00:00.000Z"),
+    toFake: ["Date"],
+  });
 });
 
 afterAll(async () => {
@@ -29,17 +37,27 @@ beforeEach(() => {
 });
 
 function params(overrides: Record<string, string> = {}): URLSearchParams {
-  return new URLSearchParams({ from: FROM, to: TO, format: "json", granularity: "hourly", ...overrides });
+  return new URLSearchParams({
+    from: FROM,
+    to: TO,
+    format: "json",
+    granularity: "hourly",
+    ...overrides,
+  });
 }
 
 describe("usage export payload", () => {
   it("exports canonical hourly rows with device names and read-time costs", async () => {
     const response = await usageExportResponseForUser(USER_ID, params());
-    const body = await response.json() as {
+    const body = (await response.json()) as {
       total: number;
       exported: number;
       truncated: boolean;
-      data: Array<{ source: string; total_tokens: number; device_name: string | null }>;
+      data: Array<{
+        source: string;
+        total_tokens: number;
+        device_name: string | null;
+      }>;
     };
 
     expect(response.status).toBe(200);
@@ -48,9 +66,15 @@ describe("usage export payload", () => {
     expect(response.headers.get("x-export-rows")).toBe("5");
     expect(response.headers.get("x-export-truncated")).toBe("false");
     expect(body).toMatchObject({ total: 5, exported: 5, truncated: false });
-    expect(body.data.reduce((sum, row) => sum + row.total_tokens, 0)).toBe(5700);
-    expect(body.data.find((row) => row.source === "cursor")?.device_name).toBe("PC Two #bbbb2222");
-    expect(body.data.find((row) => row.source === "trae-cn")?.device_name).toBeNull();
+    expect(body.data.reduce((sum, row) => sum + row.total_tokens, 0)).toBe(
+      5700,
+    );
+    expect(body.data.find((row) => row.source === "cursor")?.device_name).toBe(
+      "PC Two #bbbb2222",
+    );
+    expect(
+      body.data.find((row) => row.source === "trae-cn")?.device_name,
+    ).toBeNull();
   });
 
   it("honors device, source and model filters", async () => {
@@ -58,17 +82,27 @@ describe("usage export payload", () => {
       USER_ID,
       params({ device_id: DEVICE_A }),
     );
-    const deviceBody = await device.json() as { data: Array<{ source: string; total_tokens: number }> };
+    const deviceBody = (await device.json()) as {
+      data: Array<{ source: string; total_tokens: number }>;
+    };
 
     expect(deviceBody.data).toHaveLength(3);
-    expect(deviceBody.data.reduce((sum, row) => sum + row.total_tokens, 0)).toBe(4200);
-    expect(deviceBody.data.some((row) => row.source === "cursor" || row.source === "trae-cn")).toBe(false);
+    expect(
+      deviceBody.data.reduce((sum, row) => sum + row.total_tokens, 0),
+    ).toBe(4200);
+    expect(
+      deviceBody.data.some(
+        (row) => row.source === "cursor" || row.source === "trae-cn",
+      ),
+    ).toBe(false);
 
     const filtered = await usageExportResponseForUser(
       USER_ID,
       params({ source: "codex", model: "test-unpriced-model" }),
     );
-    const filteredBody = await filtered.json() as { data: Array<{ source: string; total_tokens: number }> };
+    const filteredBody = (await filtered.json()) as {
+      data: Array<{ source: string; total_tokens: number }>;
+    };
 
     expect(filteredBody.data).toEqual([
       expect.objectContaining({ source: "codex", total_tokens: 1500 }),
@@ -80,7 +114,7 @@ describe("usage export payload", () => {
       USER_ID,
       params({ granularity: "daily" }),
     );
-    const body = await response.json() as {
+    const body = (await response.json()) as {
       data: Array<{
         day: string;
         total_tokens: number;
@@ -100,7 +134,13 @@ describe("usage export payload", () => {
         "grok-code-fast-1": 2000,
         "composer-1": 900,
       },
-      sources: { codex: 1500, "claude-code": 700, grok: 2000, cursor: 900, "trae-cn": 600 },
+      sources: {
+        codex: 1500,
+        "claude-code": 700,
+        grok: 2000,
+        cursor: 900,
+        "trae-cn": 600,
+      },
     });
   });
 
@@ -112,8 +152,12 @@ describe("usage export payload", () => {
     const bytes = new Uint8Array(await response.arrayBuffer());
     const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
 
-    expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
-    expect(response.headers.get("content-disposition")).toContain("token-usage-daily-20261021-20261021.csv");
+    expect(response.headers.get("content-type")).toBe(
+      "text/csv; charset=utf-8",
+    );
+    expect(response.headers.get("content-disposition")).toContain(
+      "token-usage-daily-20261021-20261021.csv",
+    );
     expect(response.headers.get("x-export-total")).toBe("1");
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     expect(text.startsWith("\uFEFFday,")).toBe(true);
@@ -139,10 +183,15 @@ describe("usage export payload", () => {
       USER_ID,
       params({ from: "2000-01-01T00:00:00.000Z" }),
     );
-    const body = await response.json() as { range_clamped: boolean; from: string };
+    const body = (await response.json()) as {
+      range_clamped: boolean;
+      from: string;
+    };
 
     expect(response.headers.get("x-export-range-clamped")).toBe("true");
     expect(body.range_clamped).toBe(true);
-    expect(body.from).toBe(new Date(Date.parse(TO) - 1095 * 86_400_000).toISOString());
+    expect(body.from).toBe(
+      new Date(Date.parse(TO) - 1095 * 86_400_000).toISOString(),
+    );
   });
 });

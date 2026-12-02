@@ -26,9 +26,7 @@ type ParamsModule = {
   parseBadgeParams: (search: URLSearchParams) => Parsed;
 };
 
-const params = await loadSpecModule<ParamsModule>(
-  "../../src/lib/badge/params",
-);
+const params = await loadSpecModule<ParamsModule>("../../src/lib/badge/params");
 
 describe.skipIf(!params)("badge params (docs/badge.md §2.1)", () => {
   it("returns null overrides when the query omits them (row defaults apply)", () => {
@@ -54,9 +52,9 @@ describe.skipIf(!params)("badge params (docs/badge.md §2.1)", () => {
     expect(parseBadgeParams(new URLSearchParams({ token: "   " })).ok).toBe(
       false,
     );
-    expect(parseBadgeParams(new URLSearchParams({ token: "bad token!" })).ok).toBe(
-      false,
-    );
+    expect(
+      parseBadgeParams(new URLSearchParams({ token: "bad token!" })).ok,
+    ).toBe(false);
   });
 
   it("rejects unknown style/theme/range values as bad_request", () => {
@@ -70,6 +68,7 @@ describe.skipIf(!params)("badge params (docs/badge.md §2.1)", () => {
       const parsed = parseBadgeParams(
         new URLSearchParams({ token: "tu_badge_x", [key]: value }),
       );
+
       expect(parsed).toEqual({ ok: false, reason: "bad_request" });
     }
   });
@@ -117,7 +116,9 @@ describe.skipIf(!params)("badge params (docs/badge.md §2.1)", () => {
     const { parseBadgeParams } = unwrapSpecModule(params, "lib/badge/params");
 
     expect(
-      parseBadgeParams(new URLSearchParams({ token: "tu_badge_x", project: "  " })),
+      parseBadgeParams(
+        new URLSearchParams({ token: "tu_badge_x", project: "  " }),
+      ),
     ).toMatchObject({ ok: true, project: null });
   });
 
@@ -125,6 +126,7 @@ describe.skipIf(!params)("badge params (docs/badge.md §2.1)", () => {
     const { parseBadgeParams } = unwrapSpecModule(params, "lib/badge/params");
 
     const exact = "p".repeat(120);
+
     expect(
       parseBadgeParams(
         new URLSearchParams({ token: "tu_badge_x", project: exact }),
@@ -132,8 +134,11 @@ describe.skipIf(!params)("badge params (docs/badge.md §2.1)", () => {
     ).toBe(true);
 
     const over = "p".repeat(121);
+
     expect(
-      parseBadgeParams(new URLSearchParams({ token: "tu_badge_x", project: over })),
+      parseBadgeParams(
+        new URLSearchParams({ token: "tu_badge_x", project: over }),
+      ),
     ).toEqual({ ok: false, reason: "bad_request" });
   });
 

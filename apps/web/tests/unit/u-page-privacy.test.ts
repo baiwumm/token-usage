@@ -4,6 +4,10 @@
 // aligned rows, all unlocked badges are listed, and no 30-day / repository
 // content or token ever reaches the HTML.
 
+import type { BadgeData } from "@/lib/badge/types";
+import type { HeatmapPayload } from "@/lib/dashboard/api";
+import type { PublicPageData } from "@/lib/public-page/types";
+
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -26,9 +30,6 @@ vi.mock("@/components/achievement-dialog", () => ({
 
 import { formatPublicPeriodRange } from "@/components/u/u-format";
 import { UBody } from "@/components/u/u-body";
-import type { BadgeData } from "@/lib/badge/types";
-import type { HeatmapPayload } from "@/lib/dashboard/api";
-import type { PublicPageData } from "@/lib/public-page/types";
 
 const account = {
   scope: "user",
@@ -146,7 +147,7 @@ describe("/u/<token> rendered markup (docs/badge.md §6)", () => {
 
     expect(rowClasses).toHaveLength(10);
     expect(new Set(rowClasses).size).toBe(1);
-    expect((html.match(/absolute inset-x-0 bottom-2/g) ?? [])).toHaveLength(5);
+    expect(html.match(/absolute inset-x-0 bottom-2/g) ?? []).toHaveLength(5);
     // HeroUI Button + Tailwind group hover instead of a raw <button>/CSS rule.
     expect(html).toContain("button--ghost");
     expect(html).toContain("group-hover:-translate-y-1");
@@ -197,12 +198,7 @@ describe("scope Tooltip payload (docs/badge.md §6)", () => {
       ),
     ).toBe("2025/01/01 → 2025/01/03");
     expect(
-      formatPublicPeriodRange(
-        "{first} → {last}",
-        "en",
-        null,
-        "2025-01-03",
-      ),
+      formatPublicPeriodRange("{first} → {last}", "en", null, "2025-01-03"),
     ).toBeNull();
   });
 });

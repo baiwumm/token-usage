@@ -1,15 +1,18 @@
 // Golden contract tests for account-summary and the six account series
 // (docs/cli-contract.md §2.6–2.7; §3 invariants 6 and 7).
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
-import { GET as summaryGet } from "@/app/api/functions/token-usage-account-summary/route";
-
-// The [...slug] catch-all route file is a thin re-export of this handler
-// (bracketed folders can't be imported statically); the real route plus the
-// legacy alias rewrite are covered by the server-level contract test.
-import { handleFunctionsGet as seriesGet } from "@/lib/api/account-series-router";
 import { FakeSupabase, type Row } from "../helpers/fake-supabase";
+
 import {
   DEVICE_A,
   DEVICE_B,
@@ -23,6 +26,12 @@ import {
   seedScenario,
 } from "./helpers";
 
+// The [...slug] catch-all route file is a thin re-export of this handler
+// (bracketed folders can't be imported statically); the real route plus the
+// legacy alias rewrite are covered by the server-level contract test.
+import { GET as summaryGet } from "@/app/api/functions/token-usage-account-summary/route";
+import { handleFunctionsGet as seriesGet } from "@/lib/api/account-series-router";
+
 const fake = new FakeSupabase();
 
 beforeAll(async () => {
@@ -31,7 +40,10 @@ beforeAll(async () => {
   // rolling windows end at real "today" — an unpinned clock made last_7d
   // silently drift out of the fixture once the calendar outran it (seen live
   // 2026-10-28). Fake Date only: fetch, timers and the fake Supabase stay real.
-  vi.useFakeTimers({ now: new Date("2026-10-21T12:00:00.000Z"), toFake: ["Date"] });
+  vi.useFakeTimers({
+    now: new Date("2026-10-21T12:00:00.000Z"),
+    toFake: ["Date"],
+  });
 });
 
 afterAll(async () => {
@@ -44,7 +56,11 @@ beforeEach(() => {
   seedScenario(fake);
 });
 
-function series(name: string, query = "", token: string | null = TOKEN_A): Promise<Response> {
+function series(
+  name: string,
+  query = "",
+  token: string | null = TOKEN_A,
+): Promise<Response> {
   return seriesGet(
     new Request(`${base(`account-${name}`)}${query}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -62,14 +78,22 @@ const EXPECTED_COST = 0.501125;
 describe("source and model filters", () => {
   it("filters summary and series by canonical source ids", async () => {
     const summary = await summaryGet(
-      new Request(`${base("account-summary")}?from=2026-10-21&to=2026-10-21&source=codex`, {
-        headers: { Authorization: `Bearer ${TOKEN_A}` },
-      }),
+      new Request(
+        `${base("account-summary")}?from=2026-10-21&to=2026-10-21&source=codex`,
+        {
+          headers: { Authorization: `Bearer ${TOKEN_A}` },
+        },
+      ),
     );
+
     expect(summary.status).toBe(200);
     expect((await summary.json()).totals.total_tokens).toBe(1500);
 
-    const daily = await series("daily", "?from=2026-10-21&to=2026-10-21&source=codex");
+    const daily = await series(
+      "daily",
+      "?from=2026-10-21&to=2026-10-21&source=codex",
+    );
+
     expect(daily.status).toBe(200);
     expect((await daily.json()).data[0].total_tokens).toBe(1500);
   });
@@ -79,14 +103,24 @@ describe("source and model filters", () => {
       "model-breakdown",
       "?from=2026-10-21&to=2026-10-21&model=composer-1",
     );
+
     expect(byModel.status).toBe(200);
-    const payload = await byModel.json() as { sources: Array<{ totals: { total_tokens: number } }> };
-    expect(payload.sources.reduce((sum, source) => sum + source.totals.total_tokens, 0)).toBe(900);
+    const payload = (await byModel.json()) as {
+      sources: Array<{ totals: { total_tokens: number } }>;
+    };
+
+    expect(
+      payload.sources.reduce(
+        (sum, source) => sum + source.totals.total_tokens,
+        0,
+      ),
+    ).toBe(900);
 
     const empty = await series(
       "daily",
       "?from=2026-10-21&to=2026-10-21&source=codex&model=composer-1",
     );
+
     expect(empty.status).toBe(200);
     expect((await empty.json()).data).toEqual([]);
   });
@@ -105,7 +139,12 @@ describe("auth and scoping", () => {
 
   it("accepts device tokens and Supabase JWTs alike", async () => {
     for (const token of [TOKEN_A, JWT]) {
-      const res = await summaryGet(new Request(base("account-summary"), { headers: { Authorization: `Bearer ${token}` } }));
+      const res = await summaryGet(
+        new Request(base("account-summary"), {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      );
+
       expect(res.status).toBe(200);
     }
   });
@@ -113,9 +152,15 @@ describe("auth and scoping", () => {
 
 describe("GET account-summary", () => {
   it("returns the frozen schema with a 6-decimal cost string", async () => {
-    const res = await summaryGet(new Request(base("account-summary"), { headers: { Authorization: `Bearer ${TOKEN_A}` } }));
+    const res = await summaryGet(
+      new Request(base("account-summary"), {
+        headers: { Authorization: `Bearer ${TOKEN_A}` },
+      }),
+    );
+
     expect(res.status).toBe(200);
     const body = await res.json();
+
     expect(body.from).toBe("2026-10-21"); // first day with data
     expect(body.to).toMatch(/^\d{4}-\d{2}-\d{2}$/); // caller-tz today
     expect(body.days).toBe(1);
@@ -141,13 +186,19 @@ describe("GET account-summary", () => {
       avg_per_active_day: EXPECTED_TOTAL,
     });
     // Rolling windows end "today" in the caller's tz and span the right length.
-    const l7From = new Date(Date.parse(`${body.rolling.last_7d.to}T00:00:00Z`) - 6 * 86400000)
+    const l7From = new Date(
+      Date.parse(`${body.rolling.last_7d.to}T00:00:00Z`) - 6 * 86400000,
+    )
       .toISOString()
       .slice(0, 10);
+
     expect(body.rolling.last_7d.from).toBe(l7From);
-    const l30From = new Date(Date.parse(`${body.rolling.last_30d.to}T00:00:00Z`) - 29 * 86400000)
+    const l30From = new Date(
+      Date.parse(`${body.rolling.last_30d.to}T00:00:00Z`) - 29 * 86400000,
+    )
       .toISOString()
       .slice(0, 10);
+
     expect(body.rolling.last_30d.from).toBe(l30From);
   });
 
@@ -164,17 +215,23 @@ describe("GET account-summary", () => {
 
   it("honors the device_id filter by dropping account-level sources", async () => {
     const res = await summaryGet(
-      new Request(`${base("account-summary")}?device_id=${DEVICE_A}`, { headers: { Authorization: `Bearer ${TOKEN_A}` } }),
+      new Request(`${base("account-summary")}?device_id=${DEVICE_A}`, {
+        headers: { Authorization: `Bearer ${TOKEN_A}` },
+      }),
     );
     const body = await res.json();
+
     expect(body.totals.total_tokens).toBe(4200); // machine rows of device A only
   });
 
   it("falls back to explicit from/to and ignores invalid day keys", async () => {
     const res = await summaryGet(
-      new Request(`${base("account-summary")}?from=garbage&to=also-bad`, { headers: { Authorization: `Bearer ${TOKEN_A}` } }),
+      new Request(`${base("account-summary")}?from=garbage&to=also-bad`, {
+        headers: { Authorization: `Bearer ${TOKEN_A}` },
+      }),
     );
     const body = await res.json();
+
     expect(body.from).toBe("2026-10-21");
   });
 });
@@ -182,12 +239,15 @@ describe("GET account-summary", () => {
 describe("series: daily", () => {
   it("buckets the canonical rows per day with per-model counts", async () => {
     const res = await series("daily", "?from=2026-10-21&to=2026-10-21");
+
     expect(res.status).toBe(200);
     const body = await res.json();
+
     expect(body.from).toBe("2026-10-21");
     expect(body.to).toBe("2026-10-21");
     expect(body.data).toHaveLength(1);
     const day = body.data[0];
+
     expect(day).toMatchObject({
       day: "2026-10-21",
       total_tokens: EXPECTED_TOTAL,
@@ -205,6 +265,7 @@ describe("series: daily", () => {
 
   it("requires from and to", async () => {
     const res = await series("daily", "?from=2026-10-21");
+
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "Missing from/to" });
   });
@@ -212,13 +273,22 @@ describe("series: daily", () => {
   it("clamps the window to 1095 days", async () => {
     const res = await series("daily", "?from=2000-01-01&to=2026-10-21");
     const body = await res.json();
-    const maxFrom = new Date(Date.parse("2026-10-21T00:00:00Z") - 1095 * 86400000).toISOString().slice(0, 10);
+    const maxFrom = new Date(
+      Date.parse("2026-10-21T00:00:00Z") - 1095 * 86400000,
+    )
+      .toISOString()
+      .slice(0, 10);
+
     expect(body.from).toBe(maxFrom);
   });
 
   it("excludes account-level rows under a device filter", async () => {
-    const res = await series("daily", `?from=2026-10-21&to=2026-10-21&device_id=${DEVICE_A}`);
+    const res = await series(
+      "daily",
+      `?from=2026-10-21&to=2026-10-21&device_id=${DEVICE_A}`,
+    );
     const body = await res.json();
+
     expect(body.data[0].total_tokens).toBe(4200);
     expect(body.data[0].models["composer-1"]).toBeUndefined();
   });
@@ -228,6 +298,7 @@ describe("series: hourly", () => {
   it("emits <day>THH:00:00 keys for the requested day", async () => {
     const res = await series("hourly", "?day=2026-10-21");
     const body = await res.json();
+
     expect(body.day).toBe("2026-10-21");
     expect(body.data.map((b: { hour: string }) => b.hour)).toEqual([
       "2026-10-21T00:00:00",
@@ -236,11 +307,17 @@ describe("series: hourly", () => {
       "2026-10-21T05:00:00",
       "2026-10-21T07:00:00",
     ]);
-    expect(body.data.reduce((sum: number, b: { total_tokens: number }) => sum + b.total_tokens, 0)).toBe(EXPECTED_TOTAL);
+    expect(
+      body.data.reduce(
+        (sum: number, b: { total_tokens: number }) => sum + b.total_tokens,
+        0,
+      ),
+    ).toBe(EXPECTED_TOTAL);
   });
 
   it("rejects a malformed day", async () => {
     const res = await series("hourly", "?day=nope");
+
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "Invalid day" });
   });
@@ -250,18 +327,21 @@ describe("series: monthly", () => {
   it("buckets in UTC from from/to or months", async () => {
     const res = await series("monthly", "?from=2026-10-01&to=2026-10-31");
     const body = await res.json();
+
     expect(body.data).toHaveLength(1);
     expect(body.data[0].month).toBe("2026-10");
     expect(body.data[0].total_tokens).toBe(EXPECTED_TOTAL);
 
     const monthsRes = await series("monthly", "?months=2&to=2026-11-30");
     const monthsBody = await monthsRes.json();
+
     expect(monthsBody.from).toBe("2026-10-01");
     expect(monthsBody.to).toBe("2026-11-30");
   });
 
   it("requires from/to or months", async () => {
     const res = await series("monthly", "");
+
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "Missing from/to or months" });
   });
@@ -271,6 +351,7 @@ describe("series: heatmap", () => {
   it("returns the full grid with levels anchored on the max billable day", async () => {
     const res = await series("heatmap", "?weeks=2&to=2026-10-21");
     const body = await res.json();
+
     expect(body.from).toBe("2026-10-08");
     expect(body.to).toBe("2026-10-21");
     expect(body.weeks).toHaveLength(2);
@@ -283,8 +364,10 @@ describe("series: heatmap", () => {
       level: number;
       sources: Record<string, number> | null;
     }>;
+
     expect(flat).toHaveLength(14);
     const last = flat.at(-1)!;
+
     expect(last.day).toBe("2026-10-21");
     expect(last.total_tokens).toBe(EXPECTED_TOTAL);
     expect(last.level).toBe(4);
@@ -299,13 +382,21 @@ describe("series: heatmap", () => {
   });
 
   it("supports the compact format and week_starts_on", async () => {
-    const res = await series("heatmap", "?weeks=1&to=2026-10-21&format=compact&week_starts_on=mon");
+    const res = await series(
+      "heatmap",
+      "?weeks=1&to=2026-10-21&format=compact&week_starts_on=mon",
+    );
     const body = await res.json();
+
     expect(body.format).toBe("compact");
     expect(body.week_starts_on).toBe("mon");
     expect(body.streak_days).toBe(0);
     expect(body.active_days).toBe(1);
-    expect(body.model_names).toEqual(["test-unpriced-model", "grok-code-fast-1", "composer-1"]);
+    expect(body.model_names).toEqual([
+      "test-unpriced-model",
+      "grok-code-fast-1",
+      "composer-1",
+    ]);
     expect(body.days).toHaveLength(1);
     expect(body.days[0][0]).toBe("2026-10-21");
   });
@@ -313,16 +404,22 @@ describe("series: heatmap", () => {
   it("clamps weeks to 1..104 and defaults to 52", async () => {
     const res = await series("heatmap", "?weeks=9999");
     const body = await res.json();
+
     expect((body.weeks as unknown[]).length).toBeLessThanOrEqual(104);
     const def = await series("heatmap", "");
+
     expect((await def.json()).weeks).toHaveLength(52);
   });
 });
 
 describe("series: model-breakdown", () => {
   it("aggregates per source with model pricing provenance", async () => {
-    const res = await series("model-breakdown", "?from=2026-10-21&to=2026-10-21");
+    const res = await series(
+      "model-breakdown",
+      "?from=2026-10-21&to=2026-10-21",
+    );
     const body = await res.json();
+
     expect(body.from).toBe("2026-10-21");
     expect(body.days).toBe(0);
     expect(body.pricing).toMatchObject({
@@ -330,24 +427,41 @@ describe("series: model-breakdown", () => {
       pricing_mode: "per_token_type",
       source: "litellm",
     });
-    const grok = body.sources.find((s: { source: string }) => s.source === "grok");
+    const grok = body.sources.find(
+      (s: { source: string }) => s.source === "grok",
+    );
+
     expect(grok.models[0]).toMatchObject({
       model: "grok-code-fast-1",
       cost_source: "provider_reported",
     });
     expect(grok.models[0].totals.total_cost_usd).toBe("0.500000");
-    const cursor = body.sources.find((s: { source: string }) => s.source === "cursor");
-    expect(cursor.models[0]).toMatchObject({ model: "composer-1", cost_source: "model_pricing" });
-    expect(cursor.models[0].pricing).toMatchObject({ status: "priced", input: 1.25, output: 10 });
+    const cursor = body.sources.find(
+      (s: { source: string }) => s.source === "cursor",
+    );
+
+    expect(cursor.models[0]).toMatchObject({
+      model: "composer-1",
+      cost_source: "model_pricing",
+    });
+    expect(cursor.models[0].pricing).toMatchObject({
+      status: "priced",
+      input: 1.25,
+      output: 10,
+    });
     expect(cursor.totals.total_cost_usd).toBe("0.001125");
     // Credits ride the source totals, not the 6dp cost string (§2.4).
-    const codex = body.sources.find((s: { source: string }) => s.source === "codex");
+    const codex = body.sources.find(
+      (s: { source: string }) => s.source === "codex",
+    );
+
     expect(codex.totals.credits).toBe(0.642);
     expect(grok.totals.credits).toBe(0);
   });
 
   it("requires from and to", async () => {
     const res = await series("model-breakdown", "");
+
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "Missing from/to" });
   });
@@ -357,6 +471,7 @@ describe("series: devices", () => {
   it("lists active devices by usage plus the account-level split", async () => {
     const res = await series("devices", "?from=2026-10-21&to=2026-10-21");
     const body = await res.json();
+
     expect(body.devices).toHaveLength(2); // revoked device excluded
     expect(body.devices[0]).toMatchObject({ id: DEVICE_A, total_tokens: 4200 });
     expect(body.devices[1].total_tokens).toBe(0);
@@ -438,7 +553,9 @@ function seedSessions(): void {
       input_tokens: 900,
       total_tokens: 900,
       credits: 0.642,
-      models: [sessionModel("composer-1", { input_tokens: 900, total_tokens: 900 })],
+      models: [
+        sessionModel("composer-1", { input_tokens: 900, total_tokens: 900 }),
+      ],
     }),
     sessionRow({
       device_id: DEVICE_B,
@@ -473,6 +590,7 @@ describe("series: sessions", () => {
   it("aggregates the filtered set, orders by ended_at and hides revoked devices", async () => {
     seedSessions();
     const res = await series("sessions", sessionQuery());
+
     expect(res.status).toBe(200);
     const body = await res.json();
 
@@ -493,13 +611,14 @@ describe("series: sessions", () => {
       total_cost_usd: "0.001125",
       duration_ms: 3_900_000,
     });
-    expect(body.sessions.map((item: { session_id: string }) => item.session_id)).toEqual([
-      "s3",
-      "s2",
-      "s1",
-    ]);
+    expect(
+      body.sessions.map((item: { session_id: string }) => item.session_id),
+    ).toEqual(["s3", "s2", "s1"]);
 
-    const s1 = body.sessions.find((item: { session_id: string }) => item.session_id === "s1");
+    const s1 = body.sessions.find(
+      (item: { session_id: string }) => item.session_id === "s1",
+    );
+
     expect(s1).toMatchObject({
       device_id: DEVICE_A,
       device_name: "PC One #aaaa1111",
@@ -516,7 +635,10 @@ describe("series: sessions", () => {
       share: 1,
     });
 
-    const s2 = body.sessions.find((item: { session_id: string }) => item.session_id === "s2");
+    const s2 = body.sessions.find(
+      (item: { session_id: string }) => item.session_id === "s2",
+    );
+
     expect(s2.total_cost_usd).toBe("0.001125");
     expect(s2.models[0]).toEqual({
       model: "composer-1",
@@ -537,33 +659,40 @@ describe("series: sessions", () => {
 
   it("keeps totals at full-set semantics while paginating", async () => {
     seedSessions();
-    const res = await series("sessions", sessionQuery({ limit: "2", offset: "1" }));
+    const res = await series(
+      "sessions",
+      sessionQuery({ limit: "2", offset: "1" }),
+    );
     const body = await res.json();
 
     expect(body.total).toBe(3);
     expect(body.totals.total_tokens).toBe(2200);
-    expect(body.sessions.map((item: { session_id: string }) => item.session_id)).toEqual([
-      "s2",
-      "s1",
-    ]);
+    expect(
+      body.sessions.map((item: { session_id: string }) => item.session_id),
+    ).toEqual(["s2", "s1"]);
   });
 
   it("applies filters while facets ignore their own dimension", async () => {
     seedSessions();
 
-    const byDevice = await (await series("sessions", sessionQuery({ device_id: DEVICE_A }))).json();
+    const byDevice = await (
+      await series("sessions", sessionQuery({ device_id: DEVICE_A }))
+    ).json();
+
     expect(byDevice.total).toBe(2);
     expect(byDevice.facets.sources).toEqual([
       { source: "claude-code", sessions: 1 },
       { source: "codex", sessions: 1 },
     ]);
     // devices ignores device_id so the picker can switch elsewhere.
-    expect(byDevice.facets.devices.map((d: { device_id: string }) => d.device_id)).toEqual([
-      DEVICE_A,
-      DEVICE_B,
-    ]);
+    expect(
+      byDevice.facets.devices.map((d: { device_id: string }) => d.device_id),
+    ).toEqual([DEVICE_A, DEVICE_B]);
 
-    const bySource = await (await series("sessions", sessionQuery({ source: "CODEX" }))).json();
+    const bySource = await (
+      await series("sessions", sessionQuery({ source: "CODEX" }))
+    ).json();
+
     expect(bySource.total).toBe(2);
     expect(bySource.facets.sources).toEqual([
       { source: "codex", sessions: 2 },
@@ -574,25 +703,35 @@ describe("series: sessions", () => {
       { device_id: DEVICE_B, device_name: "PC Two #bbbb2222", sessions: 1 },
     ]);
 
-    const byQuery = await (await series("sessions", sessionQuery({ q: "PROJ" }))).json();
+    const byQuery = await (
+      await series("sessions", sessionQuery({ q: "PROJ" }))
+    ).json();
+
     expect(byQuery.total).toBe(2);
-    expect(byQuery.sessions.map((item: { session_id: string }) => item.session_id)).toEqual([
-      "s3",
-      "s1",
-    ]);
+    expect(
+      byQuery.sessions.map((item: { session_id: string }) => item.session_id),
+    ).toEqual(["s3", "s1"]);
   });
 
   it("treats % and _ in q as literals, not LIKE wildcards", async () => {
-    fake.table("token_sessions").push(
-      sessionRow({ session_id: "p1", project_key: "100%_done" }),
-      sessionRow({ session_id: "p2", project_key: "plain" }),
-    );
+    fake
+      .table("token_sessions")
+      .push(
+        sessionRow({ session_id: "p1", project_key: "100%_done" }),
+        sessionRow({ session_id: "p2", project_key: "plain" }),
+      );
 
-    const hit = await (await series("sessions", sessionQuery({ q: "%_" }))).json();
+    const hit = await (
+      await series("sessions", sessionQuery({ q: "%_" }))
+    ).json();
+
     expect(hit.total).toBe(1);
     expect(hit.sessions[0].session_id).toBe("p1");
 
-    const miss = await (await series("sessions", sessionQuery({ q: "\\" }))).json();
+    const miss = await (
+      await series("sessions", sessionQuery({ q: "\\" }))
+    ).json();
+
     expect(miss.total).toBe(0);
   });
 
@@ -637,11 +776,11 @@ describe("series: sessions", () => {
       "?from=2026-10-21T10%3A00%3A00.000Z&to=2026-10-21T11%3A00%3A00.000Z",
     );
     const body = await res.json();
+
     expect(body.total).toBe(2);
-    expect(body.sessions.map((item: { session_id: string }) => item.session_id)).toEqual([
-      "e3",
-      "e1",
-    ]);
+    expect(
+      body.sessions.map((item: { session_id: string }) => item.session_id),
+    ).toEqual(["e3", "e1"]);
     expect(body.sessions[0].duration_ms).toBe(7_140_000);
   });
 
@@ -666,21 +805,39 @@ describe("series: sessions", () => {
     );
 
     const body = await (await series("sessions", sessionQuery())).json();
-    const r1 = body.sessions.find((item: { session_id: string }) => item.session_id === "r1");
+    const r1 = body.sessions.find(
+      (item: { session_id: string }) => item.session_id === "r1",
+    );
+
     expect(r1.models).toEqual([
-      { model: "m1", total_tokens: 1, total_cost_usd: "0.000000", share: 0.3333 },
-      { model: "m2", total_tokens: 2, total_cost_usd: "0.000000", share: 0.6667 },
+      {
+        model: "m1",
+        total_tokens: 1,
+        total_cost_usd: "0.000000",
+        share: 0.3333,
+      },
+      {
+        model: "m2",
+        total_tokens: 2,
+        total_cost_usd: "0.000000",
+        share: 0.6667,
+      },
     ]);
-    const r2 = body.sessions.find((item: { session_id: string }) => item.session_id === "r2");
+    const r2 = body.sessions.find(
+      (item: { session_id: string }) => item.session_id === "r2",
+    );
+
     expect(r2.models[0].share).toBe(0);
   });
 
   it("validates parameters and treats account-level sources as empty results", async () => {
     const missing = await series("sessions", "");
+
     expect(missing.status).toBe(400);
     expect(await missing.json()).toEqual({ error: "Missing from/to" });
 
     const malformed = await series("sessions", "?from=nope&to=also-nope");
+
     expect(malformed.status).toBe(400);
     expect(await malformed.json()).toEqual({ error: "Missing from/to" });
 
@@ -688,17 +845,24 @@ describe("series: sessions", () => {
       "sessions",
       "?from=2026-10-22T00%3A00%3A00.000Z&to=2026-10-21T00%3A00%3A00.000Z",
     );
+
     expect(reversed.status).toBe(400);
     expect(await reversed.json()).toEqual({ error: "Invalid from/to" });
 
-    const badDevice = await series("sessions", sessionQuery({ device_id: "not-a-uuid" }));
+    const badDevice = await series(
+      "sessions",
+      sessionQuery({ device_id: "not-a-uuid" }),
+    );
+
     expect(badDevice.status).toBe(400);
     expect(await badDevice.json()).toEqual({ error: "Invalid device_id" });
 
     for (const source of ["cursor", "trae-cn", "freebuff", "CURSOR"]) {
       const res = await series("sessions", sessionQuery({ source }));
+
       expect(res.status).toBe(200);
       const body = await res.json();
+
       expect(body.total).toBe(0);
       expect(body.sessions).toEqual([]);
       expect(body.totals.sessions).toBe(0);
@@ -714,22 +878,33 @@ describe("series: sessions", () => {
         `?from=2000-01-01T00%3A00%3A00.000Z&to=${encodeURIComponent(SESSION_TO)}`,
       )
     ).json();
+
     expect(clamped.from).toBe(
       new Date(Date.parse(SESSION_TO) - 1095 * 86_400_000).toISOString(),
     );
 
-    const clampedLimit = await (await series("sessions", sessionQuery({ limit: "999" }))).json();
+    const clampedLimit = await (
+      await series("sessions", sessionQuery({ limit: "999" }))
+    ).json();
+
     expect(clampedLimit.limit).toBe(200);
 
-    const defaultLimit = await (await series("sessions", sessionQuery({ limit: "abc" }))).json();
+    const defaultLimit = await (
+      await series("sessions", sessionQuery({ limit: "abc" }))
+    ).json();
+
     expect(defaultLimit.limit).toBe(50);
 
-    const minLimit = await (await series("sessions", sessionQuery({ limit: "0" }))).json();
+    const minLimit = await (
+      await series("sessions", sessionQuery({ limit: "0" }))
+    ).json();
+
     expect(minLimit.limit).toBe(1);
 
     const negativeOffset = await (
       await series("sessions", sessionQuery({ offset: "-10" }))
     ).json();
+
     expect(negativeOffset.offset).toBe(0);
   });
 
@@ -754,6 +929,7 @@ describe("series: sessions", () => {
     );
 
     const bytes = new Uint8Array(await res.arrayBuffer());
+
     // Response.text() strips the BOM; assert the wire bytes instead.
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
 
@@ -805,31 +981,52 @@ describe("series: sessions", () => {
 describe("series dispatch", () => {
   it("404s unknown series with the catalog", async () => {
     const res = await seriesGet(
-      new Request(base("account-bogus"), { headers: { Authorization: `Bearer ${TOKEN_A}` } }),
+      new Request(base("account-bogus"), {
+        headers: { Authorization: `Bearer ${TOKEN_A}` },
+      }),
       { params: Promise.resolve({ slug: ["token-usage-account-bogus"] }) },
     );
+
     expect(res.status).toBe(404);
     const body = await res.json();
+
     expect(body.error).toBe("Unknown account series: bogus");
-    expect(body.series).toEqual(["daily", "hourly", "monthly", "heatmap", "model-breakdown", "devices", "sessions", "sync-runs", "project-profiles"]);
+    expect(body.series).toEqual([
+      "daily",
+      "hourly",
+      "monthly",
+      "heatmap",
+      "model-breakdown",
+      "devices",
+      "sessions",
+      "sync-runs",
+      "project-profiles",
+    ]);
   });
 
   it("404s non-account paths on the catch-all", async () => {
     const res = await seriesGet(
-      new Request(base("nonsense"), { headers: { Authorization: `Bearer ${TOKEN_A}` } }),
+      new Request(base("nonsense"), {
+        headers: { Authorization: `Bearer ${TOKEN_A}` },
+      }),
       { params: Promise.resolve({ slug: ["nonsense"] }) },
     );
+
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "Not found" });
   });
 
   it("accepts the series via ?series= query", async () => {
     const res = await seriesGet(
-      new Request(`${base("account-anything")}?series=daily&from=2026-10-21&to=2026-10-21`, {
-        headers: { Authorization: `Bearer ${TOKEN_A}` },
-      }),
+      new Request(
+        `${base("account-anything")}?series=daily&from=2026-10-21&to=2026-10-21`,
+        {
+          headers: { Authorization: `Bearer ${TOKEN_A}` },
+        },
+      ),
       { params: Promise.resolve({ slug: ["token-usage-account-anything"] }) },
     );
+
     expect(res.status).toBe(200);
     expect((await res.json()).data).toHaveLength(1);
   });
@@ -838,6 +1035,7 @@ describe("series dispatch", () => {
 describe("negotiation cache (§2.7)", () => {
   it("serves successful GETs with a strong ETag and private no-cache", async () => {
     const res = await series("daily", "?from=2026-10-21&to=2026-10-21");
+
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("private, no-cache");
     expect(res.headers.get("etag")).toMatch(/^"[0-9a-f]{32}"$/);
@@ -852,6 +1050,7 @@ describe("negotiation cache (§2.7)", () => {
       }),
       { params: Promise.resolve({ slug: ["token-usage-account-daily"] }) },
     );
+
     expect(second.status).toBe(304);
     expect(await second.text()).toBe("");
     expect(second.headers.get("etag")).toBe(etag);
@@ -863,7 +1062,11 @@ describe("negotiation cache (§2.7)", () => {
     // Different window → different payload → different ETag; the same window
     // on the account's other device token hashes identically (same data).
     const otherWindow = await series("daily", "?from=2026-10-20&to=2026-10-21");
-    const otherToken = await series("daily", "?from=2026-10-21&to=2026-10-21", TOKEN_B);
+    const otherToken = await series(
+      "daily",
+      "?from=2026-10-21&to=2026-10-21",
+      TOKEN_B,
+    );
 
     expect(otherWindow.headers.get("etag")).not.toBe(etag);
     expect(otherToken.headers.get("etag")).toBe(etag);
@@ -871,6 +1074,7 @@ describe("negotiation cache (§2.7)", () => {
 
   it("keeps error envelopes on the stock no-store", async () => {
     const res = await series("daily", "?from=bogus", TOKEN_A);
+
     expect(res.status).toBe(400);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("etag")).toBeNull();

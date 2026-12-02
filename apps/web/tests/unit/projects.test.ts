@@ -4,6 +4,9 @@
 // sessions-identical read-time cost pricing. The fake Supabase backend keeps
 // these deterministic and secret-free.
 
+import type { NextRequest } from "next/server";
+import type { ProjectsPayload } from "@/lib/dashboard/api";
+
 import {
   afterAll,
   beforeAll,
@@ -36,15 +39,12 @@ vi.mock("@/lib/auth/config", () => ({
       : null,
 }));
 
-import type { NextRequest } from "next/server";
+import { USER_ID, initContractEnv } from "../contract/helpers";
+import { FakeSupabase, type Row } from "../helpers/fake-supabase";
 
 import { GET } from "@/app/api/app/projects/route";
 import { projectsPayloadForUser } from "@/lib/api/projects";
-import type { ProjectsPayload } from "@/lib/dashboard/api";
 import { resetPricingForTests } from "@/lib/pricing";
-
-import { USER_ID, initContractEnv } from "../contract/helpers";
-import { FakeSupabase, type Row } from "../helpers/fake-supabase";
 
 const fake = new FakeSupabase();
 const DEVICE_A = "55555555-5555-4555-8555-555555555555";
@@ -402,7 +402,11 @@ describe("projectsPayloadForUser — zero-usage rows", () => {
 
   it("keeps the unattributed group even when it carries no usage", async () => {
     fake.table("token_sessions").push(
-      session({ session_id: "alpha-1", project_key: "alpha", total_tokens: 100 }),
+      session({
+        session_id: "alpha-1",
+        project_key: "alpha",
+        total_tokens: 100,
+      }),
       session({
         session_id: "none-zero",
         project_key: null,
@@ -486,9 +490,7 @@ describe("projectsPayloadForUser — sort", () => {
         input_tokens: 0,
         output_tokens: 200_000,
         total_tokens: 200_000,
-        models: [
-          modelEntry("composer-1", { output: 200_000, total: 200_000 }),
-        ],
+        models: [modelEntry("composer-1", { output: 200_000, total: 200_000 })],
       }),
       // beta: fewer tokens, higher cost ($10).
       session({

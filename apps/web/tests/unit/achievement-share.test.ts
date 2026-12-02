@@ -9,7 +9,9 @@ import {
 
 const formatValue = (unit: string, value: number) => `${unit}:${value}`;
 
-function progress(over: Partial<AchievementProgress> = {}): AchievementProgress {
+function progress(
+  over: Partial<AchievementProgress> = {},
+): AchievementProgress {
   return {
     id: "token_titan",
     category: "milestone",

@@ -2,21 +2,28 @@
 // The last-wins bucket map it computes is the reconciliation baseline: it must
 // equal both what the tables hold after seeding and what account-summary reports.
 
-import { describe, expect, it } from "vitest";
-
 import { createRequire } from "node:module";
 
+import { describe, expect, it } from "vitest";
+
 const require = createRequire(import.meta.url);
-const { parseQueue } = require("../../../../scripts/archive/seed-queue.cjs") as {
-  parseQueue: (text: string) => {
-    buckets: Array<Record<string, unknown>>;
-    states: Array<Record<string, unknown>>;
-    malformed: number;
+const { parseQueue } =
+  require("../../../../scripts/archive/seed-queue.cjs") as {
+    parseQueue: (text: string) => {
+      buckets: Array<Record<string, unknown>>;
+      states: Array<Record<string, unknown>>;
+      malformed: number;
+    };
   };
-};
 
 function queueLine(row: Record<string, unknown>): string {
-  return JSON.stringify({ hour_start: "2026-10-21T00:00:00.000Z", source: "codex", model: "m", total_tokens: 100, ...row });
+  return JSON.stringify({
+    hour_start: "2026-10-21T00:00:00.000Z",
+    source: "codex",
+    model: "m",
+    total_tokens: 100,
+    ...row,
+  });
 }
 
 describe("seed-queue parseQueue", () => {
@@ -31,8 +38,10 @@ describe("seed-queue parseQueue", () => {
         queueLine({ source: "claude-code", total_tokens: 10 }),
       ].join("\n"),
     );
+
     expect(buckets).toHaveLength(2);
     const main = buckets.find((b) => b.source === "codex");
+
     expect(main?.total_tokens).toBe(500);
   });
 
@@ -59,6 +68,7 @@ describe("seed-queue parseQueue", () => {
         JSON.stringify({ ...state, source: "cursor", session_id: "s2" }), // non-trae ignored
       ].join("\n"),
     );
+
     expect(buckets).toHaveLength(0);
     expect(states).toHaveLength(1);
     expect(states[0].total_tokens).toBe(30);
@@ -68,14 +78,25 @@ describe("seed-queue parseQueue", () => {
     const { malformed, buckets } = parseQueue(
       ["", "not-json", queueLine({}), "{broken", ""].join("\n"),
     );
+
     expect(malformed).toBe(2);
     expect(buckets).toHaveLength(1);
   });
 
   it("normalizes hour_start to ISO and defaults safe values", () => {
     const { buckets } = parseQueue(
-      [JSON.stringify({ hour_start: "2026-10-21T05:00:00Z", source: " CODEX ", model: "", input_tokens: "7", billable_total_tokens: null, total_cost_usd: -3 })].join("\n"),
+      [
+        JSON.stringify({
+          hour_start: "2026-10-21T05:00:00Z",
+          source: " CODEX ",
+          model: "",
+          input_tokens: "7",
+          billable_total_tokens: null,
+          total_cost_usd: -3,
+        }),
+      ].join("\n"),
     );
+
     expect(buckets[0]).toMatchObject({
       hour_start: "2026-10-21T05:00:00.000Z",
       source: "codex",
@@ -89,8 +110,15 @@ describe("seed-queue parseQueue", () => {
 
   it("rejects rows with an unparseable hour_start as malformed", () => {
     const { malformed, buckets } = parseQueue(
-      [JSON.stringify({ hour_start: "garbage", source: "codex", total_tokens: 5 })].join("\n"),
+      [
+        JSON.stringify({
+          hour_start: "garbage",
+          source: "codex",
+          total_tokens: 5,
+        }),
+      ].join("\n"),
     );
+
     expect(malformed).toBe(1);
     expect(buckets).toHaveLength(0);
   });

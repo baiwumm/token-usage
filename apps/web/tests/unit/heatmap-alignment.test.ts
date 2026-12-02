@@ -5,6 +5,8 @@
 // cell forward and the 7 weekday rows no longer matched the ruler. They must
 // render an inert placeholder that still occupies a grid slot.
 
+import type { HeatmapPayload } from "@/lib/dashboard/api";
+
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -18,7 +20,6 @@ vi.mock("@/lib/format/format", () => ({
 
 import { buildMonthMarkers } from "@/components/dashboard/heatmap-geometry";
 import { HeatmapCard } from "@/components/heatmap-card";
-import type { HeatmapPayload } from "@/lib/dashboard/api";
 import { DASHBOARD_COPY } from "@/lib/copy/dashboard";
 
 function cell(day: string, total: number) {

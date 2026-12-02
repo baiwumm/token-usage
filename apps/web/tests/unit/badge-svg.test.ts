@@ -25,7 +25,10 @@ type BadgeData = {
 };
 
 type RenderModule = {
-  renderBadgeSvg: (data: BadgeData, options: { style: BadgeStyle; theme: BadgeTheme }) => string;
+  renderBadgeSvg: (
+    data: BadgeData,
+    options: { style: BadgeStyle; theme: BadgeTheme },
+  ) => string;
 };
 
 const render = await loadSpecModule<RenderModule>("../../src/lib/badge/render");
@@ -43,7 +46,11 @@ const fixtureA: BadgeData = {
   ],
   models: [
     { key: "gpt-5.2-codex", label: "GPT-5.2 Codex", tokens: 12000000000 },
-    { key: "claude-sonnet-4-5", label: "Claude Sonnet 4.5", tokens: 6480000000 },
+    {
+      key: "claude-sonnet-4-5",
+      label: "Claude Sonnet 4.5",
+      tokens: 6480000000,
+    },
   ],
   series: [0, 120000, 480000, 0, 96000],
 };
@@ -63,6 +70,7 @@ const fixtureB: BadgeData = {
 
 function renderA(style: BadgeStyle, theme: BadgeTheme): string {
   const { renderBadgeSvg } = unwrapSpecModule(render, "lib/badge/render");
+
   return renderBadgeSvg(fixtureA, { style, theme });
 }
 
@@ -130,6 +138,7 @@ describe.skipIf(!render)("badge svg renderer (docs/badge.md §5)", () => {
     expect(svg).not.toContain("GLM-5.3-Flash");
     // Track bar ends at the 576 right edge, right under the percentage.
     const bar = /<rect x="(\d+)" y="157" width="(\d+)"/.exec(svg);
+
     expect(bar).not.toBeNull();
     expect(Number(bar?.[1]) + Number(bar?.[2])).toBe(576);
   });
@@ -185,6 +194,7 @@ describe.skipIf(!render)("badge svg renderer (docs/badge.md §5)", () => {
     // TOP block a few pixels off from the stat columns (§5.6).
     const columns = svg.slice(svg.indexOf('begin="0.05s"'));
     const group = columns.slice(0, columns.indexOf("</g>"));
+
     expect(group).toContain("TOKENS");
     expect(group).toContain("TOP SOURCES");
     expect(svg).not.toContain("<script");
@@ -257,11 +267,14 @@ describe.skipIf(!render)("badge svg renderer (docs/badge.md §5)", () => {
     for (const style of ["panel", "compact", "sparkline"] as const) {
       for (const theme of ["dark", "light", "auto"] as const) {
         const svg = renderA(style, theme);
+
         expect(svg).not.toContain("<script");
         // The SVG namespace declaration is an identifier that is never
         // fetched — without it browsers refuse to decode the image (operator
         // call 2026-11-02); any other http:// reference is still forbidden.
-        expect(svg.replace('xmlns="http://www.w3.org/2000/svg"', "")).not.toContain("http://");
+        expect(
+          svg.replace('xmlns="http://www.w3.org/2000/svg"', ""),
+        ).not.toContain("http://");
         expect(svg).not.toContain("https://");
         expect(svg).not.toContain("NaN");
         expect(svg).not.toContain("undefined");

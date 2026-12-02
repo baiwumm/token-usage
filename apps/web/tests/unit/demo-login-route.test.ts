@@ -28,13 +28,15 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://demo-auth.example.test";
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "fake-publishable-key";
   auth.signInWithPassword.mockReset().mockResolvedValue({ error: null });
-  auth.createServerClient.mockReset().mockImplementation((_url, _key, options) => {
-    options.cookies.setAll([
-      { name: "sb-demo-auth", value: "fake-session", options: { path: "/" } },
-    ]);
+  auth.createServerClient
+    .mockReset()
+    .mockImplementation((_url, _key, options) => {
+      options.cookies.setAll([
+        { name: "sb-demo-auth", value: "fake-session", options: { path: "/" } },
+      ]);
 
-    return { auth: { signInWithPassword: auth.signInWithPassword } };
-  });
+      return { auth: { signInWithPassword: auth.signInWithPassword } };
+    });
 });
 
 afterEach(() => {
@@ -57,13 +59,16 @@ describe("demo-login route", () => {
     delete process.env.TOKEN_USAGE_DEMO_PASSWORD;
 
     const target = location(await GET(request()));
+
     expect(target.pathname).toBe("/login");
     expect(target.searchParams.get("error")).toBe("demo_unavailable");
     expect(auth.createServerClient).not.toHaveBeenCalled();
   });
 
   it("signs in the shared account, keeps a safe next path and sets session cookies", async () => {
-    const response = await GET(request("/api/app/demo-login?next=%2Fsessions%3Fsource%3Dcodex"));
+    const response = await GET(
+      request("/api/app/demo-login?next=%2Fsessions%3Fsource%3Dcodex"),
+    );
     const target = location(response);
 
     expect(target.pathname).toBe("/sessions");
@@ -72,12 +77,16 @@ describe("demo-login route", () => {
       email: "demo@example.test",
       password: "fake-demo-password",
     });
-    expect(response.headers.get("set-cookie")).toContain("sb-demo-auth=fake-session");
+    expect(response.headers.get("set-cookie")).toContain(
+      "sb-demo-auth=fake-session",
+    );
   });
 
   it("rejects an external next URL and falls back to the dashboard", async () => {
     const target = location(
-      await GET(request("/api/app/demo-login?next=https%3A%2F%2Fevil.example%2F")),
+      await GET(
+        request("/api/app/demo-login?next=https%3A%2F%2Fevil.example%2F"),
+      ),
     );
 
     expect(target.pathname).toBe("/");
@@ -85,9 +94,12 @@ describe("demo-login route", () => {
   });
 
   it("redirects auth failures to the login error page", async () => {
-    auth.signInWithPassword.mockResolvedValue({ error: { message: "invalid" } });
+    auth.signInWithPassword.mockResolvedValue({
+      error: { message: "invalid" },
+    });
 
     const target = location(await GET(request()));
+
     expect(target.pathname).toBe("/login");
     expect(target.searchParams.get("error")).toBe("demo_unavailable");
   });

@@ -1,9 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import {
-  listPricingCatalog,
-  resetPricingForTests,
-} from "@/lib/pricing";
+import { listPricingCatalog, resetPricingForTests } from "@/lib/pricing";
 
 beforeEach(() => {
   resetPricingForTests();

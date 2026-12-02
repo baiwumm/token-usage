@@ -54,21 +54,40 @@ describe("pickCanonicalRow / dedupeCursorRows", () => {
       hourlyRow({ source: "cursor", device_id: "b", total_tokens: 900 }),
     ];
     const deduped = canonicalizeUsage(rows, [], null);
+
     expect(deduped).toHaveLength(1);
     expect(deduped[0].device_id).toBe("b");
   });
 
   it("breaks cursor total ties by newest updated_at, then smallest device_id", () => {
     const rows = [
-      hourlyRow({ source: "cursor", device_id: "b", updated_at: "2026-10-21T02:00:00.000Z" }),
-      hourlyRow({ source: "cursor", device_id: "a", updated_at: "2026-10-21T02:00:00.000Z" }),
+      hourlyRow({
+        source: "cursor",
+        device_id: "b",
+        updated_at: "2026-10-21T02:00:00.000Z",
+      }),
+      hourlyRow({
+        source: "cursor",
+        device_id: "a",
+        updated_at: "2026-10-21T02:00:00.000Z",
+      }),
     ];
+
     expect(canonicalizeUsage(rows, [], null)[0].device_id).toBe("a");
 
     const byTime = [
-      hourlyRow({ source: "cursor", device_id: "a", updated_at: "2026-10-21T01:00:00.000Z" }),
-      hourlyRow({ source: "cursor", device_id: "b", updated_at: "2026-10-21T03:00:00.000Z" }),
+      hourlyRow({
+        source: "cursor",
+        device_id: "a",
+        updated_at: "2026-10-21T01:00:00.000Z",
+      }),
+      hourlyRow({
+        source: "cursor",
+        device_id: "b",
+        updated_at: "2026-10-21T03:00:00.000Z",
+      }),
     ];
+
     expect(canonicalizeUsage(byTime, [], null)[0].device_id).toBe("b");
   });
 
@@ -78,6 +97,7 @@ describe("pickCanonicalRow / dedupeCursorRows", () => {
       hourlyRow({ source: "cursor", hour_start: "2026-10-21T01:00:00.000Z" }),
       hourlyRow({ source: "cursor", model: "other" }),
     ];
+
     expect(canonicalizeUsage(rows, [], null)).toHaveLength(3);
   });
 });
@@ -89,6 +109,7 @@ describe("canonicalizeUsage", () => {
       [SESSION_STATE],
       null,
     );
+
     expect(canonical).toHaveLength(1);
     expect(canonical[0]).toMatchObject({
       source: "trae-cn",
@@ -103,12 +124,23 @@ describe("canonicalizeUsage", () => {
   it("dedupes cursor rows across devices", () => {
     const canonical = canonicalizeUsage(
       [
-        hourlyRow({ source: "cursor", device_id: "a", total_tokens: 900, updated_at: "2026-10-21T06:00:00.000Z" }),
-        hourlyRow({ source: "cursor", device_id: "b", total_tokens: 900, updated_at: "2026-10-21T06:30:00.000Z" }),
+        hourlyRow({
+          source: "cursor",
+          device_id: "a",
+          total_tokens: 900,
+          updated_at: "2026-10-21T06:00:00.000Z",
+        }),
+        hourlyRow({
+          source: "cursor",
+          device_id: "b",
+          total_tokens: 900,
+          updated_at: "2026-10-21T06:30:00.000Z",
+        }),
       ],
       [],
       null,
     );
+
     expect(canonical).toHaveLength(1);
     expect(canonical[0].device_id).toBe("b");
   });
@@ -116,12 +148,23 @@ describe("canonicalizeUsage", () => {
   it("dedupes freebuff day-total rows across devices like cursor", () => {
     const canonical = canonicalizeUsage(
       [
-        hourlyRow({ source: "freebuff", device_id: "a", total_tokens: 500, updated_at: "2026-10-21T06:00:00.000Z" }),
-        hourlyRow({ source: "freebuff", device_id: "b", total_tokens: 700, updated_at: "2026-10-21T06:30:00.000Z" }),
+        hourlyRow({
+          source: "freebuff",
+          device_id: "a",
+          total_tokens: 500,
+          updated_at: "2026-10-21T06:00:00.000Z",
+        }),
+        hourlyRow({
+          source: "freebuff",
+          device_id: "b",
+          total_tokens: 700,
+          updated_at: "2026-10-21T06:30:00.000Z",
+        }),
       ],
       [],
       null,
     );
+
     // Account-wide totals fetched by two machines: the larger observation wins.
     expect(canonical).toHaveLength(1);
     expect(canonical[0].device_id).toBe("b");
@@ -133,14 +176,27 @@ describe("canonicalizeUsage", () => {
     const canonical = canonicalizeUsage(
       [
         hourlyRow({ device_id: "device-a", source: "codex" }),
-        hourlyRow({ device_id: "device-revoked", source: "codex", total_tokens: 11111 }),
-        hourlyRow({ source: "cursor", device_id: "device-revoked", total_tokens: 900 }),
-        hourlyRow({ source: "freebuff", device_id: "device-revoked", total_tokens: 500 }),
+        hourlyRow({
+          device_id: "device-revoked",
+          source: "codex",
+          total_tokens: 11111,
+        }),
+        hourlyRow({
+          source: "cursor",
+          device_id: "device-revoked",
+          total_tokens: 900,
+        }),
+        hourlyRow({
+          source: "freebuff",
+          device_id: "device-revoked",
+          total_tokens: 500,
+        }),
       ],
       [SESSION_STATE],
       active,
     );
     const sources = canonical.map((r) => r.source).sort();
+
     expect(sources).toEqual(["codex", "cursor", "freebuff", "trae-cn"]);
     expect(canonical.find((r) => r.source === "codex")?.total_tokens).toBe(150);
   });
@@ -150,14 +206,32 @@ describe("summarizeRows", () => {
   it("computes totals, day buckets, models with share, sources and per-device usage", () => {
     const canonical = canonicalizeUsage(
       [
-        hourlyRow({ hour_start: "2026-10-21T00:00:00.000Z", source: "codex", total_tokens: 1500, conversations: 1 }),
-        hourlyRow({ hour_start: "2026-10-21T02:00:00.000Z", source: "claude-code", total_tokens: 700, conversations: 2 }),
-        hourlyRow({ hour_start: "2026-10-22T00:00:00.000Z", source: "codex", total_tokens: 300, conversations: 1 }),
+        hourlyRow({
+          hour_start: "2026-10-21T00:00:00.000Z",
+          source: "codex",
+          total_tokens: 1500,
+          conversations: 1,
+        }),
+        hourlyRow({
+          hour_start: "2026-10-21T02:00:00.000Z",
+          source: "claude-code",
+          total_tokens: 700,
+          conversations: 2,
+        }),
+        hourlyRow({
+          hour_start: "2026-10-22T00:00:00.000Z",
+          source: "codex",
+          total_tokens: 300,
+          conversations: 1,
+        }),
       ],
       [],
       null,
     );
-    const { totals, daily, models, sources, devices } = summarizeRows(canonical, UTC0);
+    const { totals, daily, models, sources, devices } = summarizeRows(
+      canonical,
+      UTC0,
+    );
 
     expect(totals).toMatchObject({
       total_tokens: 2500,
@@ -177,7 +251,11 @@ describe("summarizeRows", () => {
 
   it("tz-shifts the day buckets", () => {
     const canonical = [hourlyRow({ hour_start: "2026-10-21T20:00:00.000Z" })];
-    const { daily } = summarizeRows(canonical, { timeZone: null, offsetMinutes: 480 });
+    const { daily } = summarizeRows(canonical, {
+      timeZone: null,
+      offsetMinutes: 480,
+    });
+
     expect(daily.map((d) => d.date)).toEqual(["2026-10-22"]);
   });
 });
@@ -185,19 +263,66 @@ describe("summarizeRows", () => {
 describe("buildDeviceList", () => {
   it("puts active devices first, sorts by usage, and derives last_used_at", () => {
     const deviceRows = [
-      { id: "d1", device_name: "Revoked", platform: "cli", revoked_at: "2026-03-01T00:00:00.000Z", created_at: "2026-01-01T00:00:00.000Z" },
-      { id: "d2", device_name: "Idle", platform: "cli", revoked_at: null, created_at: "2026-01-02T00:00:00.000Z" },
-      { id: "d3", device_name: "Busy", platform: "cli", revoked_at: null, created_at: "2026-01-03T00:00:00.000Z" },
+      {
+        id: "d1",
+        device_name: "Revoked",
+        platform: "cli",
+        revoked_at: "2026-03-01T00:00:00.000Z",
+        created_at: "2026-01-01T00:00:00.000Z",
+      },
+      {
+        id: "d2",
+        device_name: "Idle",
+        platform: "cli",
+        revoked_at: null,
+        created_at: "2026-01-02T00:00:00.000Z",
+      },
+      {
+        id: "d3",
+        device_name: "Busy",
+        platform: "cli",
+        revoked_at: null,
+        created_at: "2026-01-03T00:00:00.000Z",
+      },
     ];
     const tokenRows = [
-      { device_id: "d2", last_used_at: null, created_at: "2026-02-01T00:00:00.000Z" },
-      { device_id: "d3", last_used_at: "2026-02-01T00:00:00.000Z", created_at: "2026-01-03T00:00:00.000Z" },
+      {
+        device_id: "d2",
+        last_used_at: null,
+        created_at: "2026-02-01T00:00:00.000Z",
+      },
+      {
+        device_id: "d3",
+        last_used_at: "2026-02-01T00:00:00.000Z",
+        created_at: "2026-01-03T00:00:00.000Z",
+      },
     ];
     const usage = new Map([
-      ["d3", { device_id: "d3", total_tokens: 500, billable_total_tokens: 500, total_cost_usd: 0, buckets: 2, last_hour: "2026-10-21T02:00:00.000Z" }],
-      ["d2", { device_id: "d2", total_tokens: 100, billable_total_tokens: 100, total_cost_usd: 0, buckets: 1, last_hour: "2026-10-20T02:00:00.000Z" }],
+      [
+        "d3",
+        {
+          device_id: "d3",
+          total_tokens: 500,
+          billable_total_tokens: 500,
+          total_cost_usd: 0,
+          buckets: 2,
+          last_hour: "2026-10-21T02:00:00.000Z",
+        },
+      ],
+      [
+        "d2",
+        {
+          device_id: "d2",
+          total_tokens: 100,
+          billable_total_tokens: 100,
+          total_cost_usd: 0,
+          buckets: 1,
+          last_hour: "2026-10-20T02:00:00.000Z",
+        },
+      ],
     ]);
     const list = buildDeviceList(deviceRows, tokenRows, usage);
+
     expect(list.map((d) => d.device_id)).toEqual(["d3", "d2", "d1"]);
     expect(list[0].last_used_at).toBe("2026-02-01T00:00:00.000Z"); // token last_used
     expect(list[1].last_used_at).toBe("2026-02-01T00:00:00.000Z"); // falls back to created_at
@@ -210,14 +335,32 @@ describe("buildDashboardPayload", () => {
     const hourly = [
       hourlyRow({ hour_start: "2026-10-21T00:00:00.000Z", total_tokens: 1500 }),
       hourlyRow({ hour_start: "2026-10-22T00:00:00.000Z", total_tokens: 300 }),
-      hourlyRow({ hour_start: "2026-10-23T00:00:00.000Z", total_tokens: 900, source: "cursor", updated_at: "2026-10-23T01:00:00.000Z" }),
+      hourlyRow({
+        hour_start: "2026-10-23T00:00:00.000Z",
+        total_tokens: 900,
+        source: "cursor",
+        updated_at: "2026-10-23T01:00:00.000Z",
+      }),
     ];
     const canonicalRows = canonicalizeUsage(hourly, [], new Set(["device-a"]));
+
     return {
       canonicalRows,
       deviceRows: [
-        { id: "device-a", device_name: "A", platform: "cli", revoked_at: null, created_at: "2026-01-01T00:00:00.000Z" },
-        { id: "device-z", device_name: "Z", platform: "cli", revoked_at: "2026-01-05T00:00:00.000Z", created_at: "2026-01-02T00:00:00.000Z" },
+        {
+          id: "device-a",
+          device_name: "A",
+          platform: "cli",
+          revoked_at: null,
+          created_at: "2026-01-01T00:00:00.000Z",
+        },
+        {
+          id: "device-z",
+          device_name: "Z",
+          platform: "cli",
+          revoked_at: "2026-01-05T00:00:00.000Z",
+          created_at: "2026-01-02T00:00:00.000Z",
+        },
       ],
       tokenRows: [],
     };
@@ -233,24 +376,40 @@ describe("buildDashboardPayload", () => {
       offsetMinutes: 0,
       rangeKey: "custom",
     });
+
     expect(payload.totals.total_tokens).toBe(300);
     expect(payload.all_time.total_tokens).toBe(2700);
-    expect(payload.range).toMatchObject({ key: "custom", from: "2026-10-22T00:00:00.000Z", to: "2026-10-23T00:00:00.000Z", timezone: null, offset_minutes: 0 });
+    expect(payload.range).toMatchObject({
+      key: "custom",
+      from: "2026-10-22T00:00:00.000Z",
+      to: "2026-10-23T00:00:00.000Z",
+      timezone: null,
+      offset_minutes: 0,
+    });
   });
 
   it("caps models at 24 and separates shared account sources", () => {
     const hourly = Array.from({ length: 30 }, (_, i) =>
-      hourlyRow({ hour_start: "2026-10-21T00:00:00.000Z", model: `model-${i}`, total_tokens: 1000 - i }),
+      hourlyRow({
+        hour_start: "2026-10-21T00:00:00.000Z",
+        model: `model-${i}`,
+        total_tokens: 1000 - i,
+      }),
     );
     const payload = buildDashboardPayload({
       user: { id: "u", email: "e@x.test" },
-      usage: { canonicalRows: canonicalizeUsage(hourly, [], null), deviceRows: [], tokenRows: [] },
+      usage: {
+        canonicalRows: canonicalizeUsage(hourly, [], null),
+        deviceRows: [],
+        tokenRows: [],
+      },
       from: null,
       to: null,
       timeZone: null,
       offsetMinutes: null,
       rangeKey: "7d",
     });
+
     expect(payload.models).toHaveLength(24);
     expect(payload.user).toEqual({ id: "u", email: "e@x.test" });
     expect(payload.shared_account_sources.sources).toEqual([]);
@@ -266,7 +425,10 @@ describe("buildDashboardPayload", () => {
       offsetMinutes: 0,
       rangeKey: "custom",
     });
-    expect(payload.shared_account_sources.sources.map((s) => s.source)).toEqual(["cursor"]);
+
+    expect(payload.shared_account_sources.sources.map((s) => s.source)).toEqual(
+      ["cursor"],
+    );
     expect(payload.shared_account_sources.total_tokens).toBe(900);
   });
 
@@ -280,6 +442,7 @@ describe("buildDashboardPayload", () => {
       offsetMinutes: null,
       rangeKey: "custom",
     });
+
     expect(Number.isFinite(Date.parse(payload.generated_at))).toBe(true);
     expect(payload.totals.buckets).toBe(0);
     expect(payload.devices).toEqual([]);

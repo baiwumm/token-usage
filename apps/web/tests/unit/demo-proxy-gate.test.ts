@@ -9,7 +9,11 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { DEMO_WRITE_ERROR, demoWriteNotice, isDemoWriteError } from "@/lib/demo";
+import {
+  DEMO_WRITE_ERROR,
+  demoWriteNotice,
+  isDemoWriteError,
+} from "@/lib/demo";
 import { proxy } from "@/proxy";
 
 function request(path: string, method = "GET"): NextRequest {
@@ -61,7 +65,8 @@ describe("demo write gate", () => {
 
   it("rejects contract writes but keeps the frozen 405 for other verbs", async () => {
     expect(
-      (await proxy(request("/api/functions/token-usage-ingest", "POST"))).status,
+      (await proxy(request("/api/functions/token-usage-ingest", "POST")))
+        .status,
     ).toBe(403);
     // The contract gate runs first, so its envelope is unchanged on demo.
     expect(
@@ -70,9 +75,9 @@ describe("demo write gate", () => {
   });
 
   it("lets reads through", async () => {
-    expect(
-      isPassThrough(await proxy(request("/api/app/badge", "GET"))),
-    ).toBe(true);
+    expect(isPassThrough(await proxy(request("/api/app/badge", "GET")))).toBe(
+      true,
+    );
     expect(
       isPassThrough(
         await proxy(request("/api/functions/token-usage-public-config")),
@@ -110,9 +115,9 @@ describe("demo write-error copy", () => {
   // The browser clients turn the 403 envelope into their own error class, so
   // the UI matches on shape, not on instanceof.
   it("recognises the gate envelope and nothing else", () => {
-    expect(
-      isDemoWriteError({ status: 403, message: DEMO_WRITE_ERROR }),
-    ).toBe(true);
+    expect(isDemoWriteError({ status: 403, message: DEMO_WRITE_ERROR })).toBe(
+      true,
+    );
     expect(isDemoWriteError({ status: 401, message: "unauthorized" })).toBe(
       false,
     );
@@ -127,9 +132,7 @@ describe("demo write-error copy", () => {
     expect(demoWriteNotice(error, "en")).toBe(
       "Not editable on the demo instance",
     );
-    expect(demoWriteNotice({ status: 500, message: "boom" }, "zh")).toBe(
-      null,
-    );
+    expect(demoWriteNotice({ status: 500, message: "boom" }, "zh")).toBe(null);
   });
 });
 
@@ -179,9 +182,9 @@ describe("production deployments", () => {
   it("is inert without the demo flag", async () => {
     delete process.env.TOKEN_USAGE_DEMO;
 
-    expect(
-      isPassThrough(await proxy(request("/api/app/badge", "POST"))),
-    ).toBe(true);
+    expect(isPassThrough(await proxy(request("/api/app/badge", "POST")))).toBe(
+      true,
+    );
 
     // No browser-auth env in tests → the page guard keeps its frozen
     // fail-closed envelope (there is no demo sign-in to fall back to).

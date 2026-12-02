@@ -47,10 +47,7 @@ const heatmap = {
   total_cost_usd: 1,
 } as HeatmapPayload;
 
-function progress(
-  id: string,
-  tier: number,
-): AchievementProgress {
+function progress(id: string, tier: number): AchievementProgress {
   return {
     id,
     tier,
@@ -146,10 +143,14 @@ describe("public heatmap projections (docs/badge.md §6.4)", () => {
 
   it("grades by full-history quantiles, not per-year maxima", () => {
     const days = normalizeDayTotals(
-      Array.from({ length: 20 }, (_, index) => [
-        `2025-01-${String(index + 1).padStart(2, "0")}`,
-        (index + 1) * 10,
-      ] as const),
+      Array.from(
+        { length: 20 },
+        (_, index) =>
+          [
+            `2025-01-${String(index + 1).padStart(2, "0")}`,
+            (index + 1) * 10,
+          ] as const,
+      ),
     );
     const stops = quantileStops(days);
 
@@ -228,9 +229,7 @@ describe("assemblePublicPageData (docs/badge.md §4.7)", () => {
   });
 
   it("keeps an empty account in a defined empty state", () => {
-    const data = assemblePublicPageData(
-      baseInput({ dayTotals: new Map() }),
-    );
+    const data = assemblePublicPageData(baseInput({ dayTotals: new Map() }));
 
     expect(data.achievements).toEqual([]);
     expect(data.meta.firstDay).toBeNull();

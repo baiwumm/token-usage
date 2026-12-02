@@ -20,5 +20,6 @@ export function unwrapSpecModule<T>(mod: T | null, label: string): T {
       `${label} is not implemented yet (docs/badge.md §10) — this suite must be skipped`,
     );
   }
+
   return mod;
 }

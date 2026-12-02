@@ -9,7 +9,12 @@ import {
 
 describe("publicRateLimitPolicy", () => {
   it("covers pairing, badge and public usage pages only", () => {
-    expect(publicRateLimitPolicy("/api/functions/token-usage-device-flow-authorize", "POST")).toEqual({
+    expect(
+      publicRateLimitPolicy(
+        "/api/functions/token-usage-device-flow-authorize",
+        "POST",
+      ),
+    ).toEqual({
       capacity: 10,
       refillPerMinute: 10,
     });
@@ -21,7 +26,9 @@ describe("publicRateLimitPolicy", () => {
       capacity: 60,
       refillPerMinute: 60,
     });
-    expect(publicRateLimitPolicy("/api/functions/token-usage-public-config", "GET")).toBeNull();
+    expect(
+      publicRateLimitPolicy("/api/functions/token-usage-public-config", "GET"),
+    ).toBeNull();
     expect(publicRateLimitPolicy("/api/app/pricing", "GET")).toBeNull();
   });
 });
@@ -35,6 +42,7 @@ describe("consumeTokenBucket", () => {
     expect(consumeTokenBucket("ip", policy, start).allowed).toBe(true);
     expect(consumeTokenBucket("ip", policy, start).allowed).toBe(true);
     const blocked = consumeTokenBucket("ip", policy, start);
+
     expect(blocked.allowed).toBe(false);
     expect(blocked.retryAfterSeconds).toBe(30);
     expect(consumeTokenBucket("ip", policy, start + 30_000).allowed).toBe(true);
@@ -55,11 +63,17 @@ describe("requestRateLimitKey", () => {
   it("uses the first forwarded IP, then x-real-ip, then a local fallback", () => {
     expect(
       requestRateLimitKey(
-        new Request("http://localhost", { headers: { "x-forwarded-for": "203.0.113.1, 10.0.0.1" } }),
+        new Request("http://localhost", {
+          headers: { "x-forwarded-for": "203.0.113.1, 10.0.0.1" },
+        }),
       ),
     ).toBe("203.0.113.1");
     expect(
-      requestRateLimitKey(new Request("http://localhost", { headers: { "x-real-ip": "203.0.113.2" } })),
+      requestRateLimitKey(
+        new Request("http://localhost", {
+          headers: { "x-real-ip": "203.0.113.2" },
+        }),
+      ),
     ).toBe("203.0.113.2");
     expect(requestRateLimitKey(new Request("http://localhost"))).toBe("local");
   });

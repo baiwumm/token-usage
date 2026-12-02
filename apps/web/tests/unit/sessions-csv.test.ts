@@ -26,9 +26,7 @@ function item(over: Partial<SessionsCsvItem> = {}): SessionsCsvItem {
     billable_total_tokens: null,
     credits: 0,
     total_cost_usd: "0.001000",
-    models: [
-      { model: "gpt-5", total_tokens: 165, total_cost_usd: "0.001000" },
-    ],
+    models: [{ model: "gpt-5", total_tokens: 165, total_cost_usd: "0.001000" }],
     ...over,
   };
 }

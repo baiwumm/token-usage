@@ -2,6 +2,7 @@
 // tokens and ids here are fabricated test values — never real secrets.
 
 import { FakeSupabase, type Row } from "../helpers/fake-supabase";
+
 import { sha256Hex } from "@/lib/device-codes";
 
 export const USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -15,8 +16,10 @@ export const TOKEN_B = "bbbbbbbb-fake-device-token-for-pc-b";
 export const TOKEN_REVOKED = "cccccccc-fake-device-token-revoked";
 // Active token whose DEVICE is revoked — exercises the 403 "Device is revoked"
 // branch (a revoked TOKEN 401s before the device is even consulted).
-export const TOKEN_ON_REVOKED_DEVICE = "dddddddd-fake-active-token-on-revoked-device";
-export const JWT = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTEifQ.fakesig";
+export const TOKEN_ON_REVOKED_DEVICE =
+  "dddddddd-fake-active-token-on-revoked-device";
+export const JWT =
+  "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTEifQ.fakesig";
 
 // Unpriced model keeps aggregation math cost-free unless a test says otherwise.
 export const RAW_MODEL = "test-unpriced-model";
@@ -26,6 +29,7 @@ export function jsonRequest(
   options: { method?: string; body?: unknown; token?: string | null } = {},
 ): Request {
   const { method = "POST", body, token } = options;
+
   return new Request(url, {
     method,
     headers: {
@@ -36,8 +40,12 @@ export function jsonRequest(
   });
 }
 
-export function rawRequest(url: string, options: { method?: string; body?: string; token?: string | null } = {}): Request {
+export function rawRequest(
+  url: string,
+  options: { method?: string; body?: string; token?: string | null } = {},
+): Request {
   const { method = "POST", body, token } = options;
+
   return new Request(url, {
     method,
     headers: {
@@ -159,23 +167,77 @@ export function seedScenario(fake: FakeSupabase): void {
 
   // Machine-level rows on device A.
   hourly.push(
-    row({ hour_start: "2026-10-21T00:00:00.000Z", source: "codex", model: RAW_MODEL, total_tokens: 1500, input_tokens: 1000, output_tokens: 500, credits: 0.642 }),
-    row({ hour_start: "2026-10-21T02:00:00.000Z", source: "claude-code", model: RAW_MODEL, total_tokens: 700, input_tokens: 400, output_tokens: 300, conversations: 2 }),
+    row({
+      hour_start: "2026-10-21T00:00:00.000Z",
+      source: "codex",
+      model: RAW_MODEL,
+      total_tokens: 1500,
+      input_tokens: 1000,
+      output_tokens: 500,
+      credits: 0.642,
+    }),
+    row({
+      hour_start: "2026-10-21T02:00:00.000Z",
+      source: "claude-code",
+      model: RAW_MODEL,
+      total_tokens: 700,
+      input_tokens: 400,
+      output_tokens: 300,
+      conversations: 2,
+    }),
     // A grok row with an authoritative provider-reported cost.
-    row({ hour_start: "2026-10-21T03:00:00.000Z", source: "grok", model: "grok-code-fast-1", total_tokens: 2000, input_tokens: 2000, output_tokens: 0, total_cost_usd: 0.5 }),
+    row({
+      hour_start: "2026-10-21T03:00:00.000Z",
+      source: "grok",
+      model: "grok-code-fast-1",
+      total_tokens: 2000,
+      input_tokens: 2000,
+      output_tokens: 0,
+      total_cost_usd: 0.5,
+    }),
   );
 
   // Identical cursor rows on BOTH devices — account-level, must dedupe to one.
   hourly.push(
-    row({ device_id: DEVICE_A, hour_start: "2026-10-21T05:00:00.000Z", source: "cursor", model: "composer-1", total_tokens: 900, input_tokens: 900, output_tokens: 0, updated_at: "2026-10-21T06:00:00.000Z" }),
-    row({ device_id: DEVICE_B, hour_start: "2026-10-21T05:00:00.000Z", source: "cursor", model: "composer-1", total_tokens: 900, input_tokens: 900, output_tokens: 0, updated_at: "2026-10-21T06:30:00.000Z" }),
+    row({
+      device_id: DEVICE_A,
+      hour_start: "2026-10-21T05:00:00.000Z",
+      source: "cursor",
+      model: "composer-1",
+      total_tokens: 900,
+      input_tokens: 900,
+      output_tokens: 0,
+      updated_at: "2026-10-21T06:00:00.000Z",
+    }),
+    row({
+      device_id: DEVICE_B,
+      hour_start: "2026-10-21T05:00:00.000Z",
+      source: "cursor",
+      model: "composer-1",
+      total_tokens: 900,
+      input_tokens: 900,
+      output_tokens: 0,
+      updated_at: "2026-10-21T06:30:00.000Z",
+    }),
   );
 
   // trae-cn hourly rows are ignored in canonical aggregation (session states
   // replace them), on a revoked device as well.
   hourly.push(
-    row({ device_id: DEVICE_B, hour_start: "2026-10-21T07:00:00.000Z", source: "trae-cn", model: RAW_MODEL, total_tokens: 424242 }),
-    row({ device_id: DEVICE_REVOKED, hour_start: "2026-10-21T08:00:00.000Z", source: "machine-src", model: RAW_MODEL, total_tokens: 11111 }),
+    row({
+      device_id: DEVICE_B,
+      hour_start: "2026-10-21T07:00:00.000Z",
+      source: "trae-cn",
+      model: RAW_MODEL,
+      total_tokens: 424242,
+    }),
+    row({
+      device_id: DEVICE_REVOKED,
+      hour_start: "2026-10-21T08:00:00.000Z",
+      source: "machine-src",
+      model: RAW_MODEL,
+      total_tokens: 11111,
+    }),
   );
 
   fake.table("token_account_session_states").push({
@@ -194,6 +256,7 @@ export function seedScenario(fake: FakeSupabase): void {
   });
 
   const codes = fake.table("token_device_codes");
+
   codes.push(
     {
       device_code: "a".repeat(64),

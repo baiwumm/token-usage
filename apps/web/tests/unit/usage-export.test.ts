@@ -33,7 +33,15 @@ describe("buildUsageCsv", () => {
           multiline: "line 1\nline 2",
         },
       ],
-      ["source", "model", "device_name", "project_key", "note", "quoted", "multiline"],
+      [
+        "source",
+        "model",
+        "device_name",
+        "project_key",
+        "note",
+        "quoted",
+        "multiline",
+      ],
     );
 
     expect(result.csv.startsWith(USAGE_EXPORT_BOM)).toBe(true);
@@ -63,7 +71,10 @@ describe("buildUsageCsv", () => {
 
 describe("buildUsageJson", () => {
   it("includes metadata, counts and the full row set when below the cap", () => {
-    const result = buildUsageJson([{ total_tokens: 10 }, { total_tokens: 20 }], metadata);
+    const result = buildUsageJson(
+      [{ total_tokens: 10 }, { total_tokens: 20 }],
+      metadata,
+    );
     const body = JSON.parse(result.json) as Record<string, unknown>;
 
     expect(body).toMatchObject({
@@ -81,12 +92,18 @@ describe("buildUsageJson", () => {
       model: "x".repeat(50),
     }));
     const result = buildUsageJson(rows, metadata, { rows: 20, bytes: 700 });
-    const body = JSON.parse(result.json) as { data: unknown[]; exported: number; truncated: boolean };
+    const body = JSON.parse(result.json) as {
+      data: unknown[];
+      exported: number;
+      truncated: boolean;
+    };
 
     expect(result.exported).toBeGreaterThan(0);
     expect(result.exported).toBeLessThan(rows.length);
     expect(body.data).toHaveLength(result.exported);
     expect(body.truncated).toBe(true);
-    expect(new TextEncoder().encode(result.json).byteLength).toBeLessThanOrEqual(700);
+    expect(
+      new TextEncoder().encode(result.json).byteLength,
+    ).toBeLessThanOrEqual(700);
   });
 });

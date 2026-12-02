@@ -2,10 +2,11 @@
 // source/model, so the trimming, rounding and week-major flattening rules are
 // pinned here.
 
+import type { PublicPageData } from "@/lib/public-page/types";
+
 import { describe, expect, it } from "vitest";
 
 import { buildPublicSnapshot } from "@/lib/public-page/snapshot";
-import type { PublicPageData } from "@/lib/public-page/types";
 
 function cell(day: string, tokens: number, level: number) {
   return {
