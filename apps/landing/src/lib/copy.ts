@@ -10,6 +10,7 @@ export interface LandingCopy {
     eyebrow: string;
     sloganMain: string;
     sloganSub: string;
+    highlights: Array<{ title: string; body: string }>;
     startCta: string;
     githubCta: string;
     liveDemoCta: string;
@@ -109,7 +110,29 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
       eyebrow: "开源 · 自托管 · MIT",
       sloganMain: "自托管的 AI token 用量，一块仪表盘看完。",
       sloganSub:
-        "一个账号、多台设备，用量与成本数据完全落在你自己的 Supabase 里。采集端只向配对实例上报，跨实例零共享。",
+        "AI 编码工具的用量散落在多个客户端和本机日志里，跨设备、跨模型很难看清 token 花在哪、成本怎么变化。",
+      highlights: [
+        {
+          title: "自部署，数据自主",
+          body: "用量与成本只上报到你自己的 Supabase。",
+        },
+        {
+          title: "多设备，一个账号",
+          body: "跨机器汇总用量，也可以按设备下钻。",
+        },
+        {
+          title: "无需改造现有工具",
+          body: "直接读取本地日志，不接代理、不接 SDK。",
+        },
+        {
+          title: "只采集用量元数据",
+          body: "提示词、回复和会话标题不出本机。",
+        },
+        {
+          title: "成本看得更清",
+          body: "按来源、模型、项目和会话拆解。",
+        },
+      ],
       startCta: "立即开始",
       githubCta: "GitHub",
       liveDemoCta: "在线演示",
@@ -305,7 +328,29 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
       eyebrow: "Open source · Self-hosted · MIT",
       sloganMain: "Self-hosted AI token usage, one dashboard.",
       sloganSub:
-        "One account, many devices — usage and cost data live entirely in your own Supabase. Captured locally, reported only to your instance, zero cross-instance sharing.",
+        "AI coding tool usage is scattered across clients and local logs, making tokens and costs hard to reconcile across devices and models.",
+      highlights: [
+        {
+          title: "Self-hosted, your data",
+          body: "Usage and costs are reported only to your own Supabase.",
+        },
+        {
+          title: "Many devices, one account",
+          body: "Aggregate every machine, then drill down by device.",
+        },
+        {
+          title: "No changes to your tools",
+          body: "Read local logs directly, without a proxy or SDK.",
+        },
+        {
+          title: "Usage metadata only",
+          body: "Prompts, replies and session titles stay on your machine.",
+        },
+        {
+          title: "Clearer costs",
+          body: "Break usage down by source, model, project and session.",
+        },
+      ],
       startCta: "Get started",
       githubCta: "GitHub",
       liveDemoCta: "Live demo",
