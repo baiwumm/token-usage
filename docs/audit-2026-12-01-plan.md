@@ -270,7 +270,7 @@
 - [x] **T5.4** `[Monitor-UI P0]` 桌面端与 `tokenusage start` 接入「订阅限额 + 耗尽 ETA」卡片（2026-12-02，`9707c1a`）
   - **涉及文件**：`packages/monitor-ui/src/lib/limit-pace.ts`（新建）、`packages/monitor-ui/src/components/monitor/`、`packages/monitor-ui/src/hooks/use-usage-limits.ts`、`packages/cli/src/server/guard.js`、`apps/desktop/src-tauri/src/lib.rs`
   - **要点**：直接复用 `tokenusage status --limits --json`，引入纯函数消耗速率与耗尽 ETA 计算，严守「限额不落 Supabase token 表」双平面铁律。
-  - **完成记录**：已落地。新增纯函数按同一重置窗口的采样增量或已知窗口长度估算速率与耗尽时间，跨越重置时间不给出伪 ETA；Monitor UI 新增默认关闭的订阅限额卡片，页面可见时每 5 分钟刷新并支持手动刷新。桌面端与本地查看器仅放行固定形态 `status --limits --json`，限额不写 `queue.jsonl`、不上传 Supabase。UI/本地查看器/来源审计文档同步；`pnpm verify` 全绿，`cargo fmt --check` 通过；Rust test/clippy 因本机 `ring` 的 `cl.exe` 构建失败未能执行。
+  - **完成记录**：已落地。新增纯函数按同一重置窗口的采样增量或已知窗口长度估算速率与耗尽时间，跨越重置时间不给出伪 ETA；Monitor UI 新增默认关闭的订阅限额卡片，页面可见时每 5 分钟刷新并支持手动刷新。桌面端与本地查看器仅放行固定形态 `status --limits --json`，限额不写 `queue.jsonl`、不上传 Supabase。UI/本地查看器/来源审计文档同步；`pnpm verify` 全绿，`cargo fmt --check` 通过；Rust test/clippy 因本机 `ring` 的 `cl.exe` 构建失败未能执行。2026-12-02 操作者验收调整：订阅限额卡片、设置项与 monitor-ui 接线已移除；CLI `status --limits` 作为既有独立能力保留，Desktop/查看器桥接不再放行该形态。
 
 - [x] **T5.5** `[Web P0]` Web 仪表盘全量用量导出（CSV / JSON）（2026-12-02，`5b6305a`）
   - **涉及文件**：`apps/web/src/app/api/app/usage-export/route.ts`、`apps/web/src/lib/api/usage-export.ts`、`apps/web/src/components/dashboard/`、`apps/web/tests/`
@@ -285,7 +285,7 @@
 - [x] **T5.7** `[CLI / Monitor-UI P1]` 本地「上下文固定开销诊断」（Context Health）（2026-12-02，`1cffd55`）
   - **涉及文件**：`packages/cli/src/lib/context-health.js`（新建）、`packages/cli/src/commands/doctor.js`、`packages/cli/src/lib/doctor.js`、`packages/monitor-ui/`
   - **要点**：做成 opt-in 纯本地只读 sidecar，扫描 `CLAUDE.md`、`AGENTS.md`、`SKILL.md` 及 MCP 配置估算每轮固定 token 开销与 Top 10 大文件，零内容外泄、不侵入 `queue.jsonl`。
-  - **完成记录**：已落地。新增 `doctor --context-health`：文本文件仅 `stat` 测量字节，MCP JSON 只在本机解析服务器数量，按 UTF-8 bytes / 4 与每 MCP 200 tokens 估算固定开销；输出 Top 10 路径/字节/估算值，不含正文、不写队列、不上传。扫描限制 500 文件 / 单文件 1 MiB / 总 16 MiB，截断与坏配置明确报告。Monitor UI 新增默认关闭卡片，页面可见时每 5 分钟刷新；桌面端与本地查看器仅放行固定 `doctor --context-health --json`。CLI help/README、UI/查看器文档与回归测试同步，全仓 `pnpm verify` 全绿，`cargo fmt --check` 通过；Rust test/clippy 仍被本机 `ring` 的 `cl.exe` 构建失败阻塞。
+  - **完成记录**：已落地。新增 `doctor --context-health`：文本文件仅 `stat` 测量字节，MCP JSON 只在本机解析服务器数量，按 UTF-8 bytes / 4 与每 MCP 200 tokens 估算固定开销；输出 Top 10 路径/字节/估算值，不含正文、不写队列、不上传。扫描限制 500 文件 / 单文件 1 MiB / 总 16 MiB，截断与坏配置明确报告。Monitor UI 新增默认关闭卡片，页面可见时每 5 分钟刷新；桌面端与本地查看器仅放行固定 `doctor --context-health --json`。CLI help/README、UI/查看器文档与回归测试同步，全仓 `pnpm verify` 全绿，`cargo fmt --check` 通过；Rust test/clippy 仍被本机 `ring` 的 `cl.exe` 构建失败阻塞。2026-12-02 操作者验收调整：上下文固定开销卡片、设置项、CLI `doctor --context-health` 及 monitor-ui 接线已全部移除。
 
 - [x] **T5.8** `[P1 体验增分]` 终端版 `tokenusage wrapped`、Web 端模型定价目录 `/pricing`、趋势图 IQR 裁剪开关与 `Cmd/Ctrl+K` 命令面板（2026-12-02，`9e10501` / `0749695` / `2ad6833` / `8e77570`）
   - **涉及文件**：`packages/cli/src/commands/wrapped.js`（新建）、`apps/web/src/app/pricing/`（新建）、`apps/web/src/components/charts.tsx`、`apps/web/src/components/app-shell/`

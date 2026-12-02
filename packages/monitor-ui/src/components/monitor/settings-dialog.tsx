@@ -49,8 +49,6 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
 /** Card order mirrors the monitor stack (monitor-body.tsx 0.4.1). */
 const CARD_OPTIONS = [
-  { id: "showLimits", label: "订阅限额" },
-  { id: "showContextHealth", label: "上下文固定开销" },
   { id: "showHeatmap", label: "活跃热力图" },
   { id: "showTrend", label: "用量趋势" },
   { id: "showModels", label: "Top 模型" },

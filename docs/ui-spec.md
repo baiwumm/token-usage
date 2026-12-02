@@ -977,15 +977,6 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
 
 ### 监控盘
 
-- **订阅限额**（`LimitsCard`，默认关闭、设置内开启）：复用 `tokenusage status --limits --json`，仅本机读取
-  订阅凭据与供应商限额，不写 `queue.jsonl`、不上传 Supabase。卡片按供应商展示套餐、主/次/附加/其他窗口、
-  已用百分比、观测速率与预计耗尽时间；前两次采样前只有窗口长度可推算速率，否则显示「样本不足」。
-  页面可见时每 5 分钟刷新，并提供手动刷新；关闭卡片立即停止轮询。
-- **上下文固定开销**（`ContextHealthCard`，默认关闭、设置内开启）：复用
-  `tokenusage doctor --context-health --json`，只读测量 `CLAUDE.md`、`AGENTS.md`、`SKILL.md` 与 MCP
-  配置的字节数，按 UTF-8 bytes / 4 估算每轮固定 token，并展示 Top 10 大文件、记忆/技能/MCP 分项。
-  文件正文不返回、不上传、不写 `queue.jsonl`；扫描有 500 文件 / 16 MiB 总预算，截断时明示。页面可见时
-  每 5 分钟刷新，并提供手动刷新；关闭卡片立即停止轮询。
 - **统计卡**四张：总 Tokens / 预计费用 / 会话数 / 缓存率，全部跟随页头筛选。每卡 = 标签 + 环比
   `Chip` + 数值 + recharts `Sparkline`（今日按小时、7D/30D 按日、总计按近 12 个月）；数值与徽章
   百分比经 `FlowNumber` 滚动过渡，切周期时卡片不重挂；无第三行说明文案。`grid-cols-2
@@ -1187,8 +1178,8 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
     下拉）、免打扰（开关 + 起止整点）、启动（开机自启）。
   - 卡片显示：单个 `ToggleButtonGroup selectionMode="multiple" size="sm"`（`selectedKeys` 为
     `Set<Key>`、子项独立 `<ToggleButton id>` 并带 `ToggleButtonGroup.Separator`）；顺序照监控盘
-    渲染 = 订阅限额 / 上下文固定开销 / 活跃热力图 / 用量趋势 / Top 模型 / 来源构成 / 项目与仓库；与 `Label` 同行右对齐、窄窗
-    换行；默认订阅限额、上下文固定开销与热力图关、其余开，即时生效并持久化；构成卡全关时双栏容器一并隐藏。
+    渲染 = 活跃热力图 / 用量趋势 / Top 模型 / 来源构成 / 项目与仓库；与 `Label` 同行右对齐、窄窗
+    换行；默认热力图关、其余开，即时生效并持久化；构成卡全关时双栏容器一并隐藏。
   - 显示格式：货币 `Select`（USD / EUR / GBP / CNY / JPY / HKD，标签为 CLDR 中文名 + 窄符号，
     非 USD 时下方给 `1 USD = x CODE` 与快照日期）+ Token 显示（紧凑 / 完整）/ 数字单位（K/M/B /
     万/亿，仅紧凑生效）/ 数字分组（3 位 / 4 位，仅完整生效）三项 `ToggleButtonGroup`，互斥项

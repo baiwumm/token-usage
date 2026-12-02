@@ -139,8 +139,8 @@ fn validate_cli_args(args: &[String]) -> Result<(), String> {
     let flags = &args[1..];
     let allowed = match command {
         "sync" => flags.is_empty() || flags == ["--auto"],
-        "status" => flags.is_empty() || flags == ["--json"] || flags == ["--limits", "--json"],
-        "doctor" => flags.is_empty() || flags == ["--context-health", "--json"],
+        "status" => flags.is_empty() || flags == ["--json"],
+        "doctor" => flags.is_empty(),
         "pause" | "resume" | "project-profiles" => flags.is_empty(),
         "reconcile" => {
             flags.len() == 2
@@ -1767,12 +1767,10 @@ mod tests {
 
     #[test]
     fn cli_args_accept_the_exact_shapes_monitor_ui_sends() {
-        let accepted: [&[&str]; 9] = [
+        let accepted: [&[&str]; 7] = [
             &["sync", "--auto"],
             &["status", "--json"],
-            &["status", "--limits", "--json"],
             &["doctor"],
-            &["doctor", "--context-health", "--json"],
             &["reconcile", "--days", "7"],
             &["pause"],
             &["resume"],
@@ -1814,6 +1812,8 @@ mod tests {
         // No doubled flags, no empty call, no control characters.
         assert!(validate_cli_args(&cli_args(&["status", "--json", "--json"])).is_err());
         assert!(validate_cli_args(&cli_args(&["doctor", "extra"])).is_err());
+        assert!(validate_cli_args(&cli_args(&["status", "--limits", "--json"])).is_err());
+        assert!(validate_cli_args(&cli_args(&["doctor", "--context-health", "--json"])).is_err());
         assert!(validate_cli_args(&[]).is_err());
         assert!(validate_cli_args(&cli_args(&["status", "a\u{0000}b"])).is_err());
         assert!(validate_cli_args(&cli_args(&["status\n"])).is_err());

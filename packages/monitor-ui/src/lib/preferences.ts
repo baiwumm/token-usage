@@ -42,17 +42,13 @@ export interface Preferences {
   quietEndHour: number;
   /** Mirrors the OS autostart registration (plugin is the source of truth). */
   autostart: boolean;
-  /** Card visibility (D7); the first three are on by default. The recent-
-   *  sessions card retired with D11 (the sessions view replaces it). */
+  /** Card visibility (D7); trend and the three mix cards are on by default,
+   *  while the heatmap is opt-in. The recent-sessions card retired with D11. */
   showTrend: boolean;
   showSources: boolean;
   showModels: boolean;
   showProjects: boolean;
   showHeatmap: boolean;
-  /** Subscription quota card (opt-in: reads local credentials and provider APIs). */
-  showLimits: boolean;
-  /** Local context-health card (opt-in, read-only metadata scan). */
-  showContextHealth: boolean;
   /** Display format — local-only, never synced with the web (§9). */
   currency: CurrencyCode;
   tokenDisplay: TokenDisplay;
@@ -85,8 +81,6 @@ export const DEFAULT_PREFERENCES: Preferences = {
   showModels: true,
   showProjects: true,
   showHeatmap: false,
-  showLimits: false,
-  showContextHealth: false,
   currency: DEFAULT_DISPLAY_FORMAT.currency,
   tokenDisplay: DEFAULT_DISPLAY_FORMAT.tokenDisplay,
   tokenUnit: DEFAULT_DISPLAY_FORMAT.tokenUnit,
@@ -174,11 +168,6 @@ export function normalizePreferences(raw: unknown): Preferences {
       DEFAULT_PREFERENCES.showProjects,
     ),
     showHeatmap: asBoolean(source.showHeatmap, DEFAULT_PREFERENCES.showHeatmap),
-    showLimits: asBoolean(source.showLimits, DEFAULT_PREFERENCES.showLimits),
-    showContextHealth: asBoolean(
-      source.showContextHealth,
-      DEFAULT_PREFERENCES.showContextHealth,
-    ),
     ...sanitizeDisplayFormat({
       currency: source.currency,
       tokenDisplay: source.tokenDisplay,

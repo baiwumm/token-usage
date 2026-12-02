@@ -126,9 +126,7 @@ test("resolveCliArgs flag 逐命令白名单（T1.2，与桌面端 validate_cli_
     ["sync"],
     ["sync", "--auto"],
     ["status", "--json"],
-    ["status", "--limits", "--json"],
     ["doctor"],
-    ["doctor", "--context-health", "--json"],
     ["reconcile", "--days", "7"],
     ["pause"],
     ["resume"],
@@ -140,6 +138,8 @@ test("resolveCliArgs flag 逐命令白名单（T1.2，与桌面端 validate_cli_
   const denied = [
     ["doctor", "--out", "x.json"],
     ["doctor", "--base-url", "http://169.254.169.254"],
+    ["doctor", "--context-health", "--json"],
+    ["status", "--limits", "--json"],
     ["sync", "--watch"],
     ["sync", "--anon-key-file", "k"],
     ["status", "--json", "--json"],

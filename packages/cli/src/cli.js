@@ -218,7 +218,6 @@ const COMMANDS = [
       "  --json                      Machine-readable report",
       "  --out <file>                Also write the report to a file",
       "  --base-url <url>            Backend to probe (defaults to the configured one)",
-      "  --context-health            Estimate local fixed-context token overhead (read-only)",
     ],
   },
   {

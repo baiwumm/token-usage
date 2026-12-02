@@ -29,8 +29,7 @@ test("package bin points at the CLI entry that actually ships", () => {
 // The fork dropped the local dashboard server (the hosted site is the only
 // dashboard) but kept its module graph shipping: ~260 KB of HTTP routes and
 // local badge/achievement aggregation that nothing on the CLI path could
-// reach. context-health.js is intentionally active again as the opt-in T5.7
-// doctor sidecar. The queue-row correction the upload path still needs now lives in
+// reach. The queue-row correction the upload path still needs now lives in
 // lib/queue-row-normalize.js. The pricing engine stays: session analytics use
 // it to price per-model cost.
 test("the retired local API stays deleted", () => {

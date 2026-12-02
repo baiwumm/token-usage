@@ -84,6 +84,15 @@ test("every spec-backed command routes typos through the shared parser", () => {
   }
 });
 
+test("doctor rejects the retired context-health flag", () => {
+  const { parseArgs } = require("../src/commands/doctor");
+
+  assert.throws(
+    () => parseArgs(["--context-health"]),
+    (error) => error?.code === "UNKNOWN_OPTION",
+  );
+});
+
 test("reconcile help documents the opt-in calibration flags", () => {
   const command = COMMANDS.find((entry) => entry.name === "reconcile");
   const { parseArgs } = require("../src/commands/reconcile");
