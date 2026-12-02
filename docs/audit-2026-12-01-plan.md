@@ -2,7 +2,7 @@
 
 - **关联审计报告**：[`docs/audit-2026-12-01.md`](./audit-2026-12-01.md)
 - **基线提交**：`30185d4`
-- **当前状态**：审计计划 43 / 43 已完成；继续 D7 React Hook 单测装置
+- **当前状态**：审计计划 43 / 43 与 D7 React Hook 单测装置均已完成；仅本地提交，尚未推送
 
 ---
 
@@ -44,7 +44,7 @@
 | **D4** | EdgeOne Node 版本（`22.11.0` → `22.19+`）与 `/api/search` 实测（P2-22） | 核实 EdgeOne Makers 支持版本并补安全响应头（推荐） | `T3.15` | 已拍板：升级并实测 |
 | **D5** | `tokenusage reconcile` 校准路径与 `align-unknown` 策略（§5.2） | `reconcile --fix` 仅走现有 last-wins upsert + 交互确认、不改契约；`align-unknown` 默认关闭或另行评估（推荐） | `T5.6` | 已拍板：实现安全校准路径 |
 | **D6** | `.env.example` 真实备案号 & `docs/demo-instance.md` 真实项目 ID | 保持现状或改占位符（由操作者决定） | `T4.1` | 已拍板：保持现状 |
-| **D7** | React hook 单测测试装置（`jsdom` + `@testing-library/react` devDeps） | 建议批准：devDeps 不进运行时预算，解锁 T1.7/T3.14 的 hook 级单测 | `T2.6` / `T4.4` | 已拍板：批准 devDeps |
+| **D7** | React hook 单测测试装置（`jsdom` + `@testing-library/react` devDeps） | 建议批准：devDeps 不进运行时预算，解锁 T1.7/T3.14 的 hook 级单测 | `T2.6` / `T4.4` | 已拍板并完成：`7384ef8` |
 
 ---
 
@@ -92,7 +92,7 @@
 - [x] **T1.7** `[P1-7]` 修复桌面端 `useUpdater` 启动自动更新检查被自取消 bug（2026-12-01，`1ee1e3b`）
   - **涉及文件**：`apps/desktop/src/hooks/use-updater.ts`、`apps/desktop/src/hooks/use-updater.test.ts`（新建）
   - **要点**：用 `ref` 保存 `currentVersion` 稳定 `checkForUpdates` 引用，并将 `startupPending` 守卫移入定时器回调内；补充单测覆盖挂载后 `getVersion()` 解析与 StrictMode 双调用场景。
-  - **完成记录**：修复已落地（版本走 `currentVersionRef`、`checkForUpdates` deps 收空、一次性守卫移入定时器回调）。`tsc --noEmit` + `pnpm verify` 全绿。**待确认（记入 D7）**：hook 级单测需 jsdom + @testing-library/react 新 devDeps（桌面 vitest 现为纯 node 环境且 `passWithNoTests`），按 AGENTS 约束 2 需操作者批准依赖预算后再补（建议随 T2.6/T4.4 一并处理）。
+  - **完成记录**：修复已落地（版本走 `currentVersionRef`、`checkForUpdates` deps 收空、一次性守卫移入定时器回调）。`tsc --noEmit` + `pnpm verify` 全绿。**D7 已补完**（`7384ef8`）：引入 jsdom + @testing-library/react devDeps，新增 StrictMode 启动检查与显式安装/重启 hook 单测。
 
 - [x] **T1.8** `[P1-8]` 修复 `monitor-ui` `TrendCard` 日期标签切片条件写反（2026-12-01，`f049917`）
   - **涉及文件**：`packages/monitor-ui/src/components/monitor/trend-card.tsx`
@@ -136,7 +136,7 @@
 - [x] **T2.6** `[测试补强-阶段一]` 为 Phase 0–2 关键修复建立回归测试防线（2026-12-01，`5ef8b87`）
   - **涉及文件**：`packages/monitor-ui/src/transport/http-transport.test.ts`（新建）、`packages/monitor-ui/src/lib/pricing.test.ts`（新建）、`packages/cli/test/server-api.test.js`、`apps/desktop/src-tauri/src/lib.rs`、`apps/desktop/vitest.config.ts`
   - **要点**：覆盖 `HttpTransport` 全部指令与 CLI server 路由契约、`pricing.ts` 分层与 overlay 缓存失效、viewer `/api/tracker` 与 `/api/cli` 安全拒绝测试、桌面端取消 `passWithNoTests: true` 并纳入前端单测。
-  - **完成记录**：已落地。①`pricing.test.ts` 用 fetch mock 走完整 ensure 链路证明 overlay 变更后同一行对象重算（T2.1 修复的行为钉）；②`http-transport.test.ts` 扩至 11 条全指令路由契约（含 413 短语、信封解包、tracker→data）；③desktop 首个前端测试 `tauri-transport.test.ts`（vi.hoisted mock），`passWithNoTests` 已移除；④CLI 安全拒绝测试已由 T1.1/T1.2 覆盖（`server-api.test.js` 不再单独建）。monitor-ui 181 测试 / desktop 3 测试 / `pnpm verify` 全绿。hook 级测试仍待 D7。
+  - **完成记录**：已落地。①`pricing.test.ts` 用 fetch mock 走完整 ensure 链路证明 overlay 变更后同一行对象重算（T2.1 修复的行为钉）；②`http-transport.test.ts` 扩至 11 条全指令路由契约（含 413 短语、信封解包、tracker→data）；③desktop 首个前端测试 `tauri-transport.test.ts`（vi.hoisted mock），`passWithNoTests` 已移除；④CLI 安全拒绝测试已由 T1.1/T1.2 覆盖（`server-api.test.js` 不再单独建）。monitor-ui 181 测试 / desktop 3 测试 / `pnpm verify` 全绿。**D7 已补完**（`7384ef8`）：hook 级测试装置与 T1.7/T3.14/T4.4 遗留用例已补齐。
 
 ---
 
@@ -217,7 +217,7 @@
 - [x] **T3.14** `[P2-17, P2-18, P2-19, P2-20]` 修复桌面几何保存与 `monitor-ui` 性能/分页/UI 逻辑缺陷（2026-12-01，`24f5dec`；D2 于 2026-12-02 补完，`feee71b`）
   - **涉及文件**：`apps/desktop/src/hooks/use-window-geometry.ts`、`packages/monitor-ui/src/hooks/{use-monitor,use-sessions,use-notifications,use-cli-latest,use-pairing}.ts`、`packages/monitor-ui/src/transport/http-transport.ts`、`packages/monitor-ui/src/lib/{project-profiles,sessions}.ts`、`packages/monitor-ui/src/components/{monitor,sessions}/*`
   - **要点**：① 修复 `useWindowGeometry` 关闭保存中止、最大化覆写、外接屏丢尺寸与冗余 IPC；② `useMonitor` 用 ref 存 `period` 避免切周期重启轮询、补 `loadSeq` 防竞态、预计算 `hourStartMs`/`endedAtMs`、按文件 `(mtime, size)` 跳过无变更全量解析、按 D2 解决隐藏态通知轮询；③ 修复 `SessionsTable` `pageSize` 分页错位、`useSessions` 跨午夜刷新、`monitor-body` 空态误判、400px 宽度下分享按钮不可达、`repo_hidden` 忽略、热力图筛选 Tooltip 不一致、`SessionsBar` 旋转尺寸与防连点、`csvCell` `\r`、无障碍与查看器文案隔离、`http-transport` URL 校验/`Notification` 守卫/延迟 `revokeObjectURL`。
-  - **完成记录**：**主体已落地**（`24f5dec`，14 文件）。①② 的 period-ref / refreshSeq / profiles-clear、③ 的全部分组件项完成；①② 其余两项**记入遗留**：按 `(mtime, size)` 跳过全量重解析与 `hourStartMs` 预计算（涉及队列解析层较深改动，随 T5.1 解析器重构一并做更稳妥）；use-notifications/use-pairing/use-cli-latest 的 seq 守卫为低竞态面暂缓；查看器「桌面端」文案与系统通知配置隔离项归 T4.1 文档批次；**D2 已补完**（`feee71b`）：窗口可见时 10s 刷新，桌面隐藏到托盘后 60s 低频心跳，查看器隐藏标签页停止；通知判定前快照超过 60s 先补拉一次。monitor-ui 197 测试 + tsc + `pnpm verify` 全绿。运行时视觉（分享按钮/热力图 tooltip）与 WebView2 隐藏态实测待操作者验收。
+  - **完成记录**：**主体已落地**（`24f5dec`，14 文件）。①② 的 period-ref / refreshSeq / profiles-clear、③ 的全部分组件项完成；①② 其余两项**记入遗留**：按 `(mtime, size)` 跳过全量重解析与 `hourStartMs` 预计算（涉及队列解析层较深改动，随 T5.1 解析器重构一并做更稳妥）；use-notifications/use-pairing/use-cli-latest 的 seq 守卫为低竞态面暂缓；查看器「桌面端」文案与系统通知配置隔离项归 T4.1 文档批次；**D2 已补完**（`feee71b`）：窗口可见时 10s 刷新，桌面隐藏到托盘后 60s 低频心跳，查看器隐藏标签页停止；通知判定前快照超过 60s 先补拉一次。monitor-ui 197 测试 + tsc + `pnpm verify` 全绿。**D7 已补完**（`7384ef8`）：新增 window geometry、monitor 轮询/竞态、sessions 跨午夜/分页、notifications 补拉、pairing 取消竞态与 CLI 更新检查 hook 单测。运行时视觉（分享按钮/热力图 tooltip）与 WebView2 隐藏态实测待操作者验收。
 
 - [x] **T3.15** `[P2-21, P2-22, P2-23]` `⚠️ 部分依赖决策 D4` 修复 Landing 体验/SEO/安全头并加固 CI 工作流（2026-12-01；D4 于 2026-12-02 补完，`a0fd8d9`）
   - **涉及文件**：`apps/landing/src/components/landing/{badge-preview,hero,nav-bar,deploy,dashboard-preview,promo-video}.tsx`、`apps/landing/src/lib/badge-url.ts`、`apps/landing/src/app/layout.tsx`、`edgeone.json`、`.github/workflows/{ci,deploy-landing,release-desktop,release-cli}.yml`
@@ -246,7 +246,7 @@
 - [x] **T4.4** `[测试补齐]` 补齐 Web、CLI、Desktop、Landing 剩余测试盲区（2026-12-02，`d100fbc`）
   - **涉及文件**：`apps/web/tests/`、`packages/cli/test/`、`apps/desktop/src/`、`apps/landing/`
   - **要点**：Web 补 `demo-login` 处理器与全量 `/api/app/*` 匿名 401 扫测；CLI 补核心解析器/队列异常/定价模糊测试；Landing 补 `sync-snapshot.mjs`、`badge-url.ts` 与 `/docs/` 断链校验。
-  - **完成记录**：已落地。Web 新增 demo-login 处理器测试与全量 `/api/app/*` 匿名 401 扫测；CLI 补定价 source-exact / alias / fuzzy 顺序、坏 ref、Claude 坏行跳过与队列 malformed JSON 游标回归；Landing 以 `node:test` 补 sync-snapshot、badge-url、JSON-LD 与 `/docs` 内链校验并接入 `verify`。D7 未批准的 hook 测试装置继续跳过。全仓 `pnpm verify` 全绿（Web 789、CLI 492 pass/1 skip、Landing 11、monitor-ui 181、desktop 3）。
+  - **完成记录**：已落地。Web 新增 demo-login 处理器测试与全量 `/api/app/*` 匿名 401 扫测；CLI 补定价 source-exact / alias / fuzzy 顺序、坏 ref、Claude 坏行跳过与队列 malformed JSON 游标回归；Landing 以 `node:test` 补 sync-snapshot、badge-url、JSON-LD 与 `/docs` 内链校验并接入 `verify`。D7 hook 测试装置已在后续 `7384ef8` 补齐。全仓 `pnpm verify` 全绿（Web 789、CLI 492 pass/1 skip、Landing 11、monitor-ui 181、desktop 3）。
 
 ---
 
@@ -347,3 +347,4 @@
 | 2026-12-02 | T4.2 | `29c7684` | 定向 155 测试 / 全仓 pnpm verify 全绿 | D3 同源写入、409 脱敏、TOCTOU、Storage MIME、UUID 与数值时间比较；仅本地提交不推送 |
 | 2026-12-02 | T3.15-D4 | `a0fd8d9` | Node 22.19.0 部署构建链路 / landing 14 测试 / 全仓 pnpm verify 全绿 | EdgeOne Node 升级与 `/api/search` JSON MIME；线上部署后头复查待操作者验收；仅本地提交不推送 |
 | 2026-12-02 | T5.6 | `6715861` | 定向 45 测试 / 全仓 pnpm verify 全绿 | reconcile 预览→确认→设备级补传/覆盖/零行撤回；队列与 offset 不变；仅本地提交不推送 |
+| 2026-12-02 | D7 | `7384ef8` | desktop 7 测试 / monitor-ui 211 测试 / 全仓 pnpm verify 全绿 | jsdom + testing-library hook 测试装置与 T1.7/T3.14/T4.4 遗留用例；仅本地提交不推送 |
