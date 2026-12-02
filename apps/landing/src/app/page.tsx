@@ -10,6 +10,7 @@ import { Ownership } from "@/components/landing/ownership";
 import { PromoVideo } from "@/components/landing/promo-video";
 import { SiteFooter } from "@/components/landing/site-footer";
 import { TerminalSteps } from "@/components/landing/terminal-steps";
+import { serializeJsonLd } from "@/lib/json-ld";
 import { NPM_CLI_URL, REPO_URL } from "@/lib/repo-links";
 import {
   SITE_DESCRIPTION,
@@ -57,7 +58,7 @@ export default function HomePage() {
   return (
     <div className="flex min-h-screen flex-col">
       <script
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(SOFTWARE_JSON_LD) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(SOFTWARE_JSON_LD) }}
         type="application/ld+json"
       />
       <NavBar />

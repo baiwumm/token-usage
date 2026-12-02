@@ -1,7 +1,15 @@
 import type { SessionRow } from "../../lib/sessions";
 
 import { ListUl } from "@gravity-ui/icons";
-import { Button, Card, Chip, Spinner, Table, Typography } from "@heroui/react";
+import {
+  Button,
+  Card,
+  Chip,
+  Skeleton,
+  Spinner,
+  Table,
+  Typography,
+} from "@heroui/react";
 
 import { TablePagination } from "../table-pagination";
 import { SourceIcon } from "../source-icon";
@@ -100,7 +108,7 @@ export function SessionsTable({
                       it spilled past the table edge and read as a cut-off
                       cell) — operator feedback 2026-11-12. Widths below stay
                       as preferences; content decides the real minimum. */}
-                  <Table.Content className="w-full min-w-[40rem]">
+                  <Table.Content className="w-full min-w-160">
                     <Table.Header>
                       <Table.Column isRowHeader id="endedAt">
                         结束时间
@@ -255,10 +263,7 @@ export function SessionsTable({
         ) : loading ? (
           <div className="flex flex-col gap-2 py-6">
             {[0, 1, 2].map((index) => (
-              <div
-                key={index}
-                className="h-10 animate-pulse rounded-xl bg-default"
-              />
+              <Skeleton key={index} className="h-10 rounded-xl" />
             ))}
           </div>
         ) : !hasAnySessions ? (

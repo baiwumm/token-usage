@@ -57,11 +57,5 @@
     "smol-toml": "^1.9.1",
     "undici": "8.13.1",
     "yauzl": "^3.4.0"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "@journeyapps/wa-sqlite",
-      "esbuild"
-    ]
   }
 }

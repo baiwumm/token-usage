@@ -169,7 +169,7 @@ export function SessionsDetailDialog({
                         cost: "成本",
                         credits: "积分",
                       }}
-                      minClassName="min-w-[24rem]"
+                      minClassName="min-w-96"
                       renderLabel={(row) => (
                         <span
                           className="flex min-w-0 items-center gap-1.5"

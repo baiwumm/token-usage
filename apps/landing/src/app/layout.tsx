@@ -6,6 +6,7 @@ import { RootProvider } from "fumadocs-ui/provider/next";
 import "@/styles/globals.css";
 
 import { UI_TRANSLATIONS } from "@/lib/fumadocs-i18n";
+import { serializeJsonLd } from "@/lib/json-ld";
 import {
   SITE_DESCRIPTION,
   SITE_KEYWORDS,
@@ -60,7 +61,7 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [{ url: "/favicon.ico", sizes: "any" }],
-    apple: "/logo-dark.svg",
+    apple: "/apple-touch-icon.png",
   },
   formatDetection: { telephone: false, address: false, email: false },
   // Search Console 用「网址前缀」属性 + HTML 标记验证：apex 已有指向
@@ -120,7 +121,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: BOOT_VEIL_SCRIPT }} />
         <script
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify([
+            __html: serializeJsonLd([
               SITE_ORGANIZATION_JSON_LD,
               SITE_WEBSITE_JSON_LD,
             ]),

@@ -1,6 +1,6 @@
 import type { SessionRow } from "../../lib/sessions";
 
-import { toast } from "@heroui/react";
+import { Alert, toast } from "@heroui/react";
 import { useEffect, useState } from "react";
 
 import { useSessions } from "../../hooks/use-sessions";
@@ -70,9 +70,14 @@ export function SessionsBody({
         onSourceChange={sessions.setSource}
       />
       {sessions.partial ? (
-        <div className="bg-warning/10 text-warning border-warning/20 rounded-2xl border px-3 py-2 text-xs">
-          会话记录超过整读上限，当前仅显示最新部分；缩小时间范围可看到更完整的窗口。
-        </div>
+        <Alert status="warning">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Description>
+              会话记录超过整读上限，当前仅显示最新部分；缩小时间范围可看到更完整的窗口。
+            </Alert.Description>
+          </Alert.Content>
+        </Alert>
       ) : null}
       <SessionsSummaryCards
         loading={sessions.loading}

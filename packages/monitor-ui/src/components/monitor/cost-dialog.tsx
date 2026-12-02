@@ -128,7 +128,7 @@ export function CostDialog({
                       cost: "成本",
                       credits: "积分",
                     }}
-                    minClassName="min-w-[28rem]"
+                    minClassName="min-w-112"
                     rows={costRanked.map((entry) => ({
                       id: entry.model,
                       label: entry.model,
@@ -159,7 +159,7 @@ export function CostDialog({
                       cost: "成本",
                       credits: "积分",
                     }}
-                    minClassName="min-w-[28rem]"
+                    minClassName="min-w-112"
                     rows={sourceRows.map((entry) => ({
                       id: entry.source,
                       label: sourceDisplayLabel(entry.source),
