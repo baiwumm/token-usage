@@ -43,8 +43,9 @@ Supabase Postgres（token_* 表，RLS 全拒客户端角色）
 要点：
 
 - **仓库布局**：pnpm workspace — `apps/web`（上图除采集机外的全部）、`packages/cli`（npm 包
-  `tokenusage-cli`）、`packages/monitor-ui`（桌面端与 CLI 查看器共用监控 UI）、`apps/landing`
-  （营销首页 + `/docs` 的静态官方站）、`apps/desktop`（Tauri 托盘工具）。
+  `tokenusage-cli`；来源解析器逐批迁入 `src/parsers/`）、`packages/monitor-ui`（桌面端与 CLI
+  查看器共用监控 UI）、`apps/landing`（营销首页 + `/docs` 的静态官方站）、`apps/desktop`
+  （Tauri 托盘工具）。
 - **契约层与内部接口分离**：`/api/functions/token-usage-*` 逐字冻结（`docs/cli-contract.md`），
   仪表盘自有需求走 `/api/app/*`，两者不得互相污染。
 - **实例天然隔离**：CLI 只向配对实例上报（base URL + 该实例签发的设备令牌），route.ts 用自己
@@ -211,14 +212,5 @@ woff2 子集字体，站名改为中文时卡片回退默认词标。
    `docs/sources-capture-audit.md`）。
 5. **`deep_thinker` 成就**：reasoning 覆盖率低于 50% 门槛，阈值草案保留在
    `docs/achievements-plan.md` §2.3，覆盖率提升后复议。
-6. **采集侧尾行/截断加固（后续）**：2026-11-21/22 已把 `parseClaudeFile` / kimi /
-   kimi-code / workbuddy（JSONL 合计 pass）/ codebuddy / copilot 六个「readline 续读 +
-   post-stat size 提交」的增量解析器统一到 codex 的完整行边界提交纪律
-   （`physicalJsonlRecords` + committed offset，copilot 另加开档 size 读窗钳制替代其
-   post-drain 重 stat 取巧；回归测试 `packages/cli/test/rollout-tail-cursor.test.js`）。
-   遗留：pi-like（`parsePiLikeIncremental`，自带 `min(lastCompleteOffset, postStat.size)`
-   半纪律，连同其 postStat.ino 轮转瑕疵）与若干未逐一分类的 readline 站点，待同模式转换。
-   来源接线完整性测试见 `packages/cli/test/sync-source-wiring.test.js`。
-
 已完成的 macOS / Linux 调度验证、demo 实例、生产域名迁移与远端定价 overlay 已移出当前待办，
 归档见 [`docs/archive/rewrite-plan-2026-12.md`](archive/rewrite-plan-2026-12.md)。
