@@ -181,8 +181,12 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
   域名 / HTTPS 配置里开启，仓库代码无法替代；
 - **缓存头**：`/_next/static/*` 一年 `immutable`（文件名带内容哈希，安全）；其余资源与
   HTML 不设长缓存，重新部署即时生效。`/api/search` 是静态导出的无扩展名 JSON 文件，
-  显式固定 `Content-Type: application/json; charset=utf-8` 与 `max-age=0, must-revalidate`，
-  避免托管方按扩展名回退成 `application/octet-stream`。`headers` / `redirects` 的 `source`
+  `edgeone.json` 对它显式固定 `Content-Type: application/json; charset=utf-8` 与
+  `max-age=0, must-revalidate`。**已知外观性限制（2026-12-02 操作者拍板接受）**：
+  EdgeOne 上该路径实际由 COS 静态回源（响应带 `x-cos-*` 头），平台 headers 配置不改写
+  回源对象的 Content-Type，线上实测仍返回 `application/octet-stream`；fumadocs 客户端
+  只解析 body 不看 MIME（实测 body 为合法 JSON），功能零影响，若要在 EdgeOne 修正需
+  控制台规则引擎覆盖回源头或上边缘函数。`headers` / `redirects` 的 `source`
   是 URL 路径通配符（`*` 不是文件 glob）；
 - 本项目一律走 Git 连接构建；「直接上传 `out/`」没有构建步骤，安装/构建/输出目录三项
   无意义，不作为部署路径。

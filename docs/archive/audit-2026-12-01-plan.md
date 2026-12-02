@@ -1,8 +1,8 @@
 # 2026-12-01 审计修复与演进开发任务计划
 
-- **关联审计报告**：[`docs/audit-2026-12-01.md`](./audit-2026-12-01.md)
+- **关联审计报告**：[`audit-2026-12-01.md`](./audit-2026-12-01.md)（同在本归档目录）
 - **基线提交**：`30185d4`
-- **当前状态**：审计计划 43 / 43 与 D7 React Hook 单测装置均已完成；2026-12-02 验收调整已回写（见「验收调整记录」）；「已明确暂缓的非阻塞项」三条亦已于 2026-12-02 全部收口（T2.2 `483c316`、T3.14 `6b581e6`、T3.10 `b855e56`）；剩余仅操作者运行时/环境待办（见「剩余待办」）；仅本地提交，尚未推送
+- **当前状态**：**全部闭环**——43/43 主线 + D7 测试装置 + 2026-12-02 验收调整 + 三条暂缓项收口（`483c316` / `6b581e6` / `b855e56`）+ 操作者运行时/环境待办六项全部完成（2026-12-02，Grok Q5 因操作者不使用 Grok Build 拍板关闭、EdgeOne MIME 拍板接受现状）；本计划与审计报告已于 2026-12-02 归档至 `docs/archive/`
 
 ---
 
@@ -312,11 +312,11 @@
 ### 操作者运行时 / 环境待办
 
 - [x] **推送 main**（2026-12-02）：审计批次 + 操作者并发 2 笔 + 3 笔 CI 修复（web/landing og lint 分叉）已推送；CI run `46848707253` 全绿（verify 链路 / rust-gate / windows-cli）。
-- [x] **部署 EdgeOne 后复查**（2026-12-02）：安全响应头全部生效（nosniff / Referrer-Policy / X-Frame-Options / HSTS / Permissions-Policy）；`GET /api/search` MIME 仍为 `application/octet-stream`——响应带 `x-cos-*` 头，该路径命中 COS 静态回源，`edgeone.json` 的 headers 不作用于它；MIME 修正需平台侧路由调整（fumadocs 客户端只解析 body，可接受现状）——**MIME 是否继续追、留操作者拍板**。
+- [x] **部署 EdgeOne 后复查**（2026-12-02）：安全响应头全部生效（nosniff / Referrer-Policy / X-Frame-Options / HSTS / Permissions-Policy）；`GET /api/search` MIME 仍为 `application/octet-stream`——响应带 `x-cos-*` 头，该路径命中 COS 静态回源，`edgeone.json` 的 headers 不作用于它；fumadocs 客户端只解析 body 不看 MIME，功能零影响。**拍板（2026-12-02）：接受现状**，已在 `apps/landing/README.md` 记为已知外观性限制。
 - [x] **执行 Supabase 新迁移**（2026-12-02，Agent 代执行）：三条全部幂等重放通过。`revoke_recent_tables` 为本次实际落地（三表 RLS on、anon/authenticated/public 零授权、service_role 满 7 项，REST service key 200）；`avatars_mime_allowlist` 与 `badge_label_unique` 执行前已处于目标态（bucket MIME 三格式、唯一索引同定义，预检零重复非空 label），幂等重放无副作用。附注：`.env.local` 的 publishable key 已在网关失效（401），但本项目浏览器零直连、线上仅用 secret key，不影响产品。
 - [x] **Rust 门禁**（2026-12-02）：CI rust-gate 在推送验证轮连续全绿（`cargo test --locked` + `cargo clippy --locked -D warnings` 于 ubuntu runner），本机 ring/MSVC 阻塞不再构成依赖。
 - [x] **Desktop 运行时验收**（2026-12-02，操作者确认通过）：CSP / 托盘 / 看门狗 / 60s 轮询 / 分享按钮与热力图 Tooltip。
-- [ ] **Grok Q5**：确认 Grok CLI 在 Windows 上是否经 `cmd.exe /C` 调用 `grok-hook.js`。在确认前维持现状，不改该 Hook。
+- [x] **Grok Q5**（2026-12-02 拍板关闭）：操作者确认**不使用 Grok Build**——该集成 opt-in（init 不选 grok 即不注册），现状维持、不改 Hook；后续若启用 Grok Build 采集再验证其 Windows hook 执行模型（是否经 `cmd.exe /C`）。
 
 ### 已明确暂缓的非阻塞项（2026-12-02 已全部收口）
 
@@ -395,3 +395,4 @@
 | 2026-12-02 | T2.2 遗留 | `483c316` | 全仓 pnpm verify 全绿；受手工改动 7 文件定向 96 测试过 | tests 纳入 ESLint 门禁：77 文件、--fix 3634 条 + 手工 14 条清零 |
 | 2026-12-02 | T3.14 遗留 | `6b581e6` | monitor-ui tsc + 203 测试（新增 2）/ 全仓 pnpm verify 全绿 | dedupeQueue 无变更备忘 + hourStartMs/endedAtMs 预计算；内容相等替代 (mtime,size) 零契约变更 |
 | 2026-12-02 | T3.10 遗留 | `b855e56` | device-identity 10 过 / 全仓 pnpm verify 全绿（CLI 518 pass + 1 skip） | machine-id 新铸写入接入 config.json.lock；收编并发新铸 id；该提交另捎带操作者同窗进行的 stepfun 暗色图标接线（操作者确认无需拆分） |
+| 2026-12-02 | 操作者待办闭环 | `ac06b9b` 等 | CI run 46848707253 全绿；迁移 SQL+REST 双层验证 | 推送 / EdgeOne 复查 / Supabase 三迁移 / Rust 门禁（CI 代跑）/ Desktop 验收 五项闭环；Grok Q5 与 EdgeOne MIME 同日拍板关闭，计划归档 |
