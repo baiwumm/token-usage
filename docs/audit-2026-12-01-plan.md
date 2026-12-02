@@ -2,7 +2,7 @@
 
 - **关联审计报告**：[`docs/audit-2026-12-01.md`](./audit-2026-12-01.md)
 - **基线提交**：`30185d4`
-- **当前状态**：审计计划 43 / 43 与 D7 React Hook 单测装置均已完成；2026-12-02 验收调整已回写（见「验收调整记录」）；剩余为操作者运行时/环境待办与已明确暂缓项（见「剩余待办」）；仅本地提交，尚未推送
+- **当前状态**：审计计划 43 / 43 与 D7 React Hook 单测装置均已完成；2026-12-02 验收调整已回写（见「验收调整记录」）；「已明确暂缓的非阻塞项」三条亦已于 2026-12-02 全部收口（T2.2 `483c316`、T3.14 `6b581e6`、T3.10 `b855e56`）；剩余仅操作者运行时/环境待办（见「剩余待办」）；仅本地提交，尚未推送
 
 ---
 
@@ -116,7 +116,7 @@
 - [x] **T2.2** `[P1-11]` 拆分全仓 `lint` 与 `lint:fix`，收紧 CI 静态门禁（2026-12-01，`4d11e4b`）
   - **涉及文件**：`apps/{web,landing,desktop}/package.json`、`packages/monitor-ui/package.json`、各包 `eslint.config.mjs`
   - **要点**：`lint` 脚本去掉 `--fix`，新增 `lint:fix` 供本地使用；清零现有 lint warning 后启用 `--max-warnings=0`；评估将 `apps/web/tests/` 纳入 lint。
-  - **完成记录**：已落地。四包 `lint` = `eslint . --max-warnings=0`（存量即为零告警，直接全绿），新增 `lint:fix`。**tests 纳入评估结论：暂不纳入**——`apps/web/tests/` 实测 1950 条告警（1931 可自动修复），纳入需大面积重排测试文件（与「lint --fix 重排使 patch 失配」已知坑冲突），留作独立任务。`pnpm verify` 全绿。
+  - **完成记录**：已落地。四包 `lint` = `eslint . --max-warnings=0`（存量即为零告警，直接全绿），新增 `lint:fix`。**tests 纳入评估结论：暂不纳入**——`apps/web/tests/` 实测 1950 条告警（1931 可自动修复），纳入需大面积重排测试文件（与「lint --fix 重排使 patch 失配」已知坑冲突），留作独立任务。`pnpm verify` 全绿。**遗留项已于 2026-12-02 收口**（`483c316`）：`tests/*` 移出 globalIgnores，77 文件纳入门禁，`--fix` 清 3634 条 + 手工收尾 14 条，全仓 verify 全绿。
 
 - [x] **T2.3** `[P1-12, P1-13]` 补齐 3 张新表 `REVOKE/GRANT` 迁移并治理非幂等迁移防误重放（2026-12-01，`8b38dac`）
   - **涉及文件**：`supabase/migrations/20261201000000_revoke_recent_tables.sql`（新建）、`supabase/migrations/20261024000002_storage_avatars_optional.sql`、`AGENTS.md`、`README.md`、`README.zh-CN.md`、`docs/deploy-guide.md`、`apps/landing/src/content/docs/start.mdx`
@@ -318,11 +318,14 @@
 - [ ] **Desktop 运行时验收**：CSP 下首帧主题 / pricing overlay / updater；托盘周期与立即同步联动、看门狗、导出对话框；隐藏托盘 60s 轮询与通知前补拉；分享按钮与热力图 Tooltip 视觉。
 - [ ] **Grok Q5**：确认 Grok CLI 在 Windows 上是否经 `cmd.exe /C` 调用 `grok-hook.js`。在确认前维持现状，不改该 Hook。
 
-### 已明确暂缓的非阻塞项
+### 已明确暂缓的非阻塞项（2026-12-02 已全部收口）
 
-- [ ] **T3.10 遗留**：`machine-id.js` 完整加锁串行化因同步 / 异步锁面不一致暂缓，当前保留毫秒级窗口；如需彻底收口另立任务。
-- [ ] **T2.2 遗留**：`apps/web/tests/` 暂未纳入 ESLint；历史告警量较大，留作独立任务。
-- [ ] **T3.14 遗留**：monitor-ui 按 `(mtime, size)` 跳过无变更队列全量解析、`hourStartMs` / `endedAtMs` 预计算尚未实现；T5.1 只重构 CLI 解析器，未覆盖这两项。
+- [x] **T3.10 遗留**：`machine-id.js` 完整加锁串行化（2026-12-02，`b855e56`）
+  - `getOrCreateMachineId` 改 async，新铸写入走 `updateJsonLocked` 共用 `config.json.lock`，读-合并-写跨进程不可分；锁内收编并发新铸 id 而非覆盖，seed 镜像跟随；device-login / sync 两调用方补 `await`；device-identity 测试 8→10（含持锁等待、收编两条新用例）。
+- [x] **T2.2 遗留**：`apps/web/tests/` 纳入 ESLint（2026-12-02，`483c316`）
+  - `tests/*` 移出 globalIgnores，77 文件纳入 `--max-warnings=0`；`--fix` 清 3634 条格式告警，手工收尾 14 条（type import 组序 / 同组空行 / no-console 逐行注记 / 未用变量）；受手工改动 7 文件定向 96 测试过。
+- [x] **T3.14 遗留**：monitor-ui 队列无变更跳过全量解析 + 行级时间预计算（2026-12-02，`6b581e6`）
+  - `dedupeQueue` 单条目 (text → rows) 备忘：无变更轮询趟次复用上次解析并保留定价 WeakMap；`QueueBucketRow.hourStartMs` / `SessionRow.endedAtMs` 解析期一次预计算，~20 个窗口/折叠趟次读数值属性，手工行经 `rowStartMs` / `sessionEndedMs` 回退 `Date.parse`。以内容相等判定替代 (mtime, size)——零契约变更且不漏判。
 
 ---
 
@@ -389,3 +392,6 @@
 | 2026-12-02 | 验收调整 | `2cf4fd9` | 全仓 pnpm verify 全绿（Web 839 / monitor-ui 212 / desktop 7） | StepCode 采集、会话分析与 step-5 定价；来源总数 52 |
 | 2026-12-02 | 验收调整 | `cbe24a2` | 全仓 pnpm verify 全绿（Web 839） | 移除首页模型筛选；旧 model URL 自动清理 |
 | 2026-12-02 | 验收调整 | `0031dcb` | 全仓 pnpm verify 全绿（Web 839 / CLI 516 pass + 1 skip / Landing 14 / monitor-ui 201 / desktop 7）；cargo fmt 通过；Rust test/clippy 被 ring/MSVC 阻塞 | 移除订阅限额与上下文诊断卡片；保留 CLI status --limits |
+| 2026-12-02 | T2.2 遗留 | `483c316` | 全仓 pnpm verify 全绿；受手工改动 7 文件定向 96 测试过 | tests 纳入 ESLint 门禁：77 文件、--fix 3634 条 + 手工 14 条清零 |
+| 2026-12-02 | T3.14 遗留 | `6b581e6` | monitor-ui tsc + 203 测试（新增 2）/ 全仓 pnpm verify 全绿 | dedupeQueue 无变更备忘 + hourStartMs/endedAtMs 预计算；内容相等替代 (mtime,size) 零契约变更 |
+| 2026-12-02 | T3.10 遗留 | `b855e56` | device-identity 10 过 / 全仓 pnpm verify 全绿（CLI 518 pass + 1 skip） | machine-id 新铸写入接入 config.json.lock；收编并发新铸 id；该提交另捎带操作者同窗进行的 stepfun 暗色图标接线（操作者确认无需拆分） |
