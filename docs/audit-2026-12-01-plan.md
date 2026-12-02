@@ -27,8 +27,8 @@
 | **Phase 2** | P1 数据一致性、CI/迁移防线与核心文档止误 | 6 | 6 | ✅ 完成 |
 | **Phase 3** | P2 稳定性、性能与边界缺陷 | 15 | 14 | 进行中（仅 T3.4 待 D1） |
 | **Phase 4** | 全仓文档同步、P3 清理与测试补齐 | 4 | 3 | 进行中（T4.2 待 D3） |
-| **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 0 | 待开始 |
-| **合计** | | **43** | **36** | **36 / 43** |
+| **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 1 | 进行中 |
+| **合计** | | **43** | **37** | **37 / 43** |
 
 ---
 
@@ -252,10 +252,10 @@
 
 ## Phase 5 — 架构演进与行业借鉴高 ROI 新功能（按需立项推进）
 
-- [ ] **T5.1** `[架构重构]` 渐进拆分 `packages/cli/src/lib/rollout.js` 为 `parsers/<source>.js`
+- [x] **T5.1** `[架构重构]` 渐进拆分 `packages/cli/src/lib/rollout.js` 为 `parsers/<source>.js`（2026-12-02，`57e8cf7`）
   - **涉及文件**：`packages/cli/src/lib/rollout.js`、`packages/cli/src/parsers/`（新建）
   - **要点**：按工具分批拆出独立解析模块 + 共享存在性门控；所有 JSONL 解析器统一接入 `physicalJsonlRecords` 并传入 `maxRecordBytes`（如 16–32 MiB），替换残余 `readline` 与同步 `readFileSync`；收口无界 cursor 集合；每批迁移保持 `test/sync-source-wiring.test.js` 与全量 CLI 测试全绿。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。Command Code 解析器迁入 `parsers/command-code.js`，DSH JSON 切片、时间/数值工具与来源存在性门控分别沉到 `parsers/dsh-json.js`、`parsers/shared.js`、`parsers/source-presence.js`；新增 `physicalJsonlLines`，rollout 的 JSONL 站点统一 `physicalJsonlRecords` / `physicalJsonlLines` 且默认 `maxRecordBytes=32 MiB`，移除残余 `readline` 与 Kiro JSONL 同步整读；Pi-like、Grok、Claude/Pi/Droid cwd、Kiro、Craft、Copilot migration 等路径统一完整行边界。新增 Command Code 回归测试，来源接线与全量 CLI 测试保持全绿；rewrite-plan 与归档同步。
 
 - [ ] **T5.2** `[新来源 P0]` 新增高人气本地来源解析器：`qwen`、`amp`、`warp`
   - **涉及文件**：`packages/cli/src/parsers/`（或 `rollout.js`）、`packages/cli/src/commands/sync.js`、`apps/web/src/lib/sources.ts`、`packages/monitor-ui/src/lib/source-logos.ts`、对应品牌图标与文档
@@ -332,3 +332,4 @@
 | 2026-12-02 | T4.1 | `75e63c1` | CLI help 冒烟 / 相对链接检查 / 全仓 pnpm verify 全绿 | 全仓文档同步；D6 真实备案号与 demo 项目 ID 保持现状 |
 | 2026-12-02 | T4.3 | `2c97b27` | 全仓 pnpm verify 全绿 | P3 死代码/依赖/配置/UI 规范清理；按操作者要求仅本地提交不推送 |
 | 2026-12-02 | T4.4 | `d100fbc` | 全仓 pnpm verify 全绿 | Web/CLI/Landing 测试补齐；D7 hook 测试装置仍待决策 |
+| 2026-12-02 | T5.1 | `57e8cf7` | 全仓 pnpm verify 全绿 | 解析器首批拆分 + JSONL 读取统一；仅本地提交不推送 |
