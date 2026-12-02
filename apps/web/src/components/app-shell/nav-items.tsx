@@ -26,7 +26,7 @@ import { usePathname } from "next/navigation";
 import { NAV_COPY, NAV_ITEMS } from "@/lib/copy/nav";
 import { useLocale } from "@/lib/copy/locale";
 
-const NAV_ICONS = {
+export const NAV_ICONS = {
   dashboard: Display,
   sessions: ListUl,
   projects: Folder,

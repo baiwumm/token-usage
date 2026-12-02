@@ -11,11 +11,13 @@ import { cn, toast } from "@heroui/react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   useCallback,
+  useEffect,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
 
+import { CommandPalette } from "./command-palette";
 import {
   getCollapsedServerSnapshot,
   getCollapsedSnapshot,
@@ -52,6 +54,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCommandOpen((open) => !open);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const toggleCollapsed = useCallback(() => {
     setCollapsedPreference(!getCollapsedSnapshot());
@@ -130,6 +146,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             collapsed={collapsed}
             copy={copy}
             title={pageTitle}
+            onOpenCommandPalette={() => setCommandOpen(true)}
             onOpenMenu={() => setMenuOpen(true)}
             onToggleCollapsed={toggleCollapsed}
           />
@@ -149,6 +166,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         profile={profile}
         onOpenChange={setMenuOpen}
         onRequestSignOut={requestSignOut}
+      />
+
+      <CommandPalette
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        onRequestSignOut={() => {
+          setCommandOpen(false);
+          setSignOutOpen(true);
+        }}
       />
 
       <SignOutDialog

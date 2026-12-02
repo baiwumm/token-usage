@@ -907,7 +907,8 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
     会话（`signOut({ scope: "local" })`：supabase-js 默认 global 会吊销该账号的全部会话，与
     「退出登录」的字面语义不符；CLI 走设备令牌，不受影响）。导航项：仪表盘、
     Sessions、项目、采集记录、年度回顾、模型定价、成就、设置；Sessions 位于仪表盘之后，使用 `ListUl`
-    图标，模型定价使用 `Wallet` 图标。
+    图标，模型定价使用 `Wallet` 图标。顶栏搜索按钮与 `Cmd/Ctrl+K` 打开命令面板：输入过滤页面与操作，
+    方向键移动、Enter 执行、Esc 关闭；列表复用 HeroUI `ListBox`，空态与屏幕阅读器标签齐全。
   - 侧栏用户块与顶栏问候语共用 `useProfile()`；profile 存在单例 store
     （`stores/profile-store.ts`）而非 hook 局部 state。`AppShell` 由各页面各自组合、菜单切换会
     整体重挂载，store 让头像 / 名称 / 邮箱直接命中缓存，不重放占位，也不重复请求
