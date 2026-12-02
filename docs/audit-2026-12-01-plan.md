@@ -27,8 +27,8 @@
 | **Phase 2** | P1 数据一致性、CI/迁移防线与核心文档止误 | 6 | 6 | ✅ 完成 |
 | **Phase 3** | P2 稳定性、性能与边界缺陷 | 15 | 14 | 进行中（仅 T3.4 待 D1） |
 | **Phase 4** | 全仓文档同步、P3 清理与测试补齐 | 4 | 3 | 进行中（T4.2 待 D3） |
-| **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 3 | 进行中 |
-| **合计** | | **43** | **39** | **39 / 43** |
+| **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 4 | 进行中 |
+| **合计** | | **43** | **40** | **40 / 43** |
 
 ---
 
@@ -267,10 +267,10 @@
   - **要点**：零新依赖使用 HeroUI 原生控件实现搜索式多选（展示 Token 量与占比、归并厂商前缀变体），并在 Hero KPI 补充「较上一周期 ±X%」环比徽章；兼顾切换周期防卡顿（`startTransition`）。
   - **完成记录**：已落地。Dashboard 面 summary/daily/hourly/monthly/heatmap/model-breakdown/dashboard 新增 `source` / `model` 多选滤镜；筛选条使用 HeroUI 多选并按来源级联裁剪模型，URL 与缓存键同步；非总计范围拉取上一等长周期并在 Token/成本 KPI 显示 PoP Delta。契约与 UI 规范、golden 测试同步，全仓 `pnpm verify` 全绿。
 
-- [ ] **T5.4** `[Monitor-UI P0]` 桌面端与 `tokenusage start` 接入「订阅限额 + 耗尽 ETA」卡片
-  - **涉及文件**：`packages/monitor-ui/src/lib/limit-pace.ts`（新建）、`packages/monitor-ui/src/components/monitor/`、`packages/cli/src/commands/status.js`
+- [x] **T5.4** `[Monitor-UI P0]` 桌面端与 `tokenusage start` 接入「订阅限额 + 耗尽 ETA」卡片（2026-12-02，`9707c1a`）
+  - **涉及文件**：`packages/monitor-ui/src/lib/limit-pace.ts`（新建）、`packages/monitor-ui/src/components/monitor/`、`packages/monitor-ui/src/hooks/use-usage-limits.ts`、`packages/cli/src/server/guard.js`、`apps/desktop/src-tauri/src/lib.rs`
   - **要点**：直接复用 `tokenusage status --limits --json`，引入纯函数消耗速率与耗尽 ETA 计算，严守「限额不落 Supabase token 表」双平面铁律。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。新增纯函数按同一重置窗口的采样增量或已知窗口长度估算速率与耗尽时间，跨越重置时间不给出伪 ETA；Monitor UI 新增默认关闭的订阅限额卡片，页面可见时每 5 分钟刷新并支持手动刷新。桌面端与本地查看器仅放行固定形态 `status --limits --json`，限额不写 `queue.jsonl`、不上传 Supabase。UI/本地查看器/来源审计文档同步；`pnpm verify` 全绿，`cargo fmt --check` 通过；Rust test/clippy 因本机 `ring` 的 `cl.exe` 构建失败未能执行。
 
 - [ ] **T5.5** `[Web P0]` Web 仪表盘全量用量导出（CSV / JSON）
   - **涉及文件**：`apps/web/src/app/api/app/`、`apps/web/src/components/dashboard/`
@@ -335,3 +335,4 @@
 | 2026-12-02 | T5.1 | `57e8cf7` | 全仓 pnpm verify 全绿 | 解析器首批拆分 + JSONL 读取统一；仅本地提交不推送 |
 | 2026-12-02 | T5.2 | `7bc5840` | 全仓 pnpm verify 全绿 | 新增 Qwen/Amp/Warp 本地来源，来源总数 51；仅本地提交不推送 |
 | 2026-12-02 | T5.3 | `4a4e8bc` | 全仓 pnpm verify 全绿 | 来源/模型级联筛选 + KPI PoP Delta；仅本地提交不推送 |
+| 2026-12-02 | T5.4 | `9707c1a` | pnpm verify 全绿 / cargo fmt 通过 / Rust test、clippy 被本机 ring 编译失败阻塞 | 订阅限额 + 耗尽 ETA 卡片；仅本地提交不推送 |
