@@ -10,6 +10,7 @@ import {
   Gear,
   ListUl,
   Medal,
+  Wallet,
 } from "@gravity-ui/icons";
 import {
   Chip,
@@ -31,6 +32,7 @@ const NAV_ICONS = {
   projects: Folder,
   syncRuns: ClockArrowRotateLeft,
   wrapped: Calendar,
+  pricing: Wallet,
   achievements: Medal,
   settings: Gear,
 } as const;

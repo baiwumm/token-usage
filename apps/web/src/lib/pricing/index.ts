@@ -311,6 +311,94 @@ export type PricingInfo = {
   cache_write: number;
 };
 
+export type PricingCatalogEntry = PricingInfo & {
+  model: string;
+  /** Source-scoped catalog entry, when the rate applies only to one collector. */
+  scope: string | null;
+};
+
+export type PricingCatalogPage = {
+  total: number;
+  limit: number;
+  offset: number;
+  entries: PricingCatalogEntry[];
+};
+
+/** Search the bundled curated + LiteLLM catalog without touching the database. */
+export function listPricingCatalog({
+  query = "",
+  limit = 50,
+  offset = 0,
+}: {
+  query?: string;
+  limit?: number;
+  offset?: number;
+} = {}): PricingCatalogPage {
+  const normalizedQuery = String(query || "")
+    .trim()
+    .toLowerCase()
+    .slice(0, 200);
+  const pageSize = Math.min(100, Math.max(1, Math.trunc(Number(limit) || 50)));
+  const pageOffset = Math.max(0, Math.trunc(Number(offset) || 0));
+  const entries = new Map<string, PricingCatalogEntry>();
+  const add = (model: string, scope: string | null, info: PricingInfo) => {
+    const key = `${scope ?? ""}\0${model}`;
+
+    if (entries.has(key)) return;
+    if (
+      normalizedQuery &&
+      !`${model} ${scope ?? ""} ${info.source ?? ""}`
+        .toLowerCase()
+        .includes(normalizedQuery)
+    ) {
+      return;
+    }
+    entries.set(key, { ...info, model, scope });
+  };
+
+  for (const model of Object.keys(state.mergedCurated.exact)) {
+    add(model, null, getModelPricingInfo(model));
+  }
+  for (const [source, table] of Object.entries(
+    state.mergedCurated.source_exact,
+  )) {
+    for (const model of Object.keys(table)) {
+      add(model, source, getModelPricingInfo(model, { source }));
+    }
+  }
+  for (const [model, rates] of Object.entries(state.litellmPerMillionMap)) {
+    if (entries.has(`\0${model}`)) continue;
+    const input = Number(rates.input) || 0;
+    const output = Number(rates.output) || 0;
+    const cacheRead = Number(rates.cache_read) || 0;
+    const cacheWrite = Number(rates.cache_write) || 0;
+
+    add(model, null, {
+      status: [input, output, cacheRead, cacheWrite].some((value) => value > 0)
+        ? "priced"
+        : "free",
+      source: "litellm",
+      input,
+      output,
+      cache_read: cacheRead,
+      cache_write: cacheWrite,
+    });
+  }
+
+  const sorted = [...entries.values()].sort(
+    (a, b) =>
+      a.model.localeCompare(b.model) ||
+      (a.scope ?? "").localeCompare(b.scope ?? ""),
+  );
+
+  return {
+    total: sorted.length,
+    limit: pageSize,
+    offset: pageOffset,
+    entries: sorted.slice(pageOffset, pageOffset + pageSize),
+  };
+}
+
 // Preserve matcher provenance: a known zero rate is free, a missing model is
 // unpriced. Both return zero dollars, but they mean different things in the UI.
 export function getModelPricingInfo(

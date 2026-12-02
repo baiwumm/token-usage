@@ -29,6 +29,7 @@ import {
   formatPercent,
   formatRelativeTime,
   formatTokens,
+  formatUsdRate,
   type FormatPreferences,
   type FxSnapshot,
 } from "./core";
@@ -50,6 +51,7 @@ interface FormatContextValue {
   formatCredits: (value: unknown) => string;
   formatPercent: (ratio: unknown) => string;
   formatCost: (valueUsd: unknown) => string;
+  formatUsdRate: (valueUsd: unknown) => string;
   formatDuration: (valueMs: unknown) => string;
   formatDate: (
     value: string | Date | null | undefined,
@@ -113,6 +115,7 @@ export function FormatProvider({
       formatCredits: (value) => formatCredits(value, locale),
       formatPercent: (ratio) => formatPercent(ratio, locale),
       formatCost: (valueUsd) => formatCost(valueUsd, preferences, locale, fx),
+      formatUsdRate: (valueUsd) => formatUsdRate(valueUsd, locale),
       formatDuration: (valueMs) => formatDuration(valueMs, locale),
       formatDate: (value, options) =>
         formatDate(value, locale, options, preferences.dateFormat),

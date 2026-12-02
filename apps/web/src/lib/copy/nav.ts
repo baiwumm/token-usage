@@ -8,6 +8,7 @@ export interface NavCopy {
   syncRuns: string;
   settings: string;
   wrapped: string;
+  pricing: string;
   achievements: string;
   device: string;
   newBadge: string;
@@ -48,6 +49,7 @@ export const NAV_COPY: Record<"zh" | "en", NavCopy> = {
     syncRuns: "采集记录",
     settings: "账户设置",
     wrapped: "年度回顾",
+    pricing: "模型定价",
     achievements: "成就",
     device: "设备配对",
     newBadge: "新",
@@ -87,6 +89,7 @@ export const NAV_COPY: Record<"zh" | "en", NavCopy> = {
     syncRuns: "Sync runs",
     settings: "Account settings",
     wrapped: "Wrapped",
+    pricing: "Model pricing",
     achievements: "Achievements",
     device: "Device pairing",
     newBadge: "New",
@@ -129,6 +132,7 @@ export const NAV_ITEMS = [
   // Wrapped shipped on 2026-10-30; the "new" chip had no expiry logic and
   // stayed on permanently. Drop it rather than keep a stale marker.
   { href: "/wrapped", key: "wrapped" },
+  { href: "/pricing", key: "pricing" },
   { href: "/achievements", key: "achievements" },
   // /service-status (nav key "status") was removed on 2026-11-07: the probes
   // re-proved what reaching the page already proved. The instance self-check
