@@ -2,7 +2,7 @@
 
 - **关联审计报告**：[`docs/audit-2026-12-01.md`](./audit-2026-12-01.md)
 - **基线提交**：`30185d4`
-- **当前状态**：审计计划 43 / 43 与 D7 React Hook 单测装置均已完成；仅本地提交，尚未推送
+- **当前状态**：审计计划 43 / 43 与 D7 React Hook 单测装置均已完成；2026-12-02 验收调整已回写（见「验收调整记录」）；剩余为操作者运行时/环境待办与已明确暂缓项（见「剩余待办」）；仅本地提交，尚未推送
 
 ---
 
@@ -196,7 +196,6 @@
   - **要点**：`writeJson` 支持 `{ mode: 0o600 }` 传入 `writeFileAtomic`；`machine-id.js` 改为带锁原子写 `0600`，避免与 `device-login`/`sync` 竞态覆盖 `deviceToken`。
   - **完成记录**：已落地。`writeJson({mode})` + `updateJsonLocked`/`init` 补 0600（存量文件靠 chmod 兜底）；machine-id 改写前重读合并 + tmp(0600) 原子 rename，并发 deviceToken 存活有测试钉住。**注**：完整加锁串行化因同步/异步锁面不一致暂缓（残留毫秒级窗口已在提交信息记录），如需彻底收口另立任务。0600 断言做 POSIX 平台门控（Windows 模拟语义恒 0666）。device-identity 8 测试 + `pnpm verify` 全绿。
 
-- [ ] **T3.11** `[P2-11, P2-12]` 修复调度器引号转义与本地查看器 409 / 优雅退出 / `bytesRead` / 安全响应头
 - [x] **T3.11** `[P2-11, P2-12]` 修复调度器引号转义与本地查看器 409 / 优雅退出 / `bytesRead` / 安全响应头（2026-12-01，`9438b0c`）
   - **涉及文件**：`packages/cli/src/lib/scheduled-task.js`、`packages/cli/src/lib/grok-hook.js`、`packages/cli/src/server/{server,process-bridge,tracker-io,static}.js`、`packages/cli/src/commands/start.js`、`packages/cli/test/`
   - **要点**：① Linux systemd `ExecStart` 加双引号转义，Windows VBS 转义 `"` 并拒绝换行（核实 Grok Hook 宿主）；② `DeviceLoginSession` 冲突改抛 `GuardError(409)`、`viewer.close()` 取消子进程并调用 `server.closeAllConnections?.()`；③ `tracker-io.js` 按 `bytesRead` 切片；④ 补 `Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY` 及 POST `Origin` 校验；⑤ 顺手修 `static.js` `URIError`、超限体 400 与 `TOKENUSAGE_VIEWER_PORT` 范围校验。
@@ -217,7 +216,7 @@
 - [x] **T3.14** `[P2-17, P2-18, P2-19, P2-20]` 修复桌面几何保存与 `monitor-ui` 性能/分页/UI 逻辑缺陷（2026-12-01，`24f5dec`；D2 于 2026-12-02 补完，`feee71b`）
   - **涉及文件**：`apps/desktop/src/hooks/use-window-geometry.ts`、`packages/monitor-ui/src/hooks/{use-monitor,use-sessions,use-notifications,use-cli-latest,use-pairing}.ts`、`packages/monitor-ui/src/transport/http-transport.ts`、`packages/monitor-ui/src/lib/{project-profiles,sessions}.ts`、`packages/monitor-ui/src/components/{monitor,sessions}/*`
   - **要点**：① 修复 `useWindowGeometry` 关闭保存中止、最大化覆写、外接屏丢尺寸与冗余 IPC；② `useMonitor` 用 ref 存 `period` 避免切周期重启轮询、补 `loadSeq` 防竞态、预计算 `hourStartMs`/`endedAtMs`、按文件 `(mtime, size)` 跳过无变更全量解析、按 D2 解决隐藏态通知轮询；③ 修复 `SessionsTable` `pageSize` 分页错位、`useSessions` 跨午夜刷新、`monitor-body` 空态误判、400px 宽度下分享按钮不可达、`repo_hidden` 忽略、热力图筛选 Tooltip 不一致、`SessionsBar` 旋转尺寸与防连点、`csvCell` `\r`、无障碍与查看器文案隔离、`http-transport` URL 校验/`Notification` 守卫/延迟 `revokeObjectURL`。
-  - **完成记录**：**主体已落地**（`24f5dec`，14 文件）。①② 的 period-ref / refreshSeq / profiles-clear、③ 的全部分组件项完成；①② 其余两项**记入遗留**：按 `(mtime, size)` 跳过全量重解析与 `hourStartMs` 预计算（涉及队列解析层较深改动，随 T5.1 解析器重构一并做更稳妥）；use-notifications/use-pairing/use-cli-latest 的 seq 守卫为低竞态面暂缓；查看器「桌面端」文案与系统通知配置隔离项归 T4.1 文档批次；**D2 已补完**（`feee71b`）：窗口可见时 10s 刷新，桌面隐藏到托盘后 60s 低频心跳，查看器隐藏标签页停止；通知判定前快照超过 60s 先补拉一次。monitor-ui 197 测试 + tsc + `pnpm verify` 全绿。**D7 已补完**（`7384ef8`）：新增 window geometry、monitor 轮询/竞态、sessions 跨午夜/分页、notifications 补拉、pairing 取消竞态与 CLI 更新检查 hook 单测。运行时视觉（分享按钮/热力图 tooltip）与 WebView2 隐藏态实测待操作者验收。
+  - **完成记录**：**主体已落地**（`24f5dec`，14 文件）。①② 的 period-ref / refreshSeq / profiles-clear、③ 的全部分组件项完成；①② 其余两项**仍为遗留**：按 `(mtime, size)` 跳过全量重解析与 `hourStartMs` / `endedAtMs` 预计算（T5.1 只重构 CLI 解析器，未覆盖 monitor-ui 队列读取）；use-notifications/use-pairing/use-cli-latest 的 seq 守卫为低竞态面暂缓；查看器「桌面端」文案与系统通知配置隔离项归 T4.1 文档批次；**D2 已补完**（`feee71b`）：窗口可见时 10s 刷新，桌面隐藏到托盘后 60s 低频心跳，查看器隐藏标签页停止；通知判定前快照超过 60s 先补拉一次。monitor-ui 197 测试 + tsc + `pnpm verify` 全绿。**D7 已补完**（`7384ef8`）：新增 window geometry、monitor 轮询/竞态、sessions 跨午夜/分页、notifications 补拉、pairing 取消竞态与 CLI 更新检查 hook 单测。运行时视觉（分享按钮/热力图 tooltip）与 WebView2 隐藏态实测待操作者验收。
 
 - [x] **T3.15** `[P2-21, P2-22, P2-23]` `⚠️ 部分依赖决策 D4` 修复 Landing 体验/SEO/安全头并加固 CI 工作流（2026-12-01；D4 于 2026-12-02 补完，`a0fd8d9`）
   - **涉及文件**：`apps/landing/src/components/landing/{badge-preview,hero,nav-bar,deploy,dashboard-preview,promo-video}.tsx`、`apps/landing/src/lib/badge-url.ts`、`apps/landing/src/app/layout.tsx`、`edgeone.json`、`.github/workflows/{ci,deploy-landing,release-desktop,release-cli}.yml`
@@ -260,7 +259,7 @@
 - [x] **T5.2** `[新来源 P0]` 新增高人气本地来源解析器：`qwen`、`amp`、`warp`（2026-12-02，`7bc5840`）
   - **涉及文件**：`packages/cli/src/parsers/`（或 `rollout.js`）、`packages/cli/src/commands/sync.js`、`apps/web/src/lib/sources.ts`、`packages/monitor-ui/src/lib/source-logos.ts`、对应品牌图标与文档
   - **要点**：接入 Qwen Code CLI、Sourcegraph Amp、Warp Agent 纯本地采集，同步来源展示名、Logo、接线测试与文档。
-  - **完成记录**：已落地。新增 `qwen` JSONL、`amp` thread JSON、`warp` 只读 SQLite 三个本地解析器，支持各自环境变量与常见平台路径、累计差值/去重游标；接入 sync 注册/扫描/汇总、init 展示、Web 与 monitor-ui label/logo 和四端品牌资产，来源总数更新为 51（48 本地 + 3 账户级）。新增解析、幂等与来源接线回归测试，全仓 `pnpm verify` 全绿。
+  - **完成记录**：已落地。新增 `qwen` JSONL、`amp` thread JSON、`warp` 只读 SQLite 三个本地解析器，支持各自环境变量与常见平台路径、累计差值/去重游标；接入 sync 注册/扫描/汇总、init 展示、Web 与 monitor-ui label/logo 和四端品牌资产，来源总数更新为 51（48 本地 + 3 账户级）。新增解析、幂等与来源接线回归测试，全仓 `pnpm verify` 全绿。2026-12-02 后续追加 StepCode 本地来源（`2cf4fd9`），来源总数进一步更新为 52（49 本地 + 3 账户级）。
 
 - [x] **T5.3** `[Web P0]` 仪表盘增加「来源 + 模型」级联多选筛选与 KPI 周期环比（PoP Delta）（2026-12-02，`4a4e8bc`）
   - **涉及文件**：`apps/web/src/components/dashboard/{filter-bar,filters,hero-card,dashboard-client}.tsx`、`apps/web/src/lib/account/`
@@ -290,7 +289,40 @@
 - [x] **T5.8** `[P1 体验增分]` 终端版 `tokenusage wrapped`、Web 端模型定价目录 `/pricing`、趋势图 IQR 裁剪开关与 `Cmd/Ctrl+K` 命令面板（2026-12-02，`9e10501` / `0749695` / `2ad6833` / `8e77570`）
   - **涉及文件**：`packages/cli/src/commands/wrapped.js`（新建）、`apps/web/src/app/pricing/`（新建）、`apps/web/src/components/charts.tsx`、`apps/web/src/components/app-shell/`
   - **要点**：按独立小 PR 分步交付，全部零新依赖、遵循 `docs/ui-spec.md` 与 `AGENTS.md` 命名规范。
-  - **完成记录**：已按四个独立提交落地。① `tokenusage wrapped` 复用本地会话 sidecar 输出年度总量、来源/模型榜单、月度趋势与最忙日，支持 text/json 与原子文件导出，仅含元数据；② `/pricing` 提供 bundled curated + LiteLLM 模型费率搜索目录、分页与窄屏卡片；③ 趋势卡新增默认关闭的 1.5×IQR 离群点 Y 轴裁剪，不改原始数据并报告裁剪数量；④ 应用壳新增 `Cmd/Ctrl+K` 命令面板，支持搜索、方向键、Enter、Esc 与退出登录操作。CLI help/README、导航、SEO、格式 provider、UI 规范与回归测试同步；每个提交前 `pnpm verify` 均全绿。
+  - **完成记录**：已按四个独立提交落地。① `tokenusage wrapped` 复用本地会话 sidecar 输出年度总量、来源/模型榜单、月度趋势与最忙日，支持 text/json 与原子文件导出，仅含元数据；② `/pricing` 提供 bundled curated + LiteLLM 模型费率搜索目录、分页与窄屏卡片；③ 趋势卡新增默认关闭的 1.5×IQR 离群点 Y 轴裁剪，不改原始数据并报告裁剪数量；④ 应用壳新增 `Cmd/Ctrl+K` 命令面板，支持搜索、方向键、Enter、Esc 与退出登录操作。CLI help/README、导航、SEO、格式 provider、UI 规范与回归测试同步；每个提交前 `pnpm verify` 均全绿。2026-12-02 操作者验收调整：顶栏搜索入口与 `Cmd/Ctrl+K` 命令面板已移除（`709756e`），其余三项保留。
+
+---
+
+## 验收调整记录（2026-12-02）
+
+| Commit | 调整 | 结果 |
+| --- | --- | --- |
+| `67489ad` | 公开页热力图保留完整 52 周 / 53 列窗口 | 桌面宽屏不再裁掉年初日期；窄屏仍按周列裁剪 |
+| `f991c22` | `/pricing` 模型搜索输入框改为 `variant="secondary"` | 降低视觉权重，保留搜索能力 |
+| `709756e` | 移除顶栏搜索入口与 `Cmd/Ctrl+K` 命令面板 | 相关组件、文案、测试与 UI 规范同步删除 |
+| `9119fe9` | 仪表盘「导出用量」改为图标按钮 | 保留 CSV / JSON 导出菜单，触发器与 Sessions 一致 |
+| `9ec25d1` | 首页来源筛选补充品牌 Logo | 占位、已选来源与列表项复用 `SourceIcon` |
+| `c1d9ec5` | Landing 功能网格收敛为 9 卡并精简页脚文档入口 | 功能卡 3×3 铺满，页脚保留 4 个主要文档入口 |
+| `2cf4fd9` | 新增 StepCode 本地采集、`/sessions` 会话分析与 `step-5` 定价 | 来源总数 52（49 本地 + 3 账户级）；Web / CLI / monitor-ui 同步 |
+| `cbe24a2` | 移除首页「全部模型」筛选 | 模型 Select、URL 状态、请求/导出接线删除；服务端模型滤镜能力保留 |
+| `0031dcb` | 移除订阅限额与上下文固定开销卡片 | 两张卡片、设置项、hooks、纯函数与 `doctor --context-health` 删除；CLI `status --limits` 保留 |
+
+## 剩余待办
+
+### 操作者运行时 / 环境待办
+
+- [ ] **推送 main**：当前仅本地提交，`main` 领先 `origin/main`；按操作者要求，收到明确推送指令后再执行。
+- [ ] **部署 EdgeOne 后复查**：确认 Node `22.19.0` 被平台接受，`GET /api/search` 返回 `Content-Type: application/json; charset=utf-8`，并核对安全响应头。当前线上 MIME 仍为 `application/octet-stream`，配置尚未部署。
+- [ ] **执行 Supabase 新迁移**：`20261201000000_revoke_recent_tables.sql`、`20261202000000_avatars_mime_allowlist.sql`、`20261202000001_badge_label_unique.sql`。徽章唯一索引若因存量重复非空名称建失败，需先人工确认并处理重复行；迁移不会删改数据。
+- [ ] **Rust 门禁**：在本机可用的 MSVC / `ring` 构建环境或 CI 上重跑 `cargo test --locked` 与 `cargo clippy --locked --all-targets -- -D warnings`。当前本机均被 `ring v0.17.14` 的 `cl.exe` 编译失败阻塞；`cargo fmt --check` 已通过。
+- [ ] **Desktop 运行时验收**：CSP 下首帧主题 / pricing overlay / updater；托盘周期与立即同步联动、看门狗、导出对话框；隐藏托盘 60s 轮询与通知前补拉；分享按钮与热力图 Tooltip 视觉。
+- [ ] **Grok Q5**：确认 Grok CLI 在 Windows 上是否经 `cmd.exe /C` 调用 `grok-hook.js`。在确认前维持现状，不改该 Hook。
+
+### 已明确暂缓的非阻塞项
+
+- [ ] **T3.10 遗留**：`machine-id.js` 完整加锁串行化因同步 / 异步锁面不一致暂缓，当前保留毫秒级窗口；如需彻底收口另立任务。
+- [ ] **T2.2 遗留**：`apps/web/tests/` 暂未纳入 ESLint；历史告警量较大，留作独立任务。
+- [ ] **T3.14 遗留**：monitor-ui 按 `(mtime, size)` 跳过无变更队列全量解析、`hourStartMs` / `endedAtMs` 预计算尚未实现；T5.1 只重构 CLI 解析器，未覆盖这两项。
 
 ---
 
@@ -327,7 +359,7 @@
 | 2026-12-01 | T3.11 | `9438b0c` | scheduled-task 22 / integration 12 / bridge 3 测试 / pnpm verify 全绿 | grok-hook 维持 Q5 待确认未动；systemd 用单引号方案 |
 | 2026-12-01 | T3.12 | `e47d282` | packaging 7 测试 / pnpm verify 复跑全绿（route-guard 端口偶发单跑过） | 门禁挂发布期而非测试期，fresh checkout verify 不受影响 |
 | 2026-12-01 | T3.13 | `40ed48c` | Rust 22 测试 / clippy -D warnings / pnpm verify 全绿 | URL 解析用 tauri::Url 复用零新依赖；运行时行为待操作者验收 |
-| 2026-12-01 | T3.14 | `24f5dec` | monitor-ui 181 测试 / tsc ×2 / pnpm verify 全绿 | 14 文件批量；(mtime,size) 跳过与预计算两项随 T5.1；D2 待确认 |
+| 2026-12-01 | T3.14 | `24f5dec` | monitor-ui 181 测试 / tsc ×2 / pnpm verify 全绿 | 14 文件批量；D2 已于 `feee71b` 补完；(mtime,size) 跳过与预计算两项仍遗留 |
 | 2026-12-01 | T3.15 | `aeb8191` | YAML/JSON 语法 / landing verify / 全仓 pnpm verify 全绿 | D4 的 Node 版本与 /api/search 实测待确认；**按要求仅本地提交不推送，明天续做 T4.1** |
 | 2026-12-02 | T4.1 | `75e63c1` | CLI help 冒烟 / 相对链接检查 / 全仓 pnpm verify 全绿 | 全仓文档同步；D6 真实备案号与 demo 项目 ID 保持现状 |
 | 2026-12-02 | T4.3 | `2c97b27` | 全仓 pnpm verify 全绿 | P3 死代码/依赖/配置/UI 规范清理；按操作者要求仅本地提交不推送 |
@@ -348,3 +380,12 @@
 | 2026-12-02 | T3.15-D4 | `a0fd8d9` | Node 22.19.0 部署构建链路 / landing 14 测试 / 全仓 pnpm verify 全绿 | EdgeOne Node 升级与 `/api/search` JSON MIME；线上部署后头复查待操作者验收；仅本地提交不推送 |
 | 2026-12-02 | T5.6 | `6715861` | 定向 45 测试 / 全仓 pnpm verify 全绿 | reconcile 预览→确认→设备级补传/覆盖/零行撤回；队列与 offset 不变；仅本地提交不推送 |
 | 2026-12-02 | D7 | `7384ef8` | desktop 7 测试 / monitor-ui 211 测试 / 全仓 pnpm verify 全绿 | jsdom + testing-library hook 测试装置与 T1.7/T3.14/T4.4 遗留用例；仅本地提交不推送 |
+| 2026-12-02 | 验收调整 | `67489ad` | Web 定向测试与构建通过 | 公开页热力图保留完整一年窗口 |
+| 2026-12-02 | 验收调整 | `f991c22` | 全仓 pnpm verify 全绿 | 定价搜索输入框改 secondary |
+| 2026-12-02 | 验收调整 | `709756e` | 全仓 pnpm verify 全绿 | 移除顶栏搜索命令面板 |
+| 2026-12-02 | 验收调整 | `9119fe9` | Web verify 全绿 | 仪表盘导出改图标按钮 |
+| 2026-12-02 | 验收调整 | `9ec25d1` | Web verify 全绿 | 来源筛选补充品牌 Logo |
+| 2026-12-02 | 验收调整 | `c1d9ec5` | Landing / Web 验证通过 | 功能网格 9 卡与页脚文档入口收敛 |
+| 2026-12-02 | 验收调整 | `2cf4fd9` | 全仓 pnpm verify 全绿（Web 839 / monitor-ui 212 / desktop 7） | StepCode 采集、会话分析与 step-5 定价；来源总数 52 |
+| 2026-12-02 | 验收调整 | `cbe24a2` | 全仓 pnpm verify 全绿（Web 839） | 移除首页模型筛选；旧 model URL 自动清理 |
+| 2026-12-02 | 验收调整 | `0031dcb` | 全仓 pnpm verify 全绿（Web 839 / CLI 516 pass + 1 skip / Landing 14 / monitor-ui 201 / desktop 7）；cargo fmt 通过；Rust test/clippy 被 ring/MSVC 阻塞 | 移除订阅限额与上下文诊断卡片；保留 CLI status --limits |
