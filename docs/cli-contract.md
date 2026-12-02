@@ -463,6 +463,10 @@ Query：`from`、`to`（ISO 瞬时，按 `hour_start ∈ [from,to)`）、`limit`
 - **不返回** `total_cost_usd`（成本是读取时派生，不参与对账），也不返回窗口总行数：
   客户端按末页 `buckets.length < limit` 判断翻页结束。
 - `Cache-Control: no-store`（§1.2 默认），无 ETag；`limit=0` 等非法值按上表钳制，不报错。
+- `tokenusage reconcile --fix` 是**客户端显式校准路径**，不新增或修改本端点：先预览差异，
+  交互确认（非交互会话需 `--yes`）后复用 §2.4 的设备令牌 ingest，仅对令牌所属设备执行
+  last-wins upsert；`server_only` 通过同键零行撤回。队列与上传 offset 不改，模型归属不变，
+  `align-unknown` 不启用。写入前在 `sync.lock` 下重读两端，写入后重新对账验证。
 
 ### 2.14 `GET /api/app/data-version`（仅浏览器会话｜Dashboard 面）
 

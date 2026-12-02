@@ -83,3 +83,14 @@ test("every spec-backed command routes typos through the shared parser", () => {
     );
   }
 });
+
+test("reconcile help documents the opt-in calibration flags", () => {
+  const command = COMMANDS.find((entry) => entry.name === "reconcile");
+  const { parseArgs } = require("../src/commands/reconcile");
+  const documented = documentedFlags(command);
+
+  assert.equal(documented.has("--fix"), true);
+  assert.equal(documented.has("--yes"), true);
+  assert.equal(parseArgs(["--fix", "--yes"]).fix, true);
+  assert.equal(parseArgs(["--fix", "--yes"]).yes, true);
+});

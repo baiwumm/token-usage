@@ -52,7 +52,7 @@ people's. A stranger can request a pairing code, but without an account they can
 | `tokenusage device-login` | Device flow: print a `user_code`, approve it at `/device`, store the device token |
 | `tokenusage sync` | Parse local AI tool logs → upload hourly buckets + session metadata |
 | `tokenusage upload` | Flush the local queue without scanning sources |
-| `tokenusage reconcile` | Read-only check: local `queue.jsonl` last-wins baseline vs. this device's cloud buckets, compared per `(hour_start, source, model, project_key)`. Exits 1 on drift |
+| `tokenusage reconcile` | Read-only check by default; optional `--fix` previews and calibrates this device's drifted rows after confirmation. Compared per `(hour_start, source, model, project_key)`; exits 1 on drift |
 | `tokenusage pause` / `resume` | Pause/resume automatic collection — scheduled task, hooks and `--watch` all go quiet; manual `sync` still works |
 | `tokenusage status` | Local state: base URL, token, device identity, collection state, queue backlog, last parse/upload times |
 | `tokenusage start` | Serve the monitor UI in the browser from local tracker files (loopback only, one-off URL token, Ctrl+C to stop) |
@@ -120,7 +120,7 @@ Available `--source` ids are listed by `tokenusage sync --help`.
 | Command | Flags |
 | --- | --- |
 | `upload` | `--drain` / `--force` (raise batch limits, ignore cooldown), `--json` |
-| `reconcile` | `--days <n>` (default 7, max 366), `--from` / `--to` (UTC calendar days, inclusive), `--limit <n>` (1–2000), `--json` |
+| `reconcile` | `--days <n>` (default 7, max 366), `--from` / `--to` (UTC calendar days, inclusive), `--limit <n>` (1–2000), `--json`, `--fix`, `--yes` |
 | `status` | `--diagnostics`, `--json`, `--light`, `--limits` (vendor quota panels; reads local credentials and calls vendor APIs), `--no-spinner`, `--probe-keychain` / `--probe-keychain-details` (macOS) |
 | `doctor` | `--json`, `--out <file>`, `--base-url <url>`, `--context-health` (opt-in local-only fixed-context token estimate) |
 | `diagnostics` | `--out <file>`, `--compact` / `--pretty` |
@@ -145,6 +145,8 @@ tokenusage reconcile                     # last 7 days
 tokenusage reconcile --days 30           # last 30 days (max 366)
 tokenusage reconcile --from 2026-10-25 --to 2026-10-31   # UTC calendar days, --to inclusive
 tokenusage reconcile --json              # structured drift details for scripts/dashboards
+tokenusage reconcile --fix               # preview, then ask before applying
+tokenusage reconcile --fix --yes         # non-interactive apply after reviewing the preview
 ```
 
 - The baseline is exactly what `sync` / `upload` would send: the whole `queue.jsonl` reduced by
@@ -154,6 +156,12 @@ tokenusage reconcile --json              # structured drift details for scripts/
   key, different values, with per-field `local → cloud` differences). Any of them exits `1`.
 - Local buckets after the `queue.state.json` offset are reported as **pending**: listed
   separately, not counted as drift, and they do not trigger exit code `1`.
+- `--fix` is opt-in. It previews the exact row count, asks for confirmation (or requires
+  `--yes` in non-interactive sessions), then uses the existing device-token ingest endpoint to
+  re-upload local rows, overwrite mismatches and zero-withdraw server-only rows. It never
+  rewrites `queue.jsonl`, moves `queue.state.json`, or changes model attribution; pending rows
+  stay pending. The command re-reads both sides under `sync.lock` before writing and verifies
+  the result afterward.
 
 ## `sync --watch`: resident reporting
 

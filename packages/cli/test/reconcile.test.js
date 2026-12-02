@@ -172,6 +172,59 @@ function fakeServer(rows, { status = 200, deviceId = "dev-1", hooks = [] } = {})
   return { fetchImpl, calls, sorted };
 }
 
+function fakeFixServer(rows, { deviceId = "dev-1", ingestStatus = 200, ingestBody = null, hooks = [] } = {}) {
+  const stored = [...rows];
+  const calls = [];
+  const keyOf = (row) => JSON.stringify([
+    row.hour_start,
+    row.source,
+    row.model,
+    typeof row.project_key === "string" ? row.project_key : "",
+  ]);
+  const fetchImpl = async (url, init) => {
+    const parsed = new URL(url);
+    calls.push({ url: parsed, init });
+    hooks.forEach((hook) => hook(parsed, init, calls.length));
+    if (init.method === "POST") {
+      const body = JSON.parse(init.body);
+      if (ingestStatus >= 200 && ingestStatus < 300) {
+        for (const row of body.hourly || []) {
+          const key = keyOf(row);
+          const index = stored.findIndex((existing) => keyOf(existing) === key);
+          const next = {
+            ...row,
+            conversations: row.conversations ?? row.conversation_count ?? 0,
+          };
+          if (index >= 0) stored[index] = { ...stored[index], ...next };
+          else stored.push(next);
+        }
+      }
+      return response(ingestStatus, ingestBody || {
+        inserted: (body.hourly || []).length,
+        skipped: 0,
+        upload_scope: "private",
+      });
+    }
+    const offset = Number(parsed.searchParams.get("offset") || 0);
+    const limit = Math.min(Math.max(Number(parsed.searchParams.get("limit") || 1000), 1), 2000);
+    const sorted = [...stored].sort(
+      (a, b) =>
+        a.hour_start.localeCompare(b.hour_start) ||
+        a.source.localeCompare(b.source) ||
+        a.model.localeCompare(b.model),
+    );
+    return response(200, {
+      from: parsed.searchParams.get("from"),
+      to: parsed.searchParams.get("to"),
+      device_id: deviceId,
+      limit,
+      offset,
+      buckets: sorted.slice(offset, offset + limit),
+    });
+  };
+  return { fetchImpl, calls, rows: stored };
+}
+
 function run(argv, options = {}) {
   return cmdReconcile(argv, {
     home: sandbox.home,
@@ -187,9 +240,22 @@ function windowFromArgs(args) {
 
 describe("argument + window parsing", () => {
   test("rejects unknown options and flags without a value", () => {
-    for (const args of [["--bogus"], ["--days"], ["--from"], ["--limit"]]) {
+    for (const args of [["--bogus"], ["--days"], ["--from"], ["--limit"], ["--align-unknown"]]) {
       assert.throws(() => parseArgs(args), (error) => isUsageError(error) && error.exitCode === 2);
     }
+  });
+
+  test("parses the opt-in fix flags and rejects --yes without --fix", () => {
+    assert.deepEqual(parseArgs(["--fix", "--yes"]), {
+      days: null,
+      from: null,
+      to: null,
+      limit: null,
+      json: false,
+      fix: true,
+      yes: true,
+    });
+    assert.throws(() => parseArgs(["--yes"]), (error) => isUsageError(error) && error.code === "USAGE_ERROR");
   });
 
   test("default window is the last 7 days ending now", () => {
@@ -370,6 +436,32 @@ describe("drift classification", () => {
     assert.equal(mismatch.server.total_tokens, 120);
   });
 
+  test("keeps project_key in drift entries and ignores withdrawn zero rows", () => {
+    const localRow = bucket({ project_key: "alpha" });
+    const localKey = JSON.stringify([localRow.hour_start, localRow.source, localRow.model, "alpha"]);
+    const zero = serverRow(bucket({
+      hour_start: "2026-10-31T16:00:00.000Z",
+      source: "grok",
+      model: "grok-build",
+      project_key: "beta",
+      input_tokens: 0,
+      output_tokens: 0,
+      cached_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+      reasoning_output_tokens: 0,
+      total_tokens: 0,
+      conversation_count: 0,
+    }));
+
+    const result = compareBuckets({
+      local: new Map([[localKey, localRow]]),
+      server: new Map([[JSON.stringify([zero.hour_start, zero.source, zero.model, "beta"]), zero]]),
+    });
+
+    assert.equal(result.missing_on_server[0].project_key, "alpha");
+    assert.equal(result.counts.server_only, 0, "an all-zero cloud row is a completed withdrawal");
+  });
+
   test("billable null and 0 are different values; credits compare at 6dp", () => {
     const localRow = bucket({ billable_total_tokens: null });
     const stored = serverRow(localRow, { billable_total_tokens: 0, credits: 1.000001 });
@@ -439,6 +531,7 @@ describe("cmdReconcile", () => {
     assert.equal(request.url.searchParams.get("limit"), "1000");
     assert.equal(request.init.method, "GET");
     assert.equal(request.init.headers.Authorization, `Bearer ${FAKE_DEVICE_TOKEN}`);
+    assert.equal(calls.every((call) => call.init.method === "GET"), true, "default reconcile stays read-only");
   });
 
   test("reports every last-wins row that never reached the cloud and exits 1", async () => {
@@ -562,5 +655,184 @@ describe("cmdReconcile", () => {
       return true;
     });
     assert.equal(calls.length, 0);
+  });
+
+  test("--fix is a no-op when there is no drift", async () => {
+    const row = bucket();
+    writeQueue([row]);
+    const { fetchImpl, calls } = fakeFixServer([serverRow(row)]);
+
+    const summary = await run(["--fix", "--yes", "--json"], {
+      fetchImpl,
+      output: () => {},
+      errorOutput: () => {},
+    });
+
+    assert.equal(summary.fix.status, "not_needed");
+    assert.equal(calls.filter((call) => call.init.method === "POST").length, 0);
+    assert.ok(process.exitCode !== 1);
+  });
+
+  test("--fix previews first and cancellation performs no writes", async () => {
+    writeQueue([bucket()]);
+    const { fetchImpl, calls } = fakeFixServer([]);
+    const out = collect();
+    const err = collect();
+
+    const summary = await run(["--fix", "--json"], {
+      fetchImpl,
+      output: out.write,
+      errorOutput: err.write,
+      confirm: async () => false,
+    });
+
+    assert.equal(summary.fix.status, "cancelled");
+    assert.deepEqual(summary.fix.planned, {
+      missing_on_server: 1,
+      mismatch: 0,
+      server_only: 0,
+      total: 1,
+    });
+    assert.equal(calls.filter((call) => call.init.method === "POST").length, 0);
+    assert.equal(process.exitCode, 1);
+    assert.match(err.text(), /fix_preview/);
+    assert.equal(JSON.parse(out.text()).fix.status, "cancelled");
+  });
+
+  test("--fix --yes uploads local rows, overwrites mismatches and zeroes server-only rows", async () => {
+    const missing = bucket({
+      hour_start: "2026-10-31T14:00:00.000Z",
+      project_key: "alpha",
+      total_tokens: 150,
+      output_tokens: 50,
+    });
+    const mismatch = bucket({
+      hour_start: "2026-10-31T15:00:00.000Z",
+      total_tokens: 80,
+      output_tokens: 30,
+    });
+    const pending = bucket({
+      hour_start: "2026-10-31T17:00:00.000Z",
+      total_tokens: 70,
+      output_tokens: 25,
+    });
+    const serverOnly = bucket({
+      hour_start: "2026-10-31T16:00:00.000Z",
+      source: "grok",
+      model: "grok-build",
+      total_tokens: 10,
+      output_tokens: 10,
+    });
+    const queuePath = writeQueue([missing, mismatch, pending], { uploadedThrough: 2 });
+    const statePath = path.join(sandbox.trackerDir, "queue.state.json");
+    const queueBefore = fs.readFileSync(queuePath, "utf8");
+    const stateBefore = fs.readFileSync(statePath, "utf8");
+    const { fetchImpl, calls } = fakeFixServer([
+      serverRow(mismatch, { total_tokens: 60, output_tokens: 20 }),
+      serverRow(serverOnly),
+      serverRow(pending, { total_tokens: 40, output_tokens: 10 }),
+    ]);
+
+    const out = collect();
+    const summary = await run(["--fix", "--yes", "--json"], {
+      fetchImpl,
+      output: out.write,
+      errorOutput: () => {},
+    });
+
+    const posts = calls.filter((call) => call.init.method === "POST");
+    assert.equal(posts.length, 1);
+    assert.equal(posts[0].url.pathname, "/api/functions/token-usage-ingest");
+    assert.equal(posts[0].init.headers.Authorization, `Bearer ${FAKE_DEVICE_TOKEN}`);
+    const payload = JSON.parse(posts[0].init.body);
+    assert.equal(Object.hasOwn(payload, "device_id"), false, "device scope comes from the token");
+    assert.equal(payload.hourly.length, 3);
+    assert.equal(payload.hourly.some((row) => row.hour_start === pending.hour_start), false);
+    assert.equal(payload.hourly.find((row) => row.hour_start === missing.hour_start).project_key, "alpha");
+    assert.equal(payload.hourly.find((row) => row.hour_start === missing.hour_start).total_tokens, 150);
+    assert.equal(payload.hourly.find((row) => row.hour_start === mismatch.hour_start).total_tokens, 80);
+    assert.equal(payload.hourly.find((row) => row.hour_start === serverOnly.hour_start).total_tokens, 0);
+    assert.equal(summary.status, "ok");
+    assert.equal(summary.drifted, 0);
+    assert.equal(summary.fix.status, "applied");
+    assert.deepEqual(summary.fix.planned, {
+      missing_on_server: 1,
+      mismatch: 1,
+      server_only: 1,
+      total: 3,
+    });
+    assert.equal(summary.fix.uploaded.rows, 3);
+    assert.equal(process.exitCode, 0);
+    assert.equal(fs.readFileSync(queuePath, "utf8"), queueBefore);
+    assert.equal(fs.readFileSync(statePath, "utf8"), stateBefore);
+    assert.equal(JSON.parse(out.text()).fix.status, "applied");
+  });
+
+  test("--fix refuses to guess in a non-interactive session without --yes", async () => {
+    writeQueue([bucket()]);
+    const { fetchImpl, calls } = fakeFixServer([]);
+
+    await assert.rejects(run(["--fix", "--json"], {
+      fetchImpl,
+      output: () => {},
+      errorOutput: () => {},
+      isInteractive: false,
+    }), (error) => {
+      assert.equal(error.code, "CONFIRMATION_REQUIRED");
+      return true;
+    });
+    assert.equal(calls.filter((call) => call.init.method === "POST").length, 0);
+  });
+
+  test("--fix aborts without uploading when the preview changes before confirmation", async () => {
+    const queuePath = writeQueue([bucket()]);
+    const { fetchImpl, calls } = fakeFixServer([]);
+
+    await assert.rejects(run(["--fix"], {
+      fetchImpl,
+      output: () => {},
+      errorOutput: () => {},
+      confirm: async () => {
+        fs.appendFileSync(queuePath, `${JSON.stringify(bucket({
+          hour_start: "2026-10-31T15:00:00.000Z",
+          total_tokens: 200,
+          output_tokens: 50,
+        }))}\n`);
+        return true;
+      },
+    }), (error) => {
+      assert.equal(error.code, "RECONCILE_CHANGED");
+      return true;
+    });
+    assert.equal(calls.filter((call) => call.init.method === "POST").length, 0);
+  });
+
+  test("--fix rejects an unconfirmed 200 response", async () => {
+    writeQueue([bucket()]);
+    const { fetchImpl } = fakeFixServer([], { ingestBody: { ok: true } });
+
+    await assert.rejects(run(["--fix", "--yes"], {
+      fetchImpl,
+      output: () => {},
+      errorOutput: () => {},
+    }), (error) => {
+      assert.equal(error.code, "CLOUD_UPLOAD_UNCONFIRMED");
+      return true;
+    });
+  });
+
+  test("--fix maps a rejected device token to the re-pair hint", async () => {
+    writeQueue([bucket()]);
+    const { fetchImpl } = fakeFixServer([], { ingestStatus: 401, ingestBody: { error: "Unauthorized" } });
+
+    await assert.rejects(run(["--fix", "--yes"], {
+      fetchImpl,
+      output: () => {},
+      errorOutput: () => {},
+    }), (error) => {
+      assert.equal(error.code, "CLOUD_DEVICE_TOKEN_REJECTED");
+      assert.match(error.hint, /device-login/);
+      return true;
+    });
   });
 });

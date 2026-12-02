@@ -39,7 +39,7 @@ tokenusage sync --drain    # 首次/积压补传（更大的批处理预算）
 | `tokenusage device-login` | 设备流配对：输出 `user_code`，在站点 `/device` 页批准后本机拿到设备令牌 |
 | `tokenusage sync` | 解析本地 AI 工具日志 → 上报小时桶 + 会话元数据 |
 | `tokenusage upload` | 只刷本地队列，不扫描来源 |
-| `tokenusage reconcile` | 只读对账：本地 `queue.jsonl` 的 last-wins 基线 vs 云端该设备的桶明细，按 `(hour_start, source, model, project_key)` 逐键比对，有漂移退出码 1 |
+| `tokenusage reconcile` | 默认只读对账；可选 `--fix` 预览并确认后校准该设备的漂移行。按 `(hour_start, source, model, project_key)` 逐键比对，有漂移退出码 1 |
 | `tokenusage pause` / `resume` | 暂停/恢复自动采集：定时任务、hook、`--watch` 全部静默停手，手动 `sync` 不受影响 |
 | `tokenusage status` | 本地状态：Base URL、令牌、设备身份、采集状态、队列积压、最近解析/上传时间 |
 | `tokenusage start` | 起本地查看器：在浏览器看监控盘（仅回环、一次性 URL token，Ctrl+C 停止） |
@@ -105,7 +105,7 @@ tokenusage sync --drain    # 首次/积压补传（更大的批处理预算）
 | 命令 | 参数 |
 |---|---|
 | `upload` | `--drain` / `--force`（抬批次上限、忽略冷却）、`--json` |
-| `reconcile` | `--days <n>`（默认 7，上限 366）、`--from` / `--to`（UTC 日历日，裸日期含当天整天）、`--limit <n>`（1–2000）、`--json` |
+| `reconcile` | `--days <n>`（默认 7，上限 366）、`--from` / `--to`（UTC 日历日，裸日期含当天整天）、`--limit <n>`（1–2000）、`--json`、`--fix`、`--yes` |
 | `status` | `--diagnostics`（含路径 / 光标 / WSL·Kiro 探针）、`--json`、`--light`（无 ANSI 的 ASCII 表）、`--limits`（各家配额面板，会读本机凭据并访问厂商 API）、`--no-spinner`、`--probe-keychain` / `--probe-keychain-details`（macOS） |
 | `doctor` | `--json`、`--out <file>`、`--base-url <url>`、`--context-health`（ opt-in 本机固定上下文 token 估算 ） |
 | `diagnostics` | `--out <file>`、`--compact` / `--pretty`（单行 / 缩进 JSON，默认缩进） |
@@ -122,13 +122,15 @@ tokenusage upload --drain    # 大积压补传（最多 100 批）
 tokenusage upload --json     # 结构化结果，便于脚本消费
 ```
 
-### 对账（只读，不上传、不改队列、不动上传 offset）
+### 对账（默认只读；`--fix` 显式校准）
 
 ```bash
 tokenusage reconcile                     # 最近 7 天
 tokenusage reconcile --days 30           # 最近 30 天（上限 366）
 tokenusage reconcile --from 2026-10-25 --to 2026-10-31   # UTC 日历日，--to 当天整天包含
 tokenusage reconcile --json              # 结构化漂移明细，供脚本/看板消费
+tokenusage reconcile --fix               # 先预览，再询问是否应用
+tokenusage reconcile --fix --yes         # 已审阅预览后的非交互应用
 ```
 
 - 基线就是 `sync` / `upload` 会发出的同一批行：整份 `queue.jsonl` 按
@@ -139,6 +141,10 @@ tokenusage reconcile --json              # 结构化漂移明细，供脚本/看
 - `queue.state.json` 偏移之后的本地桶记为 **pending**（尚未上传，云端只可能持有更早的值），
   单独列出、不计入漂移、不触发退出码 `1`；`tokenusage sync` 传完后重新对账即可比对这些键。
   `--json` 里对应 `upload_offset`、`counts.pending` 与 `pending[]`。
+- `--fix` 为显式 opt-in：先预览精确行数并请求确认（非交互会话必须加 `--yes`），随后复用现有
+  设备令牌 ingest 端点补传本地行、覆盖 mismatch、对 `server_only` 写零行撤回。它不改
+  `queue.jsonl`、不移动 `queue.state.json`、不改模型归属，pending 仍保持 pending；写入前会在
+  `sync.lock` 下重读两端，写入后再复核结果。
 
 ## `sync --watch`：常驻自动上报
 
