@@ -155,7 +155,8 @@ typescript / vitest 组与 web 同版本，Tailwind 走 `@tailwindcss/postcss`�
   偏小），并在监控盘顶部显示 `QueuePartialNote` 警示条引导 `tokenusage reconcile`；不再静默
   降级为全空。
 - **系统通知**：依赖系统通知管道；验收时先确认系统通知总开关（UAC 关闭 + 管理员 shell 的机器
-  上尤其容易整体关闭）。
+  上尤其容易整体关闭）。窗口隐藏到托盘后按 D2 保留 60 秒低频刷新；通知判定前若快照超过 60 秒
+  会先补拉一次，避免旧快照漏报。
 - **macOS / Linux**：桌面版**推迟不立项**（2026-11-30 操作者决策）：本机数据查看由 CLI
   `tokenusage start` 本地查看器覆盖（`docs/local-viewer-plan.md`）；Tauri 出包可行性与
   「无 Mac 设备」的验证路径（GH Actions macos runner 编译 + 冒烟 + 截图、云 Mac 租用做交互

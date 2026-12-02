@@ -1141,6 +1141,9 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
   品牌几何只维护一处。图标嵌在 exe 资源里：`src-tauri/build.rs` 对 `icons/icon.ico` / `icon.png`
   声明 `rerun-if-changed`，重启 dev 时 cargo 重编译；任务栏仍显旧图标时先看 exe 时间戳，再怀疑
   Windows 图标缓存。
+- 隐藏轮询（D2）：窗口可见时每 10 秒刷新；桌面端隐藏到托盘后保留 60 秒低频心跳，继续更新托盘与
+  通知；本地查看器标签页隐藏时停止轮询，重新可见立即补拉。通知检查发现快照已超过 60 秒会先补拉
+  一次再判定，避免用旧数据漏报或误报。
 - 托盘不可用：`tray-icon` 会吞掉被 Shell 拒绝的 `Shell_NotifyIcon`，应用进程 IL 低于任务栏 IL 时
   永远注册不上（判据是 IL 相对高低，不是 UAC 开关）。webview 调 `tray_status`（400 / 1200 /
   3000 ms 三次探测，任一 true 即可用）后，监控盘页头下方显示 warning Alert「托盘图标未注册」：
@@ -1209,7 +1212,7 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
   采集状态两行只读信息 + 周期四项（`CheckMenuItem` 单选组，当前周期带勾；点击只在 Rust 发
   `tray-period`，webview 写 preferences 并即时重推用量行与勾选态，页头周期筛选随之同步）+ 立即
   同步（`sync --auto`，写 sync.log、尊重暂停旗标）+ 暂停 / 恢复采集 + 打开主窗口 + 打开 Web
-  仪表盘 + 退出。菜单文案由 webview 每 10s 轮询推送（`update_tray`）。
+  仪表盘 + 退出。菜单文案由 webview 轮询推送（`update_tray`）：可见时 10s，隐藏到托盘后 60s。
 - 托盘动作与窗口联动：Rust 派生 CLI 前发 `tray-cli-start`、子进程退出后发 `tray-cli-done`
   （`{command, exitCode}`），`use-monitor` 收到 start 即把对应按钮置为 pending、收到 done 清
   pending 并 `refreshCli` + 重读 tracker 文件，窗口里的按钮与数据同步跟随。

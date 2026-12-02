@@ -17,6 +17,7 @@ import {
   type CliStatus,
   type MonitorSnapshot,
 } from "../lib/monitor";
+import { nextMonitorRefreshMs } from "../lib/monitor-polling";
 import { periodLabel, type UsagePeriod } from "../lib/preferences";
 import {
   parseProjectProfiles,
@@ -24,7 +25,6 @@ import {
 } from "../lib/project-profiles";
 import { useTransport } from "../transport/transport-context";
 
-const REFRESH_MS = 10_000;
 /** How long the manual-refresh spinner stays visible at minimum (ms). */
 const MIN_REFRESH_MS = 400;
 /** Web-edited project profiles refresh cadence (CLI round-trip, D10.1). */
@@ -226,18 +226,22 @@ export function useMonitor(period: UsagePeriod, formatKey = "") {
 
       // A newer refresh superseded this one: do not publish a stale snapshot
       // or tray labels (T3.14).
-      if (seq !== refreshSeq.current) return;
+      if (seq !== refreshSeq.current) return null;
       setMachineId(config?.machineId ?? null);
       snapshotRef.current = snapshot;
       setPhase({ kind: "ready", snapshot });
       if (trayEnabled)
         await pushTrayLabels(invoke, snapshot, periodRef.current);
+
+      return snapshot;
     } catch (error) {
-      if (seq !== refreshSeq.current) return;
+      if (seq !== refreshSeq.current) return null;
       setPhase({
         kind: "error",
         message: error instanceof Error ? error.message : String(error),
       });
+
+      return null;
     }
   }, [invoke, trayEnabled]);
 
@@ -340,27 +344,40 @@ export function useMonitor(period: UsagePeriod, formatKey = "") {
       .then((paths) => setHostname(paths.hostname))
       .catch(() => setHostname(null));
     void refreshProfiles();
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
-    }, REFRESH_MS);
+    let disposed = false;
+    let timer: number | undefined;
+    const schedule = () => {
+      if (disposed) return;
+      const delay = nextMonitorRefreshMs(document.visibilityState, trayEnabled);
+
+      if (delay === null) return;
+      timer = window.setTimeout(() => {
+        if (disposed) return;
+        void refresh().finally(schedule);
+      }, delay);
+    };
     const profilesTimer = window.setInterval(() => {
       if (document.visibilityState === "visible") void refreshProfiles();
     }, PROFILES_REFRESH_MS);
-    const onVisible = () => {
+    const onVisibilityChange = () => {
+      window.clearTimeout(timer);
       if (document.visibilityState === "visible") {
         void refresh();
         void refreshProfiles();
       }
+      schedule();
     };
 
-    document.addEventListener("visibilitychange", onVisible);
+    schedule();
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
-      window.clearInterval(timer);
+      disposed = true;
+      window.clearTimeout(timer);
       window.clearInterval(profilesTimer);
-      document.removeEventListener("visibilitychange", onVisible);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [invoke, refresh, refreshCli, refreshProfiles]);
+  }, [invoke, refresh, refreshCli, refreshProfiles, trayEnabled]);
 
   // A tray period switch must land on the tray immediately instead of waiting
   // for the next poll (the menu may be reopened right away).

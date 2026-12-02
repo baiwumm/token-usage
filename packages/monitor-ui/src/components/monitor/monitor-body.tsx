@@ -116,12 +116,13 @@ export function MonitorBody({ updater }: { updater?: UpdaterController }) {
   useDesktopNotifications({
     prefs,
     snapshot: phase.kind === "ready" ? phase.snapshot : null,
+    refreshBeforeNotify: refresh,
   });
 
   const pairing = usePairing({
     cliAvailable: cli.available,
     cliResolved,
-    onDataChanged: refresh,
+    onDataChanged: () => void refresh(),
   });
   // Session-only: an unpaired machine meets the wizard again next launch.
   const [skipped, setSkipped] = useState(false);
