@@ -46,6 +46,7 @@ tokenusage sync --drain    # 首次/积压补传（更大的批处理预算）
 | `tokenusage doctor` | 体检（运行时 / 网络 / 各工具配置 / 计划任务是否降级），critical 时退出码非 0 |
 | `tokenusage diagnostics` | 诊断信息导出（家目录路径脱敏为 `~`） |
 | `tokenusage sessions` | 本地导出会话分析（JSON/CSV，元数据级） |
+| `tokenusage wrapped` | 终端版年度用量回顾（text/JSON，元数据级） |
 | `tokenusage project-profiles` | 把 web 端编辑过的项目资料（显示名、logo、仓库）按单行 JSON 输出 |
 | `tokenusage uninstall [--purge]` | 移除 hook、计划任务与运行时副本；`--purge` 连数据目录一起删（保留机器身份） |
 
@@ -109,6 +110,7 @@ tokenusage sync --drain    # 首次/积压补传（更大的批处理预算）
 | `doctor` | `--json`、`--out <file>`、`--base-url <url>`、`--context-health`（ opt-in 本机固定上下文 token 估算 ） |
 | `diagnostics` | `--out <file>`、`--compact` / `--pretty`（单行 / 缩进 JSON，默认缩进） |
 | `sessions` | `--from` / `--to`、`--format json\|csv`（或 `--csv`）、`--out <file>`（原子写，0600）、`--refresh`、`--no-git` |
+| `wrapped` | `--year <yyyy>`、`--format text\|json`、`--out <file>`（原子写，0600）、`--refresh` |
 | `device-login` | `--json`、`--base-url <url>`、`--dashboard-url <url>`、`--anon-key <key>` / `--anon-key-file <path>` |
 </details>
 

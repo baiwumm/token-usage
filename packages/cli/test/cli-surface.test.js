@@ -16,6 +16,7 @@ const { flagNames } = require("../src/lib/cli-flags");
 const SPEC_MODULES = {
   upload: "../src/commands/upload",
   sessions: "../src/commands/sessions",
+  wrapped: "../src/commands/wrapped",
   diagnostics: "../src/commands/diagnostics",
   doctor: "../src/commands/doctor",
   "device-login": "../src/commands/device-login",

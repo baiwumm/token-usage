@@ -21,6 +21,7 @@ const { cmdDoctor } = require("./commands/doctor");
 const { cmdUninstall } = require("./commands/uninstall");
 const { cmdDeviceLogin } = require("./commands/device-login");
 const { cmdSessions } = require("./commands/sessions");
+const { cmdWrapped } = require("./commands/wrapped");
 const { cmdProjectProfiles } = require("./commands/project-profiles");
 const { cmdPause, cmdResume } = require("./commands/pause");
 const { cmdStart } = require("./commands/start");
@@ -251,6 +252,23 @@ const COMMANDS = [
       "  --out <file>                Write to a file (atomic, mode 0600) instead of stdout",
       "  --refresh                   Rebuild the analytics cache",
       "  --no-git                    Skip git outcome attribution",
+    ],
+  },
+  {
+    name: "wrapped",
+    summary: "Print a terminal-style annual usage review from local session metadata",
+    run: (argv) => cmdWrapped(argv),
+    usage: [
+      "tokenusage wrapped [options]",
+      "",
+      "Options:",
+      "  --year <yyyy>              Review year (default: current local year)",
+      "  --format <text|json>       Output format (default text)",
+      "  --out <file>               Write to a file (atomic, mode 0600) instead of stdout",
+      "  --refresh                  Rebuild the local session analytics cache",
+    ],
+    notes: [
+      "Metadata-only: no prompts, message bodies, file contents or absolute paths.",
     ],
   },
   {

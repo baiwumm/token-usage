@@ -59,6 +59,7 @@ people's. A stranger can request a pairing code, but without an account they can
 | `tokenusage doctor` | Health check (runtime, network, tool configs, task degradation); non-zero exit on critical issues |
 | `tokenusage diagnostics` | Export diagnostics JSON (home directory paths redacted to `~`) |
 | `tokenusage sessions` | Export local session analysis (JSON/CSV, metadata only) |
+| `tokenusage wrapped` | Print a terminal-style annual usage review (text/JSON, metadata only) |
 | `tokenusage project-profiles` | Print the account's web-edited project profiles as one JSON line (display name, logo, repo) |
 | `tokenusage uninstall [--purge]` | Remove hooks, scheduled task and runtime copy; `--purge` also deletes the data directory (machine identity is kept) |
 
@@ -124,6 +125,7 @@ Available `--source` ids are listed by `tokenusage sync --help`.
 | `doctor` | `--json`, `--out <file>`, `--base-url <url>`, `--context-health` (opt-in local-only fixed-context token estimate) |
 | `diagnostics` | `--out <file>`, `--compact` / `--pretty` |
 | `sessions` | `--from` / `--to`, `--format json\|csv` (or `--csv`), `--out <file>` (atomic write, 0600), `--refresh`, `--no-git` |
+| `wrapped` | `--year <yyyy>`, `--format text\|json`, `--out <file>` (atomic write, 0600), `--refresh` |
 | `device-login` | `--json`, `--base-url <url>`, `--dashboard-url <url>`, `--anon-key <key>` / `--anon-key-file <path>` |
 </details>
 
