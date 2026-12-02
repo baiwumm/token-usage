@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { execFileSync } = require("node:child_process");
+const { updateJsonLocked } = require("./fs");
 
 function resolveQueuePath() {
   return path.join(os.homedir(), ".tokenusage", "tracker", "queue.jsonl");
@@ -171,10 +172,11 @@ function computeStableMachineId({
  * fingerprint → random UUID. Existing config.json ids are never migrated —
  * their cloud device row is anchored to the old value.
  *
- * Returns null only when the id cannot be persisted (read-only home), in which
- * case the caller falls back to its own client id (prior behavior).
+ * Returns null only when the id cannot be persisted (read-only home, lock
+ * contention timeout), in which case the caller falls back to its own client
+ * id (prior behavior).
  */
-function getOrCreateMachineId(queuePath, { seedPath, stableMachineId } = {}) {
+async function getOrCreateMachineId(queuePath, { seedPath, stableMachineId } = {}) {
   const resolvedQueuePath = queuePath || resolveQueuePath();
   const configPath = path.join(path.dirname(resolvedQueuePath), "config.json");
   const resolvedSeedPath = seedPath || defaultSeedPath(resolvedQueuePath);
@@ -217,32 +219,40 @@ function getOrCreateMachineId(queuePath, { seedPath, stableMachineId } = {}) {
       generated = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     }
   }
+  // Full serialization (T3.10 收口, audit 2026-12-01): the fresh-generation
+  // write takes the same `${configPath}.lock` lease that updateJsonLocked —
+  // device-login's deviceToken write — holds, so read-merge-write is
+  // indivisible across processes. The interim re-read-before-rename narrowed
+  // the race to milliseconds; the shared lock closes it: a concurrent token
+  // write now either lands entirely before this merge (and is re-read under
+  // the lease) or after it. Adopting a machineId minted concurrently beats
+  // overwriting one — both were fresh generations, deterministic fingerprints
+  // agree, random fallbacks must not fork the cloud device row. Failure stays
+  // best-effort: contention timeout or write error → null (caller falls
+  // back), never a lost config.
+  let finalId = generated;
   try {
-    // Re-read the freshest config right before the merge (T3.10, audit
-    // 2026-12-01): a concurrent device-login may have written the device
-    // token since the snapshot at the top of this function — merging into a
-    // stale object would clobber it. Atomic 0600-at-creation replace then
-    // leaves no torn-read or world-readable window (machine-id used to be
-    // the one non-atomic, unlocked config.json writer).
-    let latest = { ...config, machineId: generated };
-    try {
-      const fresh = JSON.parse(fs.readFileSync(configPath, "utf8"));
-      if (fresh && typeof fresh === "object" && !Array.isArray(fresh)) {
-        latest = { ...fresh, machineId: generated };
+    await updateJsonLocked(configPath, (current) => {
+      if (
+        current &&
+        typeof current === "object" &&
+        !Array.isArray(current) &&
+        typeof current.machineId === "string" &&
+        current.machineId.length >= 8
+      ) {
+        finalId = current.machineId;
+
+        return current;
       }
-    } catch {
-      // Fall back to the earlier snapshot; the write stays atomic either way.
-    }
-    const tmp = `${configPath}.tmp.${process.pid}.${Date.now()}`;
-    fs.mkdirSync(path.dirname(configPath), { recursive: true });
-    fs.writeFileSync(tmp, JSON.stringify(latest, null, 2) + "\n", { mode: 0o600 });
-    fs.renameSync(tmp, configPath);
-    try { fs.chmodSync(configPath, 0o600); } catch { /* best effort */ }
+
+      return { ...current, machineId: generated };
+    }, { mode: 0o600 });
   } catch {
     return null;
   }
-  mirrorSeedFile(resolvedSeedPath, generated);
-  return generated;
+  mirrorSeedFile(resolvedSeedPath, finalId);
+
+  return finalId;
 }
 
 module.exports = {

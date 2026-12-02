@@ -137,18 +137,19 @@ test("status --json carries the device block end to end", async (t) => {
   assert.equal(summary.device.device_id, DEVICE_ID);
 });
 
-// T3.10（2026-12-01 审计）：machine-id 是 config.json 唯一的非原子无锁
+// T3.10（2026-12-01 审计）：machine-id 曾是 config.json 唯一的非原子无锁
 // 写入方——与 device-login 写 deviceToken 竞态时会整文件覆盖；且同步
-// writeFileSync 在 chmod 0600 前存在 0644 窗口。现改为写前重读合并 +
-// tmp(0600) 原子 rename。
-test("getOrCreateMachineId 合并最新 config，不覆盖并发写入的 deviceToken", () => {
+// writeFileSync 在 chmod 0600 前存在 0644 窗口。先收窄为写前重读合并 +
+// tmp(0600) 原子 rename；本次（2026-12-02 收口）进一步改为异步并复用
+// updateJsonLocked 的同一把 config.json.lock，读-合并-写跨进程不可分。
+test("getOrCreateMachineId 合并最新 config，不覆盖并发写入的 deviceToken", async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "tokenusage-machine-id-"));
   try {
     const trackerDir = path.join(home, ".tokenusage", "tracker");
     fs.mkdirSync(trackerDir, { recursive: true });
     const configPath = path.join(trackerDir, "config.json");
     // 竞态窗口的另一端：machine-id 快照解析完成后、写入前，device-login
-    // 落了 deviceToken。写前重读必须把它带上。
+    // 落了 deviceToken。锁内重读必须把它带上。
     fs.writeFileSync(
       configPath,
       JSON.stringify({ deviceId: "dev-1", deviceToken: "tok_secret" }),
@@ -156,7 +157,7 @@ test("getOrCreateMachineId 合并最新 config，不覆盖并发写入的 device
     );
 
     const { getOrCreateMachineId } = require("../src/lib/machine-id");
-    const machineId = getOrCreateMachineId(path.join(trackerDir, "queue.jsonl"), {
+    const machineId = await getOrCreateMachineId(path.join(trackerDir, "queue.jsonl"), {
       stableMachineId: MACHINE_ID,
     });
 
@@ -174,4 +175,74 @@ test("getOrCreateMachineId 合并最新 config，不覆盖并发写入的 device
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("getOrCreateMachineId 在 config.json.lock 被持有时等待而非旁路写入", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "tokenusage-machine-id-lock-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const trackerDir = path.join(home, ".tokenusage", "tracker");
+  fs.mkdirSync(trackerDir, { recursive: true });
+  const configPath = path.join(trackerDir, "config.json");
+  fs.writeFileSync(
+    configPath,
+    JSON.stringify({ deviceToken: "tok_secret" }),
+    "utf8",
+  );
+
+  // 模拟并发写者（device-login 的 updateJsonLocked）先持锁：
+  const { openLock } = require("../src/lib/fs");
+  const lease = await openLock(`${configPath}.lock`, { quietIfLocked: true });
+  assert.ok(lease, "test setup acquires the lease");
+
+  const { getOrCreateMachineId } = require("../src/lib/machine-id");
+  const job = getOrCreateMachineId(path.join(trackerDir, "queue.jsonl"), {
+    stableMachineId: MACHINE_ID,
+  });
+  const outcome = await Promise.race([
+    job.then(() => "done"),
+    new Promise((resolve) => setTimeout(() => resolve("waiting"), 300)),
+  ]);
+
+  // 锁被测试进程持有（心跳新鲜、PID 存活）→ 不可回收 → 只能等待；
+  // 若提前写入说明旁路了锁，即收口失败。
+  assert.equal(outcome, "waiting", "must not write while the lease is held");
+  assert.equal(
+    fs.readFileSync(configPath, "utf8"),
+    JSON.stringify({ deviceToken: "tok_secret" }),
+    "file untouched while waiting",
+  );
+
+  await lease.release();
+  const machineId = await job;
+
+  assert.equal(machineId, MACHINE_ID);
+  const saved = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  assert.equal(saved.deviceToken, "tok_secret");
+  assert.equal(saved.machineId, MACHINE_ID);
+});
+
+test("锁内发现并发新铸的 machineId 时收编而不覆盖", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "tokenusage-machine-id-adopt-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const trackerDir = path.join(home, ".tokenusage", "tracker");
+  fs.mkdirSync(trackerDir, { recursive: true });
+  const configPath = path.join(trackerDir, "config.json");
+  const CONCURRENT_ID = MACHINE_ID.slice(0, 16) + "deadbeef";
+  fs.writeFileSync(
+    configPath,
+    JSON.stringify({ machineId: CONCURRENT_ID }),
+    "utf8",
+  );
+
+  const { getOrCreateMachineId } = require("../src/lib/machine-id");
+  const machineId = await getOrCreateMachineId(path.join(trackerDir, "queue.jsonl"), {
+    stableMachineId: MACHINE_ID,
+  });
+
+  // 另一进程先铸了身份（如随机回退分叉）：收编它的 id，避免同一物理机
+  // 在云端裂出两个 device row；seed 镜像跟随收编值。
+  assert.equal(machineId, CONCURRENT_ID);
+  assert.equal(JSON.parse(fs.readFileSync(configPath, "utf8")).machineId, CONCURRENT_ID);
+  const seedPath = path.join(home, ".config", "tokenusage", "machine-id");
+  assert.equal(fs.readFileSync(seedPath, "utf8").trim(), CONCURRENT_ID);
 });

@@ -160,6 +160,7 @@ const DARK_LOGO_FILES = new Set<string>([
   "kiro.svg",
   "mimo.svg",
   "qoder.svg",
+  "stepfun.png",
   "zcode.svg",
   "zed.svg",
 ]);

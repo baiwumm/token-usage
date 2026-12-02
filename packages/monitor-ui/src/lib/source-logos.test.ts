@@ -59,6 +59,9 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
     expect(darkLogoFile("./brand-logos/codex.svg")).toBe(
       "/brand-logos/codex-dark.svg",
     );
+    expect(darkLogoFile("/brand-logos/stepfun.png")).toBe(
+      "/brand-logos/stepfun-dark.png",
+    );
     expect(darkLogoFile("/brand-logos/gemini.svg")).toBe(null);
     expect(darkLogoFile("/brand-logos/missing.svg")).toBe(null);
   });
