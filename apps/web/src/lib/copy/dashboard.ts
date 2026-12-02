@@ -11,8 +11,6 @@ export interface DashboardCopy {
   allDevices: string;
   sourceLabel: string;
   allSources: string;
-  modelLabel: string;
-  allModels: string;
   popDelta: string;
   clearFilters: string;
   refresh: string;
@@ -165,8 +163,6 @@ export const DASHBOARD_COPY: Record<"zh" | "en", DashboardCopy> = {
     allDevices: "全部设备",
     sourceLabel: "来源",
     allSources: "全部来源",
-    modelLabel: "模型",
-    allModels: "全部模型",
     popDelta: "较上一周期",
     clearFilters: "清除筛选",
     refresh: "刷新",
@@ -325,8 +321,6 @@ export const DASHBOARD_COPY: Record<"zh" | "en", DashboardCopy> = {
     allDevices: "All devices",
     sourceLabel: "Source",
     allSources: "All sources",
-    modelLabel: "Model",
-    allModels: "All models",
     popDelta: "vs previous period",
     clearFilters: "Clear filters",
     refresh: "Refresh",

@@ -93,16 +93,15 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
    - 时间范围为单一 `ToggleButtonGroup`：总计 / 今天 / 7D / 30D 四个快捷预设（总计在前），
      单选、`disallowEmptySelection`、活动预设高亮、`size="sm"`、裸分组不加外壳容器；默认
      「总计」，清空筛选同样回到总计。无日历与自定义区间入口。
-   - 时区选择 + 设备下拉 + 来源 / 模型级联多选。设备下拉与 Sessions 共用 `DeviceFilterSelect`：
+   - 时区选择 + 设备下拉 + 来源多选。设备下拉与 Sessions 共用 `DeviceFilterSelect`：
      选项前置 `Display` 图标，「全部设备」用 `Layers` 且作为占位而非列表项，`Select.ClearButton`
-     清除回全部设备；触发器复显同一图标，名称单行省略不换行。来源与模型均用 HeroUI 多选
-     `Select`，选项来自当前 `model-breakdown`：来源按 canonical id 归并，模型只列当前来源可选集合；
-     清空来源后模型恢复全量，来源变化会丢弃已失效的模型选择。来源 Select 与 Sessions 同型：
-     「全部来源」占位用 `Layers`，已选来源与列表项复显 `SourceIcon` 品牌 Logo。筛选写入 URL 的
-      `source` / `model` 逗号分隔参数，变更仅重取数据，不整页刷新。
+     清除回全部设备；触发器复显同一图标，名称单行省略不换行。来源使用 HeroUI 多选 `Select`，
+     选项来自当前 `model-breakdown` 并按 canonical id 归并；「全部来源」占位用 `Layers`，已选来源与
+     列表项复显 `SourceIcon` 品牌 Logo。首页不提供模型筛选，旧链接里的 `model` 参数会被忽略并
+     清理；筛选写入 URL 的 `source` 逗号分隔参数，变更仅重取数据，不整页刷新。
    - 控件不配顶部 `Label`，一律以 `aria-label` 供屏幕阅读器；筛选条不设「清除筛选」按钮。
    - 时间范围只存组件内状态：不写入 URL、加载不回显；首帧把旧链接里的 `range` / `from` /
-     `to` 清出地址栏。URL 仅保留 `tz` / `device_id`（`tz` 不可解析时落回浏览器时区并不再回写——
+     `to` 清出地址栏。URL 仅保留 `tz` / `device_id` / `source`（`tz` 不可解析时落回浏览器时区并不再回写——
      原先会在范围换算里抛错整页进错误态，与服务端 `parseTzContext` 的优雅降级对齐）。小时明细的
      日期上限为仪表盘时区（`tz`）的今天，不接受未来日期。
    - 变更只重取数据、不整页刷新：各卡片保留旧内容并叠加模糊遮罩 + `Spinner`（仅首载无数据时
@@ -111,7 +110,7 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
       `ListBox` 提供小时明细 CSV、按日汇总 CSV、小时明细 JSON、按日汇总 JSON 四项）、「分享」
       （共享 `ShareCardButton`：`NodesRight`
      图标 + `Tooltip`，打开分享卡 Modal）与「刷新」三个 tertiary 按钮。导出复用当前时间范围、时区、
-     设备、来源与模型筛选；服务端按 canonical 口径输出，CSV 做公式注入转义，单次上限 50,000 行 /
+     设备与来源筛选；服务端按 canonical 口径输出，CSV 做公式注入转义，单次上限 50,000 行 /
      8 MiB，并通过 `X-Export-Total` / `X-Export-Rows` / `X-Export-Truncated` 与
      `X-Export-Range-Clamped` 响应头提示截断，UI 用 toast 明示。刷新中图标自旋；刷新按钮的
      `Tooltip`（带箭头）显示上次更新时间（未加载时「尚未加载数据」）。

@@ -1,7 +1,7 @@
 "use client";
 
-// Dashboard filter bar: range presets (attached toolbar), timezone and device
-// selects, and the share / refresh actions. The URL filter contract lives in
+// Dashboard filter bar: range presets (attached toolbar), timezone, device and
+// source selects, and the share / refresh actions. The URL filter contract lives in
 // filters.ts; this file only renders controls and hands patches back to the
 // parent.
 
@@ -26,7 +26,7 @@ import {
   Typography,
 } from "@heroui/react";
 
-import { SourceModelFilter, type FilterOption } from "./source-model-filter";
+import { SourceFilter, type SourceFilterOption } from "./source-filter";
 
 import { DeviceFilterSelect } from "@/components/device-filter-select";
 import { RangePresetToolbar } from "@/components/range-preset-toolbar";
@@ -44,7 +44,6 @@ export function DashboardFilterBar({
   locale,
   refreshing,
   shareInput,
-  modelOptions,
   sourceOptions,
   onApply,
   onExport,
@@ -60,8 +59,7 @@ export function DashboardFilterBar({
   refreshing: boolean;
   /** Share input is ready — the share action stays disabled until it is. */
   shareInput: ShareCardData | null;
-  modelOptions: FilterOption[];
-  sourceOptions: FilterOption[];
+  sourceOptions: SourceFilterOption[];
   onApply: (patch: Partial<Filters>) => void;
   onExport: (selection: {
     format: UsageExportFormat;
@@ -155,32 +153,11 @@ export function DashboardFilterBar({
         onChange={(deviceId) => onApply({ deviceId })}
       />
 
-      <SourceModelFilter
+      <SourceFilter
         copy={copy}
-        models={modelOptions}
-        selectedModels={filters.models}
         selectedSources={filters.sources}
         sources={sourceOptions}
-        onModelsChange={(models) => onApply({ models })}
-        onSourcesChange={(sources) => {
-          const selectedSources = new Set(sources);
-          const available = new Set(
-            modelOptions
-              .filter(
-                (model) =>
-                  selectedSources.size === 0 ||
-                  model.sourceIds.some((sourceId) =>
-                    selectedSources.has(sourceId),
-                  ),
-              )
-              .map((model) => model.id),
-          );
-
-          onApply({
-            sources,
-            models: filters.models.filter((model) => available.has(model)),
-          });
-        }}
+        onSourcesChange={(sources) => onApply({ sources })}
       />
 
       <div className="ml-auto flex items-center gap-1.5">

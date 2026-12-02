@@ -265,7 +265,7 @@
 - [x] **T5.3** `[Web P0]` 仪表盘增加「来源 + 模型」级联多选筛选与 KPI 周期环比（PoP Delta）（2026-12-02，`4a4e8bc`）
   - **涉及文件**：`apps/web/src/components/dashboard/{filter-bar,filters,hero-card,dashboard-client}.tsx`、`apps/web/src/lib/account/`
   - **要点**：零新依赖使用 HeroUI 原生控件实现搜索式多选（展示 Token 量与占比、归并厂商前缀变体），并在 Hero KPI 补充「较上一周期 ±X%」环比徽章；兼顾切换周期防卡顿（`startTransition`）。
-  - **完成记录**：已落地。Dashboard 面 summary/daily/hourly/monthly/heatmap/model-breakdown/dashboard 新增 `source` / `model` 多选滤镜；筛选条使用 HeroUI 多选并按来源级联裁剪模型，URL 与缓存键同步；非总计范围拉取上一等长周期并在 Token/成本 KPI 显示 PoP Delta。契约与 UI 规范、golden 测试同步，全仓 `pnpm verify` 全绿。
+  - **完成记录**：已落地。Dashboard 面 summary/daily/hourly/monthly/heatmap/model-breakdown/dashboard 新增 `source` / `model` 多选滤镜；筛选条使用 HeroUI 多选并按来源级联裁剪模型，URL 与缓存键同步；非总计范围拉取上一等长周期并在 Token/成本 KPI 显示 PoP Delta。契约与 UI 规范、golden 测试同步，全仓 `pnpm verify` 全绿。2026-12-02 操作者验收调整：首页模型 Select 与 URL/请求/导出接线已移除；服务端 `model` 滤镜能力保留，来源筛选与 PoP Delta 不受影响。
 
 - [x] **T5.4** `[Monitor-UI P0]` 桌面端与 `tokenusage start` 接入「订阅限额 + 耗尽 ETA」卡片（2026-12-02，`9707c1a`）
   - **涉及文件**：`packages/monitor-ui/src/lib/limit-pace.ts`（新建）、`packages/monitor-ui/src/components/monitor/`、`packages/monitor-ui/src/hooks/use-usage-limits.ts`、`packages/cli/src/server/guard.js`、`apps/desktop/src-tauri/src/lib.rs`

@@ -33,11 +33,7 @@ import { CostAnalysisModal } from "./cost-dialog";
 import { DashboardBody } from "./dashboard-body";
 import { DashboardFilterBar } from "./filter-bar";
 import { buildDetailRows } from "./detail-rows";
-import {
-  canonicalSourceRows,
-  mergeModelsAcrossSources,
-  peakDay,
-} from "./aggregate";
+import { canonicalSourceRows, peakDay } from "./aggregate";
 import {
   dashboardFilterCacheKey,
   dashboardUserCacheKey,
@@ -87,8 +83,6 @@ import {
 } from "@/lib/dashboard/ranges";
 import { useUrlFilters } from "@/lib/dashboard/url-filters";
 import { useFormat } from "@/lib/format/format";
-import { modelGroupKey } from "@/lib/model-names";
-import { canonicalSource } from "@/lib/sources";
 import { loadable, type Loadable } from "@/lib/loadable";
 import { useBudgetStore } from "@/stores/budget-store";
 import { useRefreshPreferencesStore } from "@/stores/refresh-preferences-store";
@@ -192,8 +186,8 @@ export function DashboardClient() {
     [timezone],
   );
   const rowFilter = useMemo(
-    () => ({ sources: filters.sources, models: filters.models }),
-    [filters.models, filters.sources],
+    () => ({ sources: filters.sources }),
+    [filters.sources],
   );
 
   useEffect(() => {
@@ -255,7 +249,6 @@ export function DashboardClient() {
           to: filters.to,
           deviceId: filters.deviceId,
           sources: filters.sources,
-          models: filters.models,
         },
         timezone,
       );
@@ -478,7 +471,6 @@ export function DashboardClient() {
     [
       filters.deviceId,
       filters.from,
-      filters.models,
       filters.range,
       filters.sources,
       filters.to,
@@ -617,15 +609,6 @@ export function DashboardClient() {
       })),
     [breakdown],
   );
-  const modelOptions = useMemo(
-    () =>
-      mergeModelsAcrossSources(breakdown).map((model) => ({
-        id: modelGroupKey(model.model),
-        label: model.model,
-        sourceIds: [...new Set(model.sources.map(canonicalSource))],
-      })),
-    [breakdown],
-  );
   // Hero KPI: the highest-usage day of the window (all-time peak under the
   // default 总计 range). Read from the already-fetched daily series.
   const peak = useMemo(() => peakDay(daily), [daily]);
@@ -680,8 +663,7 @@ export function DashboardClient() {
     filters.tz !== "" ||
     filters.from !== "" ||
     filters.to !== "" ||
-    filters.sources.length > 0 ||
-    filters.models.length > 0;
+    filters.sources.length > 0;
 
   const detailRows = useMemo<DetailRow[]>(
     () =>
@@ -734,7 +716,6 @@ export function DashboardClient() {
           tz: timezone,
           deviceId: filters.deviceId || null,
           sources: filters.sources,
-          models: filters.models,
           ...selection,
         });
         const url = URL.createObjectURL(result.blob);
@@ -771,7 +752,6 @@ export function DashboardClient() {
       copy,
       exporting,
       filters.deviceId,
-      filters.models,
       filters.sources,
       formatNumber,
       locale,
@@ -857,7 +837,6 @@ export function DashboardClient() {
         filters={filters}
         lastUpdatedAt={lastUpdatedAt}
         locale={locale}
-        modelOptions={modelOptions}
         refreshing={refreshing}
         shareInput={shareInput}
         sourceOptions={sourceOptions}
@@ -908,7 +887,6 @@ export function DashboardClient() {
             tz: "",
             deviceId: "",
             sources: [],
-            models: [],
           })
         }
         onDaySelect={openSessionsForDay}

@@ -14,12 +14,12 @@ export interface Filters {
   tz: string;
   deviceId: string;
   sources: string[];
-  models: string[];
 }
 
 // Range filters never round-trip the URL (operator call 2026-10-26): a stale
 // ?range=custom&from=… bookmark must not pin the dashboard to old dates, so
-// only tz / device_id persist and every load starts at the default window.
+// only tz / device_id / source persist and every load starts at the default
+// window. The retired model filter is ignored here and scrubbed by serialize.
 // An unresolvable ?tz= drops to the browser zone instead of throwing during
 // the range memo (the server side already degrades the same way via
 // parseTzContext), and the next serialize scrub it from the address bar.
@@ -33,7 +33,6 @@ export function parseFilters(params: URLSearchParams): Filters {
     tz: isValidTimeZone(tz) ? tz : "",
     deviceId: params.get("device_id") ?? "",
     sources: parseList(params.get("source")),
-    models: parseList(params.get("model")),
   };
 }
 
@@ -55,7 +54,6 @@ export function serializeFilters(filters: Filters): string {
   if (filters.deviceId) query.set("device_id", filters.deviceId);
   if (filters.sources.length > 0)
     query.set("source", filters.sources.join(","));
-  if (filters.models.length > 0) query.set("model", filters.models.join(","));
 
   return query.toString();
 }

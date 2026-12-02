@@ -4,7 +4,7 @@
 // plan). The seven heavy contract fetches are skipped whenever GET
 // /api/app/data-version reports the same change signal as the cached load —
 // the created_at of the latest non-empty sync run (server clock). Payloads
-// are keyed by filter set (range/tz/device) and per signed-in user (JWT sub —
+// are keyed by filter set (range/tz/device/source) and per signed-in user (JWT sub —
 // never the token itself), stored in an in-memory map mirrored to
 // sessionStorage so a reload (the exact case the gate exists for) still hits.
 //
@@ -65,7 +65,7 @@ function safeSessionStorage(): Storage | null {
  */
 export function dashboardFilterCacheKey(
   filters: Pick<Filters, "range" | "from" | "to" | "deviceId"> &
-    Partial<Pick<Filters, "sources" | "models">>,
+    Partial<Pick<Filters, "sources">>,
   timezone: string,
 ): string {
   const parts = [
@@ -76,10 +76,8 @@ export function dashboardFilterCacheKey(
     filters.deviceId,
   ];
   const sources = [...(filters.sources ?? [])].sort().join(",");
-  const models = [...(filters.models ?? [])].sort().join(",");
 
   if (sources) parts.push(sources);
-  if (models) parts.push(models);
 
   return parts.join("|");
 }
