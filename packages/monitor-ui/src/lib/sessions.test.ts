@@ -66,6 +66,8 @@ describe("parseSessionRows", () => {
       projectKey: "token-usage",
       startedAt: "2026-11-12T09:00:00.000Z",
       endedAt: "2026-11-12T10:00:00.000Z",
+      // 解析期一次性预计算（T3.14）：去重守卫 / 排序 / 过滤趟次直接读数值。
+      endedAtMs: Date.parse("2026-11-12T10:00:00.000Z"),
       durationMs: 3_600_000,
       inputTokens: 800,
       cachedInputTokens: 200,

@@ -7,7 +7,7 @@
 import type { QueueBucketRow } from "./queue-lines";
 
 import { canonicalSource, sourceDisplayLabel } from "./source-logos";
-import { localDayKey, rowCostUsd } from "./queue-lines";
+import { localDayKey, rowCostUsd, rowStartMs } from "./queue-lines";
 
 interface ProjectDetailSource {
   /** Canonical source id. */
@@ -96,7 +96,7 @@ export function buildProjectDetail(
 
   for (const row of rows) {
     if (!keys.has(row.projectKey)) continue;
-    const startMs = Date.parse(row.hourStart);
+    const startMs = rowStartMs(row);
 
     if (
       !Number.isFinite(startMs) ||
