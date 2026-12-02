@@ -34,10 +34,11 @@
 		"sync:snapshot": "node scripts/sync-snapshot.mjs",
 		"start": "next start",
 		"lint": "eslint . --max-warnings=0",
+		"test": "node --test \"test/*.test.mjs\"",
 		"postinstall": "fumadocs-mdx",
 		"clean:.next": "node -e \"require('node:fs').rmSync('.next', { recursive: true, force: true })\"",
 		"clean:out": "node -e \"require('node:fs').rmSync('out', { recursive: true, force: true })\"",
-		"verify": "pnpm clean:.next && pnpm clean:out && pnpm lint && pnpm exec tsc --noEmit && pnpm build",
+		"verify": "pnpm clean:.next && pnpm clean:out && pnpm lint && pnpm exec tsc --noEmit && pnpm test && pnpm build",
 		"lint:fix": "eslint . --fix"
 	},
 	"dependencies": {

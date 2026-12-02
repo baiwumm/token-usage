@@ -176,6 +176,26 @@ test("codex rollout: truncation below the committed offset restarts from zero wi
   assert.equal(cursors.files[file].offset, Buffer.byteLength(line1), "cursor re-reads the truncated file from zero");
 });
 
+test("claude session: a malformed complete line is skipped without losing later rows", async () => {
+  const queuePath = path.join(tmpDir, "queue.jsonl");
+  const file = path.join(tmpDir, "session-malformed.jsonl");
+  const line1 = claudeAssistantLine({ id: "msg_1", ts: "2026-11-21T10:00:00.000Z", input: 10, output: 5 }) + "\n";
+  const malformed = '{"type":"assistant","timestamp":"2026-11-21T10:05:00.000Z","message":\n';
+  const line2 = claudeAssistantLine({ id: "msg_2", ts: "2026-11-21T10:10:00.000Z", input: 20, output: 8 }) + "\n";
+  fs.writeFileSync(file, line1 + malformed + line2);
+
+  const cursors = { files: {} };
+  const result = await parseClaudeIncremental({
+    projectFiles: [file],
+    cursors,
+    queuePath,
+    source: "claude",
+  });
+
+  assert.equal(result.eventsAggregated, 2, "valid rows on both sides of the bad line are counted");
+  assert.equal(cursors.files[file].offset, Buffer.byteLength(line1 + malformed + line2));
+});
+
 test("claude session: a trailing partial line is not committed until complete", async () => {
   const queuePath = path.join(tmpDir, "queue.jsonl");
   const file = path.join(tmpDir, "session-1.jsonl");
