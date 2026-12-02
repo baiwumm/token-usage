@@ -2,7 +2,7 @@
 
 - **关联审计报告**：[`docs/audit-2026-12-01.md`](./audit-2026-12-01.md)
 - **基线提交**：`30185d4`
-- **当前状态**：待操作者下达启动指令（尚未开始任何代码改动）
+- **当前状态**：进行中（T4.1 已完成；待决策项按操作者指令跳过，继续 Phase 4 / 5）
 
 ---
 
@@ -26,9 +26,9 @@
 | **Phase 1** | P1 安全边界与跨端已破损功能 | 9 | 9 | ✅ 完成 |
 | **Phase 2** | P1 数据一致性、CI/迁移防线与核心文档止误 | 6 | 6 | ✅ 完成 |
 | **Phase 3** | P2 稳定性、性能与边界缺陷 | 15 | 14 | 进行中（仅 T3.4 待 D1） |
-| **Phase 4** | 全仓文档同步、P3 清理与测试补齐 | 4 | 0 | 待开始 |
+| **Phase 4** | 全仓文档同步、P3 清理与测试补齐 | 4 | 1 | 进行中（T4.2 待 D3） |
 | **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 0 | 待开始 |
-| **合计** | | **43** | **33** | **33 / 43** |
+| **合计** | | **43** | **34** | **34 / 43** |
 
 ---
 
@@ -228,10 +228,10 @@
 
 ## Phase 4 — 全仓文档同步、P3 清理与测试补齐
 
-- [ ] **T4.1** `[文档同步]` `⚠️ 参考决策 D6` 全仓 README、设计文档与环境变量示例一次性对齐代码
+- [x] **T4.1** `[文档同步]` `⚠️ 参考决策 D6` 全仓 README、设计文档与环境变量示例一次性对齐代码（2026-12-02，`75e63c1`）
   - **涉及文件**：`README.md`、`README.zh-CN.md`、`packages/cli/README.md`、`packages/cli/README.zh-CN.md`、`packages/cli/src/cli.js`、`apps/landing/README.md`、`apps/web/.env.example`、`apps/web/.env.demo.example`、`docs/{rewrite-plan,cli-contract,requirements,sources-capture-audit,desktop-plan,local-viewer-plan,badge}.md`
   - **要点**：逐项消解审计报告 §4 表格中剩余的全部文档漂移（来源数 48、CLI 11 端点 / 9 account series、`project-profiles` §2.15、`reconcile` 4 元组、`.env.demo.example` 补 `NEXT_PUBLIC_TOKEN_USAGE_DEMO=on`、移除失效文档链接、归档 `rewrite-plan.md` §7 已完成项、`desktop-plan.md` §4 去重后缀表）。
-  - **完成记录**：_待填写_
+  - **完成记录**：已落地。来源口径统一为 48 = 45 本地 + 3 账户级（cursor / trae-cn / freebuff，后台 5 源为子集）；CLI README/help 补 `project-profiles`、英文 `--source`、freebuff，reconcile 基线键修正为四元组；环境示例补 demo 前端开关、FX 与缓存变量并移除失效文档引用；rewrite-plan 补 monitor-ui、pricing overlay、公开页字段/长度，已完成项归档至 `docs/archive/rewrite-plan-2026-12.md`；契约/需求/桌面端/本地查看器/徽章/UI 规范同步 11 端点、9 series、桌面成本、pricing overlay、Rust CI、查看器安全头与 `page_enabled`；落地页文案补桌面端 / `tokenusage start` / 项目归属，文档索引修正为 48 来源。D6 的真实备案号与 demo 项目 ID 保持现状。CLI help 冒烟、相对链接检查、全仓 `pnpm verify` 全绿。
 
 - [ ] **T4.2** `[P3 Web]` `⚠️ 依赖决策 D3` Web 端低危安全与一致性清理
   - **涉及文件**：`apps/web/src/lib/api/{supabase-rest,http,app-session}.ts`、`apps/web/src/proxy.ts`、`apps/web/src/app/api/functions/{token-usage-sync-report,token-usage-account-summary}/route.ts`、`apps/web/src/lib/public-page/data.ts`
@@ -329,3 +329,4 @@
 | 2026-12-01 | T3.13 | `40ed48c` | Rust 22 测试 / clippy -D warnings / pnpm verify 全绿 | URL 解析用 tauri::Url 复用零新依赖；运行时行为待操作者验收 |
 | 2026-12-01 | T3.14 | `24f5dec` | monitor-ui 181 测试 / tsc ×2 / pnpm verify 全绿 | 14 文件批量；(mtime,size) 跳过与预计算两项随 T5.1；D2 待确认 |
 | 2026-12-01 | T3.15 | `aeb8191` | YAML/JSON 语法 / landing verify / 全仓 pnpm verify 全绿 | D4 的 Node 版本与 /api/search 实测待确认；**按要求仅本地提交不推送，明天续做 T4.1** |
+| 2026-12-02 | T4.1 | `75e63c1` | CLI help 冒烟 / 相对链接检查 / 全仓 pnpm verify 全绿 | 全仓文档同步；D6 真实备案号与 demo 项目 ID 保持现状 |
