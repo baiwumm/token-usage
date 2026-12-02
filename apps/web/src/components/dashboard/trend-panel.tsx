@@ -9,7 +9,7 @@ import type { LoadStatus } from "@/lib/loadable";
 import type { MonthlyPoint, SeriesPoint } from "@/lib/dashboard/api";
 import type { DashboardRange } from "@/lib/dashboard/ranges";
 
-import { Card, Tabs } from "@heroui/react";
+import { Card, Label, Switch, Tabs, Typography } from "@heroui/react";
 import { useMemo, useState } from "react";
 
 import {
@@ -19,6 +19,9 @@ import {
 } from "@/components/charts";
 import { PanelOverlay } from "@/components/panel-overlay";
 import { SectionError } from "@/components/section-states";
+import { computeIqrClip } from "@/lib/charts/iqr";
+import { formatMessage } from "@/lib/copy/message";
+import { useLocale } from "@/lib/copy/locale";
 import { useFormat } from "@/lib/format/format";
 
 export type TrendMode = "daily" | "monthly";
@@ -51,8 +54,10 @@ export function TrendPanel({
   onSelectDay: (day: string) => void;
   onTrendModeChange: (mode: TrendMode) => void;
 }) {
-  const { formatMonth } = useFormat();
+  const [locale] = useLocale();
+  const { formatMonth, formatNumber } = useFormat();
   const [trendMetric, setTrendMetric] = useState<TrendMetric>("tokens");
+  const [clipEnabled, setClipEnabled] = useState(false);
 
   const trendData = useMemo<TrendPoint[]>(() => {
     if (trendMode === "monthly") {
@@ -79,6 +84,15 @@ export function TrendPanel({
       output: point.output_tokens,
     }));
   }, [daily, formatMonth, monthly, trendMode]);
+  const clip = useMemo(
+    () =>
+      computeIqrClip(
+        trendData.map((point) =>
+          trendMetric === "tokens" ? point.tokens : point.cost,
+        ),
+      ),
+    [trendData, trendMetric],
+  );
 
   return (
     <Card className="relative p-6">
@@ -124,6 +138,19 @@ export function TrendPanel({
               </Tabs.List>
             </Tabs.ListContainer>
           </Tabs>
+          <Switch
+            aria-label={copy.charts.clipOutliers}
+            isDisabled={!clip}
+            isSelected={clipEnabled}
+            onChange={setClipEnabled}
+          >
+            <Switch.Content>
+              <Switch.Control>
+                <Switch.Thumb />
+              </Switch.Control>
+              <Label>{copy.charts.clipOutliers}</Label>
+            </Switch.Content>
+          </Switch>
         </div>
       </Card.Header>
       <Card.Content>
@@ -150,6 +177,7 @@ export function TrendPanel({
               .replace("{from}", range.fromDay)
               .replace("{to}", range.toDay)}
             data={trendData}
+            domain={clipEnabled ? clip?.domain : undefined}
             emptyLabel={copy.charts.noData}
             labels={{
               tokens: copy.charts.tokens,
@@ -169,6 +197,17 @@ export function TrendPanel({
             }}
           />
         )}
+        {clipEnabled && clip ? (
+          <Typography
+            className="text-muted mt-2 text-xs"
+            role="status"
+            type="body-xs"
+          >
+            {formatMessage(copy.charts.clippedOutliers, locale, {
+              count: formatNumber(clip.outlierCount),
+            })}
+          </Typography>
+        ) : null}
       </Card.Content>
     </Card>
   );

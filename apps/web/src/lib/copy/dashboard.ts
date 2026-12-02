@@ -65,6 +65,8 @@ export interface DashboardCopy {
     heatmapFiltered: string;
     heatmapSelectedCount: string;
     noData: string;
+    clipOutliers: string;
+    clippedOutliers: string;
     ariaLabel: string;
   };
   panels: {
@@ -223,6 +225,8 @@ export const DASHBOARD_COPY: Record<"zh" | "en", DashboardCopy> = {
       heatmapFiltered: "筛选后用量",
       heatmapSelectedCount: "已选 {count} 个平台",
       noData: "该时间范围内没有数据",
+      clipOutliers: "裁剪离群点",
+      clippedOutliers: "已按 IQR 裁剪 {count} 个离群点",
       ariaLabel: "{title}：{from} 至 {to}",
     },
     panels: {
@@ -384,6 +388,8 @@ export const DASHBOARD_COPY: Record<"zh" | "en", DashboardCopy> = {
       heatmapFiltered: "Filtered usage",
       heatmapSelectedCount: "{count} selected",
       noData: "No data in this range",
+      clipOutliers: "Clip outliers",
+      clippedOutliers: "Clipped {count} outliers with IQR",
       ariaLabel: "{title}: {from} to {to}",
     },
     panels: {
