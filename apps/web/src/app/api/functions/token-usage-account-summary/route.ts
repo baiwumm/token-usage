@@ -16,6 +16,7 @@ import { loadAccountUsage } from "@/lib/api/account-data";
 import {
   dailySeries,
   isValidDayKey,
+  parseRowFilter,
   parseTzContext,
   rowsForRequest,
   zonedDayKey,
@@ -86,7 +87,11 @@ export async function GET(request: Request) {
       const deviceId = url.searchParams.get("device_id");
 
       const usage = await loadAccountUsage(principal.userId);
-      const rows = rowsForRequest(usage, deviceId || undefined);
+      const rows = rowsForRequest(
+        usage,
+        deviceId || undefined,
+        parseRowFilter(url.searchParams),
+      );
       const allDays = dailySeries(rows, tzContext);
       const todayStr =
         zonedDayKey(new Date(), tzContext) ||

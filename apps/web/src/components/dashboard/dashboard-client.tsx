@@ -33,7 +33,11 @@ import { CostAnalysisModal } from "./cost-dialog";
 import { DashboardBody } from "./dashboard-body";
 import { DashboardFilterBar } from "./filter-bar";
 import { buildDetailRows } from "./detail-rows";
-import { peakDay } from "./aggregate";
+import {
+  canonicalSourceRows,
+  mergeModelsAcrossSources,
+  peakDay,
+} from "./aggregate";
 import {
   dashboardFilterCacheKey,
   dashboardUserCacheKey,
@@ -76,14 +80,41 @@ import {
   dayKeyInTz,
   rangeForSelection,
   tzLabel,
+  type DashboardRange,
 } from "@/lib/dashboard/ranges";
 import { useUrlFilters } from "@/lib/dashboard/url-filters";
 import { useFormat } from "@/lib/format/format";
+import { modelGroupKey } from "@/lib/model-names";
+import { canonicalSource } from "@/lib/sources";
 import { loadable, type Loadable } from "@/lib/loadable";
 import { useBudgetStore } from "@/stores/budget-store";
 import { useRefreshPreferencesStore } from "@/stores/refresh-preferences-store";
 
 const AUTO_REFRESH_COOLDOWN_MS = 60_000;
+
+function shiftDay(day: string, delta: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + delta * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+}
+
+function previousRange(
+  range: DashboardRange,
+): { fromDay: string; toDay: string } | null {
+  const days =
+    Math.round(
+      (Date.parse(`${range.toDay}T00:00:00Z`) -
+        Date.parse(`${range.fromDay}T00:00:00Z`)) /
+        86_400_000,
+    ) + 1;
+
+  if (days <= 0 || days > 3660) return null;
+
+  return {
+    fromDay: shiftDay(range.fromDay, -days),
+    toDay: shiftDay(range.fromDay, -1),
+  };
+}
 
 function isUnauthorized(error: unknown): boolean {
   return error instanceof DashboardApiError && error.status === 401;
@@ -120,6 +151,9 @@ export function DashboardClient() {
 
   const [summaryState, setSummaryState] =
     useState<Loadable<AccountSummary>>(loadable);
+  const [previousSummary, setPreviousSummary] = useState<AccountSummary | null>(
+    null,
+  );
   const [dashboardState, setDashboardState] =
     useState<Loadable<DashboardPayload>>(loadable);
   const [dailyState, setDailyState] =
@@ -152,6 +186,10 @@ export function DashboardClient() {
   const rangePickerMax = useMemo(
     () => parseDate(dayKeyInTz(new Date(), timezone)),
     [timezone],
+  );
+  const rowFilter = useMemo(
+    () => ({ sources: filters.sources, models: filters.models }),
+    [filters.models, filters.sources],
   );
 
   useEffect(() => {
@@ -212,6 +250,8 @@ export function DashboardClient() {
           from: filters.from,
           to: filters.to,
           deviceId: filters.deviceId,
+          sources: filters.sources,
+          models: filters.models,
         },
         timezone,
       );
@@ -240,6 +280,26 @@ export function DashboardClient() {
 
           return;
         }
+      }
+
+      const previous = previousRange(range);
+
+      if (previous) {
+        void fetchSummary(token, {
+          fromDay: previous.fromDay,
+          toDay: previous.toDay,
+          tz: timezone,
+          deviceId: filters.deviceId || null,
+          ...rowFilter,
+        })
+          .then((value) => {
+            if (loadSeq.current === seq) setPreviousSummary(value);
+          })
+          .catch(() => {
+            if (loadSeq.current === seq) setPreviousSummary(null);
+          });
+      } else {
+        setPreviousSummary(null);
       }
 
       let pending = 7;
@@ -318,6 +378,7 @@ export function DashboardClient() {
           toDay: range.toDay,
           tz: timezone,
           deviceId: filters.deviceId || null,
+          ...rowFilter,
         }),
         setSummaryState,
         undefined,
@@ -331,6 +392,7 @@ export function DashboardClient() {
           toIso: range.toIso,
           tz: timezone,
           rangeKey: filters.range,
+          ...rowFilter,
         }),
         setDashboardState,
         undefined,
@@ -344,6 +406,7 @@ export function DashboardClient() {
           toDay: range.toDay,
           tz: timezone,
           deviceId: filters.deviceId || null,
+          ...rowFilter,
         }).then((point) => point.data),
         setDailyState,
         undefined,
@@ -356,6 +419,7 @@ export function DashboardClient() {
           fromDay: range.fromDay,
           toDay: range.toDay,
           deviceId: filters.deviceId || null,
+          ...rowFilter,
         }).then((point) => point.data),
         setMonthlyState,
         undefined,
@@ -369,6 +433,7 @@ export function DashboardClient() {
           toDay: range.toDay,
           tz: timezone,
           deviceId: filters.deviceId || null,
+          ...rowFilter,
         }),
         setHeatmapState,
         undefined,
@@ -382,6 +447,7 @@ export function DashboardClient() {
           toDay: range.toDay,
           tz: timezone,
           deviceId: filters.deviceId || null,
+          ...rowFilter,
         }).then((payload) => payload.sources),
         setBreakdownState,
         undefined,
@@ -408,13 +474,13 @@ export function DashboardClient() {
     [
       filters.deviceId,
       filters.from,
+      filters.models,
       filters.range,
+      filters.sources,
       filters.to,
-      range.fromDay,
-      range.fromIso,
-      range.toDay,
-      range.toIso,
+      range,
       redirectToLogin,
+      rowFilter,
       timezone,
     ],
   );
@@ -491,6 +557,7 @@ export function DashboardClient() {
       day: effectiveHourlyDay,
       tz: timezone,
       deviceId: filters.deviceId || null,
+      ...rowFilter,
     })
       .then((result) => {
         if (!cancelled) {
@@ -522,6 +589,7 @@ export function DashboardClient() {
     filters.deviceId,
     hourlyRefresh,
     redirectToLogin,
+    rowFilter,
     timezone,
   ]);
 
@@ -535,6 +603,24 @@ export function DashboardClient() {
   const breakdown = useMemo(
     () => breakdownState.data ?? [],
     [breakdownState.data],
+  );
+  const sourceOptions = useMemo(
+    () =>
+      canonicalSourceRows(breakdown).map((source) => ({
+        id: source.id,
+        label: source.label,
+        sourceIds: [source.id],
+      })),
+    [breakdown],
+  );
+  const modelOptions = useMemo(
+    () =>
+      mergeModelsAcrossSources(breakdown).map((model) => ({
+        id: modelGroupKey(model.model),
+        label: model.model,
+        sourceIds: [...new Set(model.sources.map(canonicalSource))],
+      })),
+    [breakdown],
   );
   // Hero KPI: the highest-usage day of the window (all-time peak under the
   // default 总计 range). Read from the already-fetched daily series.
@@ -589,7 +675,9 @@ export function DashboardClient() {
     filters.range !== "all" ||
     filters.tz !== "" ||
     filters.from !== "" ||
-    filters.to !== "";
+    filters.to !== "" ||
+    filters.sources.length > 0 ||
+    filters.models.length > 0;
 
   const detailRows = useMemo<DetailRow[]>(
     () =>
@@ -703,8 +791,10 @@ export function DashboardClient() {
         filters={filters}
         lastUpdatedAt={lastUpdatedAt}
         locale={locale}
+        modelOptions={modelOptions}
         refreshing={refreshing}
         shareInput={shareInput}
+        sourceOptions={sourceOptions}
         onApply={applyFilters}
         onRefresh={retryAll}
       />
@@ -733,6 +823,7 @@ export function DashboardClient() {
         monthly={monthly}
         monthlyStatus={monthlyState.status}
         peakDay={peak}
+        previousSummary={previousSummary}
         range={range}
         rangePickerMax={rangePickerMax}
         refreshing={refreshing}
@@ -749,6 +840,8 @@ export function DashboardClient() {
             to: "",
             tz: "",
             deviceId: "",
+            sources: [],
+            models: [],
           })
         }
         onDaySelect={openSessionsForDay}

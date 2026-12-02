@@ -35,6 +35,7 @@ export function TotalTokensHero({
   fromDay,
   toDay,
   peakDay,
+  previousSummary,
   budgetExceeded,
 }: {
   allTime: DashboardTotals | null;
@@ -46,6 +47,7 @@ export function TotalTokensHero({
   toDay: string;
   /** Highest-usage day of the window (client-side read from the daily series). */
   peakDay: SeriesPoint | null;
+  previousSummary: AccountSummary | null;
   /** Monthly budget from settings is crossed — the cost line turns danger. */
   budgetExceeded?: boolean;
 }) {
@@ -85,6 +87,21 @@ export function TotalTokensHero({
   const modalTitle =
     openSourceId === "all" ? copy.cards.heroAll : (openSource?.label ?? "");
   const totalTokens = summary.totals.total_tokens;
+  const tokenDelta =
+    previousSummary && previousSummary.totals.total_tokens > 0
+      ? (totalTokens - previousSummary.totals.total_tokens) /
+        previousSummary.totals.total_tokens
+      : null;
+  const costDelta =
+    previousSummary && Number(previousSummary.totals.total_cost_usd) > 0
+      ? (Number(summary.totals.total_cost_usd) -
+          Number(previousSummary.totals.total_cost_usd)) /
+        Number(previousSummary.totals.total_cost_usd)
+      : null;
+  const deltaText = (delta: number | null) =>
+    delta == null
+      ? null
+      : `${delta > 0 ? "+" : delta < 0 ? "-" : ""}${formatPercent(Math.abs(delta))}`;
   const hasUnpriced = sources.some((source) =>
     source.models.some((model) => model.pricing.status === "unpriced"),
   );
@@ -101,6 +118,18 @@ export function TotalTokensHero({
         </Typography>
         <Typography className="tabular-nums text-5xl" type="h1" weight="bold">
           <FlowNumber text={formatTokens(totalTokens)} />
+          {tokenDelta != null ? (
+            <span
+              className={
+                tokenDelta >= 0
+                  ? "ms-2 align-middle text-xs text-success"
+                  : "ms-2 align-middle text-xs text-danger"
+              }
+              title={copy.popDelta}
+            >
+              {deltaText(tokenDelta)}
+            </span>
+          ) : null}
         </Typography>
         {/* Absorbed KPI tiles: billable tokens / conversations / active days
             ride under the headline so the top area stays three cards total. */}
@@ -162,6 +191,18 @@ export function TotalTokensHero({
           >
             {hasUnpriced ? "≥ " : ""}
             <FlowNumber text={formatCost(summary.totals.total_cost_usd)} />
+            {costDelta != null ? (
+              <span
+                className={
+                  costDelta >= 0
+                    ? "ms-1 text-xs text-success"
+                    : "ms-1 text-xs text-danger"
+                }
+                title={copy.popDelta}
+              >
+                {deltaText(costDelta)}
+              </span>
+            ) : null}
           </Typography>
           <Tooltip delay={0}>
             <Button

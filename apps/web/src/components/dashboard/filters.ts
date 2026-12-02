@@ -13,6 +13,8 @@ export interface Filters {
   to: string;
   tz: string;
   deviceId: string;
+  sources: string[];
+  models: string[];
 }
 
 // Range filters never round-trip the URL (operator call 2026-10-26): a stale
@@ -30,7 +32,20 @@ export function parseFilters(params: URLSearchParams): Filters {
     to: "",
     tz: isValidTimeZone(tz) ? tz : "",
     deviceId: params.get("device_id") ?? "",
+    sources: parseList(params.get("source")),
+    models: parseList(params.get("model")),
   };
+}
+
+function parseList(value: string | null): string[] {
+  return [
+    ...new Set(
+      (value ?? "")
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 export function serializeFilters(filters: Filters): string {
@@ -38,6 +53,9 @@ export function serializeFilters(filters: Filters): string {
 
   if (filters.tz) query.set("tz", filters.tz);
   if (filters.deviceId) query.set("device_id", filters.deviceId);
+  if (filters.sources.length > 0)
+    query.set("source", filters.sources.join(","));
+  if (filters.models.length > 0) query.set("model", filters.models.join(","));
 
   return query.toString();
 }

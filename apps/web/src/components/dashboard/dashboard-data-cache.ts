@@ -64,16 +64,24 @@ function safeSessionStorage(): Storage | null {
  * loadAll's hook dependencies can list exactly these.
  */
 export function dashboardFilterCacheKey(
-  filters: Pick<Filters, "range" | "from" | "to" | "deviceId">,
+  filters: Pick<Filters, "range" | "from" | "to" | "deviceId"> &
+    Partial<Pick<Filters, "sources" | "models">>,
   timezone: string,
 ): string {
-  return [
+  const parts = [
     filters.range,
     filters.from,
     filters.to,
     timezone,
     filters.deviceId,
-  ].join("|");
+  ];
+  const sources = [...(filters.sources ?? [])].sort().join(",");
+  const models = [...(filters.models ?? [])].sort().join(",");
+
+  if (sources) parts.push(sources);
+  if (models) parts.push(models);
+
+  return parts.join("|");
 }
 
 /**

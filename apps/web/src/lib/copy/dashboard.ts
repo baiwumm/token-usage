@@ -9,6 +9,11 @@ export interface DashboardCopy {
   tzBrowser: string;
   deviceLabel: string;
   allDevices: string;
+  sourceLabel: string;
+  allSources: string;
+  modelLabel: string;
+  allModels: string;
+  popDelta: string;
   clearFilters: string;
   refresh: string;
   lastUpdated: string;
@@ -144,6 +149,11 @@ export const DASHBOARD_COPY: Record<"zh" | "en", DashboardCopy> = {
     tzBrowser: "浏览器时区",
     deviceLabel: "设备",
     allDevices: "全部设备",
+    sourceLabel: "来源",
+    allSources: "全部来源",
+    modelLabel: "模型",
+    allModels: "全部模型",
+    popDelta: "较上一周期",
     clearFilters: "清除筛选",
     refresh: "刷新",
     lastUpdated: "上次更新 {time}",
@@ -285,6 +295,11 @@ export const DASHBOARD_COPY: Record<"zh" | "en", DashboardCopy> = {
     tzBrowser: "Browser timezone",
     deviceLabel: "Device",
     allDevices: "All devices",
+    sourceLabel: "Source",
+    allSources: "All sources",
+    modelLabel: "Model",
+    allModels: "All models",
+    popDelta: "vs previous period",
     clearFilters: "Clear filters",
     refresh: "Refresh",
     lastUpdated: "Updated {time}",

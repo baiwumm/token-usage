@@ -249,7 +249,7 @@ CLI 轮询配对结果。请求体：`{ "device_code": string }`。
 
 ### 2.6 `GET /api/functions/token-usage-account-summary`（设备令牌或 JWT｜Dashboard 面）
 
-Query：`from`、`to`（`YYYY-MM-DD`，缺省= 首日 / 调用方本地今天）、`tz`（IANA 名）或 `tz_offset_minutes`、`device_id`。
+Query：`from`、`to`（`YYYY-MM-DD`，缺省= 首日 / 调用方本地今天）、`tz`（IANA 名）或 `tz_offset_minutes`、`device_id`、`source`、`model`。后两项为可选的逗号分隔多选滤镜：`source` 按 canonical source id 匹配，`model` 按大小写/别名折叠后的 model group key 匹配；缺省或空串表示不限。
 
 ```json
 {
@@ -276,7 +276,7 @@ Query：`from`、`to`（`YYYY-MM-DD`，缺省= 首日 / 调用方本地今天）
 
 ### 2.7 `GET /api/functions/token-usage-account-<series>`（设备令牌或 JWT｜Dashboard 面）
 
-九个只读序列（第九个 `project-profiles` 见 §2.15）。前六个共享一套时区上下文参数（`tz` / `tz_offset_minutes`）与 `device_id` 过滤；
+九个只读序列（第九个 `project-profiles` 见 §2.15）。前六个共享一套时区上下文参数（`tz` / `tz_offset_minutes`）与 `device_id` 过滤；`daily` / `hourly` / `monthly` / `heatmap` / `model-breakdown` 另支持可选的 `source` / `model` 逗号分隔多选滤镜（语义同 §2.6）；
 `sessions` 与 `sync-runs` 使用绝对瞬时窗口，不需要 `tz`。Next.js 实现为**一个**动态路由
 （`app/api/functions/[...slug]/route.ts` catch-all 承接 `token-usage-account-<series>` slug，
 App Router 的动态段必须独占整段，`token-usage-account-[series]` 形式的"半动态段"目录不成立），
@@ -345,7 +345,7 @@ Sync-runs 聚合语义（2026-10-27 新增）：`from` / `to` 缺失或不可解
 
 ### 2.10 `GET /api/functions/token-usage-dashboard`（设备令牌或 JWT｜Dashboard 面）
 
-Query：`range`(≤20 字符，默认 `"custom"`)、`from`、`to`（ISO 时间，`to` 为**开区间**）、`tz`、`tz_offset_minutes`。时间解析失败 → `400 {"error":"Invalid from/to"}`。
+Query：`range`(≤20 字符，默认 `"custom"`)、`from`、`to`（ISO 时间，`to` 为**开区间**）、`tz`、`tz_offset_minutes`、`source`、`model`。`source` / `model` 为可选的逗号分隔多选滤镜（语义同 §2.6）。时间解析失败 → `400 {"error":"Invalid from/to"}`。
 
 响应（仪表盘主 payload，一次性包含筛选范围 + all-time 两个聚合）：
 

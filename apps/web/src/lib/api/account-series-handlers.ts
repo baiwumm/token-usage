@@ -27,6 +27,7 @@ import {
   modelBreakdownSources,
   monthlySeries,
   numberOr0,
+  parseRowFilter,
   parseTzContext,
   rowsForRequest,
   uuidOrNull,
@@ -52,7 +53,11 @@ async function daily({ url, principal }: SeriesArgs) {
   const deviceId = uuidOrNull(url.searchParams.get("device_id"));
 
   const usage = await loadAccountUsage(principal.userId);
-  const rows = rowsForRequest(usage, deviceId);
+  const rows = rowsForRequest(
+    usage,
+    deviceId,
+    parseRowFilter(url.searchParams),
+  );
   const data = dailySeries(rows, tzContext).filter(
     (entry) => (entry.day || "") >= from && (entry.day || "") <= to,
   );
@@ -70,7 +75,11 @@ async function hourly({ url, principal }: SeriesArgs) {
   const deviceId = uuidOrNull(url.searchParams.get("device_id"));
 
   const usage = await loadAccountUsage(principal.userId);
-  const rows = rowsForRequest(usage, deviceId);
+  const rows = rowsForRequest(
+    usage,
+    deviceId,
+    parseRowFilter(url.searchParams),
+  );
   const data = hourlySeriesForDay(rows, dayParam, tzContext);
 
   return jsonResponse(200, { day: dayParam, data });
@@ -102,7 +111,11 @@ async function monthly({ url, principal }: SeriesArgs) {
   const deviceId = uuidOrNull(url.searchParams.get("device_id"));
 
   const usage = await loadAccountUsage(principal.userId);
-  const rows = rowsForRequest(usage, deviceId);
+  const rows = rowsForRequest(
+    usage,
+    deviceId,
+    parseRowFilter(url.searchParams),
+  );
   const data = monthlySeries(rows, from, to);
 
   return jsonResponse(200, { from, to, data });
@@ -134,7 +147,11 @@ async function heatmap({ url, principal }: SeriesArgs) {
   const from = startDate.toISOString().slice(0, 10);
 
   const usage = await loadAccountUsage(principal.userId);
-  const rows = rowsForRequest(usage, deviceId);
+  const rows = rowsForRequest(
+    usage,
+    deviceId,
+    parseRowFilter(url.searchParams),
+  );
   const { cells, maxValue, totalCostUsd } = heatmapCells(rows, {
     from,
     to,
@@ -180,7 +197,11 @@ async function modelBreakdown({ url, principal }: SeriesArgs) {
   const deviceId = uuidOrNull(url.searchParams.get("device_id"));
 
   const usage = await loadAccountUsage(principal.userId);
-  const rows = rowsForRequest(usage, deviceId);
+  const rows = rowsForRequest(
+    usage,
+    deviceId,
+    parseRowFilter(url.searchParams),
+  );
   const sources = modelBreakdownSources(rows, { from, to, tzContext });
 
   return jsonResponse(200, {

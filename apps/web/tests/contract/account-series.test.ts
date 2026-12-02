@@ -59,6 +59,39 @@ function series(name: string, query = "", token: string | null = TOKEN_A): Promi
 const EXPECTED_TOTAL = 5700;
 const EXPECTED_COST = 0.501125;
 
+describe("source and model filters", () => {
+  it("filters summary and series by canonical source ids", async () => {
+    const summary = await summaryGet(
+      new Request(`${base("account-summary")}?from=2026-10-21&to=2026-10-21&source=codex`, {
+        headers: { Authorization: `Bearer ${TOKEN_A}` },
+      }),
+    );
+    expect(summary.status).toBe(200);
+    expect((await summary.json()).totals.total_tokens).toBe(1500);
+
+    const daily = await series("daily", "?from=2026-10-21&to=2026-10-21&source=codex");
+    expect(daily.status).toBe(200);
+    expect((await daily.json()).data[0].total_tokens).toBe(1500);
+  });
+
+  it("filters by folded model group key and combines both dimensions", async () => {
+    const byModel = await series(
+      "model-breakdown",
+      "?from=2026-10-21&to=2026-10-21&model=composer-1",
+    );
+    expect(byModel.status).toBe(200);
+    const payload = await byModel.json() as { sources: Array<{ totals: { total_tokens: number } }> };
+    expect(payload.sources.reduce((sum, source) => sum + source.totals.total_tokens, 0)).toBe(900);
+
+    const empty = await series(
+      "daily",
+      "?from=2026-10-21&to=2026-10-21&source=codex&model=composer-1",
+    );
+    expect(empty.status).toBe(200);
+    expect((await empty.json()).data).toEqual([]);
+  });
+});
+
 describe("auth and scoping", () => {
   it("rejects anonymous calls on every read endpoint", async () => {
     for (const res of await Promise.all([

@@ -12,6 +12,8 @@ import type { Filters } from "./filters";
 
 import { ListBox, Popover, Select } from "@heroui/react";
 
+import { SourceModelFilter, type FilterOption } from "./source-model-filter";
+
 import { DeviceFilterSelect } from "@/components/device-filter-select";
 import { RangePresetToolbar } from "@/components/range-preset-toolbar";
 import { RefreshButton } from "@/components/refresh-button";
@@ -27,6 +29,8 @@ export function DashboardFilterBar({
   locale,
   refreshing,
   shareInput,
+  modelOptions,
+  sourceOptions,
   onApply,
   onRefresh,
 }: {
@@ -39,6 +43,8 @@ export function DashboardFilterBar({
   refreshing: boolean;
   /** Share input is ready — the share action stays disabled until it is. */
   shareInput: ShareCardData | null;
+  modelOptions: FilterOption[];
+  sourceOptions: FilterOption[];
   onApply: (patch: Partial<Filters>) => void;
   onRefresh: () => void;
 }) {
@@ -93,6 +99,34 @@ export function DashboardFilterBar({
         loading={devicesLoading}
         value={filters.deviceId}
         onChange={(deviceId) => onApply({ deviceId })}
+      />
+
+      <SourceModelFilter
+        copy={copy}
+        models={modelOptions}
+        selectedModels={filters.models}
+        selectedSources={filters.sources}
+        sources={sourceOptions}
+        onModelsChange={(models) => onApply({ models })}
+        onSourcesChange={(sources) => {
+          const selectedSources = new Set(sources);
+          const available = new Set(
+            modelOptions
+              .filter(
+                (model) =>
+                  selectedSources.size === 0 ||
+                  model.sourceIds.some((sourceId) =>
+                    selectedSources.has(sourceId),
+                  ),
+              )
+              .map((model) => model.id),
+          );
+
+          onApply({
+            sources,
+            models: filters.models.filter((model) => available.has(model)),
+          });
+        }}
       />
 
       <div className="ml-auto flex items-center gap-1.5">
