@@ -287,8 +287,8 @@ prints the copy's version next to the CLI's.
 ## Provider support
 
 Parsers ship for every supported source and stay dormant when the corresponding tool is not
-configured. The authoritative list is `tokenusage sync --help` (currently 48 local sources plus
-3 account-level sources, 51 total; the 5 background sources are a subset); what is actually
+configured. The authoritative list is `tokenusage sync --help` (currently 49 local sources plus
+3 account-level sources, 52 total; the 5 background sources are a subset); what is actually
 enabled on your machine is shown by `tokenusage status`. Unused parsers upload nothing.
 
 Note: `cursor`, `trae-cn` and `freebuff` are account-level sources; session metadata is never

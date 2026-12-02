@@ -15,7 +15,14 @@ const {
   parseAmpIncremental,
   normalizeWarpRow,
   warpUsageToTotals,
+  resolveStepCodeSessionFiles,
+  parseStepCodeIncremental,
 } = require("../src/lib/rollout");
+const {
+  discoverSessionFiles,
+  scanStepCodeSession,
+} = require("../src/lib/session-analytics");
+const { mapSessionRow } = require("../src/lib/session-upload");
 
 async function withTempDir(run) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tokenusage-new-sources-"));
@@ -172,4 +179,142 @@ test("Warp normalizes direct and JSON encoded usage without inventing zero rows"
   });
   assert.equal(row.id, "conversation-1");
   assert.equal(row.totals.total_tokens, 17);
+});
+
+test("StepCode parses sessions incrementally, skips compaction, attributes project, and stays idempotent", async () => {
+  await withTempDir(async (dir) => {
+    const projectDir = path.join(dir, "my-app");
+    fs.mkdirSync(path.join(projectDir, ".git"), { recursive: true });
+    fs.writeFileSync(path.join(projectDir, ".git", "HEAD"), "ref: refs/heads/main\n");
+    fs.writeFileSync(
+      path.join(projectDir, ".git", "config"),
+      '[remote "origin"]\n\turl = https://github.com/example/my-app.git\n',
+    );
+    const stepcodeHome = path.join(dir, ".stepcode");
+    const sessionsDir = path.join(stepcodeHome, "agent", "sessions", "--my-app--");
+    fs.mkdirSync(sessionsDir, { recursive: true });
+    const sessionFile = path.join(sessionsDir, "2026-12-02T01-02-14-836Z_sess-1.jsonl");
+    const queuePath = path.join(dir, "queue.jsonl");
+    const projectQueuePath = path.join(dir, "project.queue.jsonl");
+
+    const lines = [
+      JSON.stringify({
+        type: "session",
+        version: 3,
+        id: "01a23446-0934-7c4b-9eea-f52c72a5bccc",
+        timestamp: "2026-12-02T01:02:14.836Z",
+        cwd: projectDir,
+      }),
+      JSON.stringify({
+        type: "session_info",
+        id: "info-1",
+        timestamp: "2026-12-02T01:02:15.000Z",
+        name: "Add StepCode collector",
+      }),
+      JSON.stringify({
+        type: "message",
+        id: "user-1",
+        timestamp: "2026-12-02T01:02:15.100Z",
+        message: { role: "user", content: [{ type: "text", text: "implement stepcode" }] },
+      }),
+      JSON.stringify({
+        type: "message",
+        id: "asst-1",
+        timestamp: "2026-12-02T01:02:17.598Z",
+        message: {
+          role: "assistant",
+          provider: "step",
+          model: "step-5",
+          content: [{ type: "toolCall", name: "edit_file", arguments: {} }],
+          usage: {
+            input: 22571,
+            output: 677,
+            cacheRead: 1000,
+            cacheWrite: 0,
+            reasoning: 521,
+            totalTokens: 24248,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+          },
+        },
+      }),
+      // Top-level compaction carries no model and must be ignored by both bucket & session scans.
+      JSON.stringify({
+        type: "compaction",
+        id: "comp-1",
+        timestamp: "2026-12-02T01:05:00.000Z",
+        usage: {
+          input: 100000,
+          output: 5000,
+          cacheRead: 0,
+          cacheWrite: 0,
+          reasoning: 3000,
+          totalTokens: 105000,
+        },
+      }),
+    ];
+    fs.writeFileSync(sessionFile, `${lines.join("\n")}\n`);
+
+    const env = { TOKENUSAGE_STEPCODE_HOME: stepcodeHome };
+    assert.deepEqual(resolveStepCodeSessionFiles(env), [sessionFile]);
+
+    const cursors = {};
+    const first = await parseStepCodeIncremental({
+      cursors,
+      queuePath,
+      projectQueuePath,
+      env,
+    });
+    const second = await parseStepCodeIncremental({
+      cursors,
+      queuePath,
+      projectQueuePath,
+      env,
+    });
+
+    assert.equal(first.eventsAggregated, 1);
+    assert.equal(second.eventsAggregated, 0);
+
+    const rows = readQueue(queuePath);
+    const active = rows.find((r) => r.total_tokens > 0);
+    assert.ok(active, "expected a non-zero stepcode bucket");
+    assert.equal(active.source, "stepcode");
+    assert.equal(active.model, "step-5");
+    assert.equal(active.input_tokens, 22571);
+    assert.equal(active.cached_input_tokens, 1000);
+    assert.equal(active.output_tokens, 677);
+    assert.equal(active.reasoning_output_tokens, 521);
+    assert.equal(active.total_tokens, 24248);
+    assert.equal(active.project_key, "my-app");
+
+    // Session analytics + cloud upload mapping (/sessions)
+    const discovered = await discoverSessionFiles(dir, {});
+    assert.deepEqual(discovered.stepcode, [sessionFile]);
+
+    const session = await scanStepCodeSession(sessionFile);
+    assert.ok(session, "expected scanned stepcode session");
+    assert.equal(session.source, "stepcode");
+    assert.equal(session.session_id, "01a23446-0934-7c4b-9eea-f52c72a5bccc");
+    assert.equal(session.title, "Add StepCode collector");
+    assert.equal(session.project_key, "my-app");
+    assert.equal(session.model, "step-5");
+    assert.equal(session.turns, 1);
+    assert.equal(session.edit_turns, 1);
+    assert.equal(session.retry_turns, 0);
+    assert.equal(session.total_tokens, 24248);
+    assert.equal(session.tokens.output_tokens, 677);
+    assert.equal(session.tokens.reasoning_output_tokens, 521);
+    // Pricing uses step-5 rates without double-billing reasoning:
+    // (22571 * 1 + 677 * 2.7 + 1000 * 0.1) / 1_000_000 = 0.0244989
+    assert.ok(Math.abs(session.cost_usd - 0.0244989) < 1e-9, `unexpected cost ${session.cost_usd}`);
+
+    const uploaded = mapSessionRow(session);
+    assert.ok(uploaded, "stepcode session must satisfy §2.4 upload contract");
+    assert.equal(uploaded.source, "stepcode");
+    assert.equal(uploaded.session_id, "01a23446-0934-7c4b-9eea-f52c72a5bccc");
+    assert.equal(uploaded.total_tokens, 24248);
+    assert.equal("title" in uploaded, false, "title must stay local-only");
+    assert.equal("project_ref" in uploaded, false, "project_ref must stay local-only");
+    assert.equal(uploaded.models.length, 1);
+    assert.equal(uploaded.models[0].model, "step-5");
+  });
 });

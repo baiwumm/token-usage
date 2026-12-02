@@ -79,6 +79,8 @@ const {
   resolveOmpAgentDir,
   resolveOmoSessionFiles,
   resolveOmoAgentDir,
+  resolveStepCodeSessionFiles,
+  resolveStepCodeAgentDir,
   resolveMinimaxCodeSessionFiles,
   resolveMinimaxCodeSessionsDir,
   resolvePiSessionFiles,
@@ -558,6 +560,11 @@ async function cmdStatus(argv = []) {
   const omoAgentDir = resolveOmoAgentDir(process.env);
   const omoInstalled = Boolean(omoAgentDir) && fssync.existsSync(path.join(omoAgentDir, "sessions"));
   const omoFiles = omoInstalled ? resolveOmoSessionFiles(process.env) : [];
+
+  // StepCode — passive scan only (no hooks).
+  const stepcodeAgentDir = resolveStepCodeAgentDir(process.env);
+  const stepcodeInstalled = Boolean(stepcodeAgentDir) && fssync.existsSync(path.join(stepcodeAgentDir, "sessions"));
+  const stepcodeFiles = stepcodeInstalled ? resolveStepCodeSessionFiles(process.env) : [];
 
   // MiniMax Code — passive scan only (no hooks).
   const minimaxCodeSessionsDir = resolveMinimaxCodeSessionsDir(process.env);
@@ -1199,6 +1206,9 @@ async function cmdStatus(argv = []) {
         omo: omoInstalled
           ? { installed: true, files: omoFiles.length }
           : { installed: false },
+        stepcode: stepcodeInstalled
+          ? { installed: true, files: stepcodeFiles.length }
+          : { installed: false },
         minimax_code: minimaxCodeInstalled
           ? { installed: true, files: minimaxCodeFiles.length }
           : { installed: false },
@@ -1410,6 +1420,9 @@ async function cmdStatus(argv = []) {
         : null,
       omoInstalled
         ? `- OmO: passive reader (${omoFiles.length} session jsonl file${omoFiles.length !== 1 ? "s" : ""} found)`
+        : null,
+      stepcodeInstalled
+        ? `- StepCode: passive reader (${stepcodeFiles.length} session jsonl file${stepcodeFiles.length !== 1 ? "s" : ""} found)`
         : null,
       minimaxCodeInstalled
         ? `- MiniMax Code: passive reader (${minimaxCodeFiles.length} session jsonl file${minimaxCodeFiles.length !== 1 ? "s" : ""} found)`

@@ -12741,6 +12741,78 @@ async function resolveOmoFileCwd(filePath) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// StepCode (stepcode) — passive JSONL reader (~/.stepcode/agent/sessions/**/*.jsonl)
+//
+// StepCode Desktop shares oh-my-pi/OmO's session persistence format, so it
+// reuses the same collectors and parser. Layout:
+//   ~/.stepcode/agent/sessions/--<cwd-encoded>--/<timestamp>_<sessionId>.jsonl
+//
+// First line is the type:"session" header (carries the real, unencoded cwd).
+// Only type:"message" lines with message.role=="assistant" carry billable
+// model-attributed usage (top-level type:"compaction" records carry no model
+// and are skipped):
+//
+//   {
+//     "type": "message",
+//     "id": "a1b2c3d4",
+//     "timestamp": "2026-12-02T01:02:17.598Z",
+//     "message": {
+//       "role": "assistant",
+//       "provider": "step",
+//       "model": "step-5",
+//       "usage": {
+//         "input": 22571, "output": 677, "cacheRead": 0, "cacheWrite": 0,
+//         "reasoning": 521, "totalTokens": 23248,
+//         "cost": { ... }
+//       }
+//     }
+//   }
+//
+// Just like OmO/Codex, `reasoning` is a SUBSET of `output` and
+// `input + output + cacheRead + cacheWrite === totalTokens` (verified across
+// 1,160 live messages), so `reasoningIncludedInOutput: true` prevents double
+// billing in computeRowCost.
+// ─────────────────────────────────────────────────────────────────────────────
+
+function resolveStepCodeHome(env = process.env) {
+  if (env.TOKENUSAGE_STEPCODE_HOME) return expandHomePath(env.TOKENUSAGE_STEPCODE_HOME, env);
+  if (env.STEPCODE_HOME) return expandHomePath(env.STEPCODE_HOME, env);
+  const home = env.HOME || require("node:os").homedir();
+  if (process.platform === "win32") {
+    return pickWin32ProviderPath({
+      env,
+      nativeValue: path.join(home, ".stepcode"),
+      wslProviderDir: ".stepcode",
+    });
+  }
+  return path.join(home, ".stepcode");
+}
+
+function resolveStepCodeAgentDir(env = process.env) {
+  if (env.TOKENUSAGE_STEPCODE_AGENT_DIR) {
+    return expandHomePath(env.TOKENUSAGE_STEPCODE_AGENT_DIR, env);
+  }
+  const stepcodeHome = resolveStepCodeHome(env);
+  return stepcodeHome ? path.join(stepcodeHome, "agent") : null;
+}
+
+function resolveStepCodeSessionFiles(env = process.env) {
+  return collectPiStyleSessionFiles(resolveStepCodeAgentDir(env));
+}
+
+function resolveStepCodeSubagentFiles(env = process.env) {
+  return collectPiStyleSubagentFiles(resolveStepCodeAgentDir(env));
+}
+
+function resolveStepCodeDefaultModel() {
+  return "stepcode-unknown";
+}
+
+async function resolveStepCodeFileCwd(filePath) {
+  return readPiStyleSessionCwd(filePath);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Kilo Code VS Code extension — passive reader for VS Code-family
 // globalStorage/kilocode.kilo-code/tasks/<uuid>/ui_messages.json files.
 //
@@ -17254,6 +17326,20 @@ async function parseOmoIncremental(options = {}) {
     resolveSubagentFiles: resolveOmoSubagentFiles,
     resolveDefaultModel: resolveOmoDefaultModel,
     resolveFileCwd: resolveOmoFileCwd,
+    reasoningFields: ["reasoningTokens", "reasoning"],
+    reasoningIncludedInOutput: true,
+  });
+}
+
+async function parseStepCodeIncremental(options = {}) {
+  return parseOmpLikeIncremental({
+    ...options,
+    stateKey: "stepcode",
+    source: "stepcode",
+    resolveSessionFiles: resolveStepCodeSessionFiles,
+    resolveSubagentFiles: resolveStepCodeSubagentFiles,
+    resolveDefaultModel: resolveStepCodeDefaultModel,
+    resolveFileCwd: resolveStepCodeFileCwd,
     reasoningFields: ["reasoningTokens", "reasoning"],
     reasoningIncludedInOutput: true,
   });
@@ -25751,6 +25837,13 @@ module.exports = {
   resolveOmoSubagentFiles,
   resolveOmoDefaultModel,
   parseOmoIncremental,
+  resolveStepCodeHome,
+  resolveStepCodeAgentDir,
+  resolveStepCodeSessionFiles,
+  resolveStepCodeSubagentFiles,
+  resolveStepCodeDefaultModel,
+  resolveStepCodeFileCwd,
+  parseStepCodeIncremental,
   resolveKilocodeRoots,
   resolveKilocodeTaskFiles,
   normalizeKilocodeProviderToModel,

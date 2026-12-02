@@ -1185,6 +1185,13 @@
       "cache_read": 0.1,
       "cache_write": 1,
       "note": "StepFun Step 5 Preview, official USD list verified 2026-11-03: https://platform.stepfun.ai/docs/en/guides/pricing/details ($1.00 / $2.70 per MTok input/output, $0.10 cache hit). The China site lists CNY 7 / 20 with a CNY 0.70 cache-hit rate (raised from CNY 0.35 on 2026-10-14): https://platform.stepfun.com/docs/zh/guides/pricing/details. Output includes the reasoning trace (no separate reasoning rate); the cache-miss input price includes writing new content to the cache, so cache_write = input. Promoted from selfhost-overrides on 2026-11-03 (first verified there 2026-10-22). Step Plan subscription usage would make this reference rate an overestimate \u2014 same convention as other subscription-with-local-tokens sources (grok/kimi/zcode). OpenCode's own free SKU is the suffixed step-5-preview-free and stays zero via the opencode -free rule."
+    },
+    "step-5": {
+      "input": 1,
+      "output": 2.7,
+      "cache_read": 0.1,
+      "cache_write": 1,
+      "note": "StepFun Step 5, official USD list verified 2026-12-02: https://platform.stepfun.ai/docs/en/guides/pricing/details ($1.00 / $2.70 per MTok input/output, $0.10 cache hit). The China site lists CNY 7 / 20 with a CNY 0.70 cache-hit rate: https://platform.stepfun.com/docs/zh/guides/pricing/details. Output includes the reasoning trace (no separate reasoning rate); the cache-miss input price includes writing new content to the cache, so cache_write = input. Step Plan subscription usage would make this reference rate an overestimate \u2014 same convention as other subscription-with-local-tokens sources (grok/kimi/zcode)."
     }
   },
   "alias": {

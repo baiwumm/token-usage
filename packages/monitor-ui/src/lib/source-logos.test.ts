@@ -39,13 +39,16 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
     expect(sourceLogoFile("mystery-cli")).toBe(null);
   });
 
-  it("maps Qwen, Amp and Warp to their marks", () => {
+  it("maps Qwen, Amp, Warp and StepCode to their marks", () => {
     expect(sourceDisplayLabel("qwen")).toBe("Qwen Code");
     expect(sourceLogoFile("qwen")).toBe("/brand-logos/qwen.svg");
     expect(sourceDisplayLabel("amp")).toBe("Amp");
     expect(sourceLogoFile("amp")).toBe("/brand-logos/amp.svg");
     expect(sourceDisplayLabel("warp")).toBe("Warp Agent");
     expect(sourceLogoFile("warp")).toBe("/brand-logos/warp.svg");
+    expect(canonicalSource("step-code")).toBe("stepcode");
+    expect(sourceDisplayLabel("stepcode")).toBe("StepCode");
+    expect(sourceLogoFile("stepcode")).toBe("/brand-logos/stepfun.png");
   });
 
   it("only hands out dark twins that are registered", () => {

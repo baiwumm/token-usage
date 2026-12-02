@@ -181,6 +181,7 @@ const SUPPORTED_PROVIDERS = [
   "Qwen Code",
   "Amp",
   "Warp Agent",
+  "StepCode",
 ];
 
 // Hook-writing integrations only. These modify another tool's config, so they

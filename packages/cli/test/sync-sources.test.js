@@ -25,6 +25,14 @@ test("the AStudio label and the acode collector id resolve to one source", () =>
   assert.equal(normalizeSyncSource("acode"), "acode");
 });
 
+test("stepcode and its hyphenated alias resolve to stepcode", () => {
+  assert.equal(normalizeSyncSource("stepcode"), "stepcode");
+  assert.equal(normalizeSyncSource("step-code"), "stepcode");
+  assert.equal(parseSyncSourceArg("stepcode"), "stepcode");
+  assert.equal(resolveManualSourceScope({ source: "step-code" }), "stepcode");
+  assert.match(formatSyncSourceList(), /\bstepcode\b/);
+});
+
 test("unknown ids still fail loudly instead of degrading to a full scan", () => {
   assert.equal(normalizeSyncSource("totally-unknown-cli"), null);
   assert.throws(() => parseSyncSourceArg("totally-unknown-cli"), /Unknown --source value/);

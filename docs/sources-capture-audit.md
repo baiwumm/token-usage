@@ -6,14 +6,14 @@
 
 ## 1. 核心结论
 
-- CLI 全量 **51 个来源 = 48 个本地 + 3 个账户级**（`cursor` / `trae-cn` / `freebuff`；`packages/cli/src/commands/sync.js` `AUTO_SYNC_SOURCES` / `BACKGROUND_AUTO_SYNC_SOURCES`，后者 5 源是前者的子集）。其中**非标准来源只有 7 处**（§4），其余均为"本地真实 token 全量"或"本机未装/零数据"，机制完整。
+- CLI 全量 **52 个来源 = 49 个本地 + 3 个账户级**（`cursor` / `trae-cn` / `freebuff`；`packages/cli/src/commands/sync.js` `AUTO_SYNC_SOURCES` / `BACKGROUND_AUTO_SYNC_SOURCES`，后者 5 源是前者的子集）。其中**非标准来源只有 7 处**（§4），其余均为"本地真实 token 全量"或"本机未装/零数据"，机制完整。
 - **Trae CN 本地库缺口已修**：`resolveTraeDbPaths` 的 roots 已含 `Trae CN`（`packages/cli/src/lib/trae-db.js:29`），`%APPDATA%\Trae CN\ModularData\ai-agent\database.db` 真实 token 已进入持续采集。
 - **Trae 口径已改为逐请求（2026-11-19）**：`server_history_info` 的 `source='llm_default'` 行每次模型请求一行，`extra_info.exact_*` 是权威计数；`chat_turn.context.token_usage` 只存一轮里**最后一次**请求（`last_turn_total_tokens`），agent 工具循环会漏计 10 倍以上。现在逐请求优先，仅当某会话没有任何可用请求行时才回退 `chat_turn`——包括本机 2 个无请求行的 CN 旧会话，以及国际版/`TRAE SOLO` 里旧构建只写 `token_usage` 总数、没有 `exact_*` 分项的会话（这类历史仍按轮级口径，无法从旧布局还原 input/output 拆分）。`history_v2.token_usage` 是消息/上下文大小快照，仍不参与计费。`TRAE_CURSOR_VERSION` 升 3，升版后首次 sync 会重建全部 `trae` 桶并由服务端 last-wins 覆盖历史。
 - **本机唯一"本地只有积分"的活跃源**：qoder-cn 新版 JSONL（`~/.qoder-cn/projects`），credits-only 行 token 记 0、conversation 照常、credits 进独立字段（2026-10-31 P1，`packages/cli/src/lib/rollout.js`）。
 - **行业事实（双重验证）**：订阅制工具的云端接口只有余额/百分比快照，绝大多数**不开放按 token 的消耗明细**——我们自己的 `lib/usage-limits.js` 覆盖 20 家、参照项目 12 个订阅渠道，结论一致。已知的两个例外：Cursor 的 dashboard CSV 导出（逐事件 token 明细 + 真实美元成本），以及 Freebuff 的 web 控制台 usage-summary（按日 token 总量、无逐事件明细，2026-11-25 实测），本项目均已实现。
 - 改动任务共 2 批（Trae CN 接入 / credits 字段）+ 1 批 Sessions 遥测，均已完成，见 `docs/sources-capture-plan.md` §2；2026-11-05 的上游对齐修复见该文档 §2 表格末行。
 - **审计入口**（2026-11-15）：「某个来源到底有没有进来」不再需要临时扫队列——`tokenusage doctor` 的 `sources.coverage` 检查按 30 天窗口列出每个源的最新小时桶、桶数与 token 数，并把超过 7 天无新行的源单列为 silent（`packages/cli/src/lib/doctor.js` `checkSourceCoverage`）。最新桶整队列超过 7 天则降为 warn，因为闲置工具正常停写，与解析器坏了外观相同，必须由人判断。
-- **新增本地来源**（2026-12-02）：`qwen` 读取 `~/.qwen/projects/**/chats/*.jsonl`（含 archive），`amp` 读取 `~/.local/share/amp/threads/**/*.json` 的 usage ledger / assistant usage，`warp` 只读本机 `warp.sqlite` 的 agent 用量；三者均纯本地、零凭据外传，游标与 dedup 集合有界。
+- **新增本地来源**（2026-12-02）：`qwen` 读取 `~/.qwen/projects/**/chats/*.jsonl`（含 archive），`amp` 读取 `~/.local/share/amp/threads/**/*.json` 的 usage ledger / assistant usage，`warp` 只读本机 `warp.sqlite` 的 agent 用量，`stepcode` 读取 `~/.stepcode/agent/sessions/**/*.jsonl`（复用 oh-my-pi/OmO 增量解析内核并支持 `/sessions` 会话分析与项目归因，`reasoning` 为 `output` 子集不双计，顶层无模型的 `compaction` 跳过）；四者均纯本地、零凭据外传，游标与 dedup 集合有界。
 - **口径卫生（2026-11-19）**：`trae`（本地逐请求）与 `trae-cn`（账户级会话快照）互斥，本地库存在时跳过账户级 API；kiro CLI 的 chars/4 估算行统一标 `usage_precision: "estimated"`。
 
 ## 2. 双平面原则（铁律）

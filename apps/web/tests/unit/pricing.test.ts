@@ -195,21 +195,26 @@ describe("computeRowCost", () => {
 
   it("does not double-bill reasoning for sources that fold it into output", () => {
     resetPricingForTests();
-    const base = computeRowCost({
-      source: "cline",
-      model: "composer-1",
-      input_tokens: 0,
-      output_tokens: 100_000,
-      reasoning_output_tokens: 100_000,
-    });
-    const withoutReasoning = computeRowCost({
-      source: "cline",
-      model: "composer-1",
-      input_tokens: 0,
-      output_tokens: 100_000,
-      reasoning_output_tokens: 0,
-    });
-    expect(base).toBe(withoutReasoning);
+    for (const source of ["cline", "stepcode"]) {
+      const base = computeRowCost({
+        source,
+        model: "step-5",
+        input_tokens: 1_000_000,
+        cached_input_tokens: 2_000_000,
+        output_tokens: 100_000,
+        reasoning_output_tokens: 80_000,
+      });
+      const withoutReasoning = computeRowCost({
+        source,
+        model: "step-5",
+        input_tokens: 1_000_000,
+        cached_input_tokens: 2_000_000,
+        output_tokens: 100_000,
+        reasoning_output_tokens: 0,
+      });
+      expect(base).toBeCloseTo(1 + 0.2 + 0.27, 10);
+      expect(base).toBe(withoutReasoning);
+    }
   });
 
   it("bills reasoning separately for sources that report it apart", () => {

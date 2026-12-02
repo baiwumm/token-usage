@@ -145,6 +145,9 @@ const {
   resolveOmoSubagentFiles,
   parseOmoIncremental,
   omoAgentDirCollidesWithOmp,
+  resolveStepCodeSessionFiles,
+  resolveStepCodeSubagentFiles,
+  parseStepCodeIncremental,
   resolvePiSessionFiles,
   parsePiIncremental,
   piAgentDirCollidesWithOmp,
@@ -394,6 +397,7 @@ const AUTO_SYNC_SOURCE_ALIASES = new Map([
   ["kilo-code", "kilocode"],
   ["kimi_code", "kimi-code"],
   ["roo-code", "roocode"],
+  ["step-code", "stepcode"],
 ]);
 const AUTO_SYNC_SOURCES = new Set([
   "acode",
@@ -442,6 +446,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "qwen",
   "reasonix",
   "roocode",
+  "stepcode",
   "trae-cn",
   "trae",
   "unsloth",
@@ -3164,6 +3169,39 @@ async function cmdSync(argv, context = {}) {
       }
     }
 
+    // ── StepCode (passive ~/.stepcode/agent/sessions/**/*.jsonl reader) ──
+    let stepcodeResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0, projectBucketsQueued: 0 };
+    const stepcodeFiles = !sourceAllowed("stepcode")
+      ? []
+      : mergeBothFileSources({ resolveFiles: resolveStepCodeSessionFiles, env: process.env });
+    const stepcodeSubagentFiles = !sourceAllowed("stepcode")
+      ? []
+      : mergeBothFileSources({ resolveFiles: resolveStepCodeSubagentFiles, env: process.env });
+    if (stepcodeFiles.length > 0 || stepcodeSubagentFiles.length > 0) {
+      if (progress?.enabled) {
+        progress.start(`Parsing StepCode ${renderBar(0)} | buckets 0`);
+      }
+      try {
+        stepcodeResult = await parseStepCodeIncremental({
+          sessionFiles: stepcodeFiles,
+          subagentFiles: stepcodeSubagentFiles,
+          cursors,
+          queuePath,
+          projectQueuePath,
+          env: process.env,
+          onProgress: (p) => {
+            if (!progress?.enabled) return;
+            const pct = p.total > 0 ? p.index / p.total : 1;
+            progress.update(
+              `Parsing StepCode ${renderBar(pct)} ${formatNumber(p.index)}/${formatNumber(p.total)} files | buckets ${formatNumber(p.bucketsQueued)}`,
+            );
+          },
+        });
+      } catch (err) {
+        warnProviderParseFailure("StepCode", err, opts);
+      }
+    }
+
     // ── pi (@mariozechner/pi-coding-agent) — passive ~/.pi/agent/sessions/**/*.jsonl reader ──
     // Skip pi parse if its agent dir resolves to the same path as omp's. This
     // prevents double-counting when explicit overrides (TOKENUSAGE_OMP_AGENT_DIR /
@@ -3772,6 +3810,7 @@ async function cmdSync(argv, context = {}) {
       workbuddyAiResult.recordsProcessed +
       ompResult.recordsProcessed +
       omoResult.recordsProcessed +
+      stepcodeResult.recordsProcessed +
       piResult.recordsProcessed +
       primeAgentResult.recordsProcessed +
       minimaxCodeResult.recordsProcessed +
@@ -3823,6 +3862,7 @@ async function cmdSync(argv, context = {}) {
       workbuddyAiResult.bucketsQueued +
       ompResult.bucketsQueued +
       omoResult.bucketsQueued +
+      stepcodeResult.bucketsQueued +
       piResult.bucketsQueued +
       primeAgentResult.bucketsQueued +
       minimaxCodeResult.bucketsQueued +
@@ -3864,6 +3904,7 @@ async function cmdSync(argv, context = {}) {
       !workbuddyAiResult.projectCursorUpdated &&
       !(grokResult.projectBucketsQueued > 0) &&
       !(commandCodeResult.projectBucketsQueued > 0) &&
+      !(stepcodeResult.projectBucketsQueued > 0) &&
       !commandCodeResult.schemaMigrated &&
       !codexColdAuditDue &&
       !codexFallbackRetryRan &&
