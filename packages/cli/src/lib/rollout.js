@@ -21,6 +21,9 @@ const {
   parseDshUsageSlice,
 } = require("../parsers/dsh-json");
 const commandCode = require("../parsers/command-code");
+const qwen = require("../parsers/qwen");
+const amp = require("../parsers/amp");
+const warp = require("../parsers/warp");
 const { readSqliteJsonRows, readSqliteJsonRowsAsync } = require("./sqlite-reader");
 const wsl = require("./wsl-probe");
 const { resolveInstallPaths } = require("./install-resolver");
@@ -25577,6 +25580,52 @@ const parseCommandCodeIncremental = commandCode.createCommandCodeParser({
   enqueueTouchedProjectBuckets,
 });
 
+const {
+  resolveQwenRoots,
+  resolveQwenSessionFiles,
+  extractQwenRecord,
+  qwenUsageToTotals,
+} = qwen;
+const {
+  resolveAmpRoots,
+  resolveAmpThreadFiles,
+  extractAmpThread,
+  ampUsageToTotals,
+} = amp;
+const {
+  resolveWarpDbPaths,
+  readWarpUsageRows,
+  normalizeWarpRow,
+  warpUsageToTotals,
+} = warp;
+
+const parseQwenIncremental = qwen.createQwenParser({
+  ensureDir,
+  normalizeHourlyState,
+  getHourlyBucket,
+  addTotals,
+  bucketKey,
+  enqueueTouchedBuckets,
+});
+const parseAmpIncremental = amp.createAmpParser({
+  ensureDir,
+  normalizeHourlyState,
+  getHourlyBucket,
+  addTotals,
+  bucketKey,
+  enqueueTouchedBuckets,
+});
+const parseWarpIncremental = warp.createWarpParser({
+  ensureDir,
+  normalizeHourlyState,
+  getHourlyBucket,
+  addTotals,
+  subtractTotals,
+  bucketKey,
+  totalsKey,
+  enqueueTouchedBuckets,
+});
+
 module.exports = {
   enqueueTouchedBuckets,
   enqueueTouchedProjectBuckets,
@@ -25851,6 +25900,23 @@ module.exports = {
   commandCodeUsageToTotals,
   extractCommandCodeSessionUsage,
   parseCommandCodeIncremental,
+
+  // Qwen Code / Amp / Warp Agent
+  resolveQwenRoots,
+  resolveQwenSessionFiles,
+  extractQwenRecord,
+  qwenUsageToTotals,
+  parseQwenIncremental,
+  resolveAmpRoots,
+  resolveAmpThreadFiles,
+  extractAmpThread,
+  ampUsageToTotals,
+  parseAmpIncremental,
+  resolveWarpDbPaths,
+  readWarpUsageRows,
+  normalizeWarpRow,
+  warpUsageToTotals,
+  parseWarpIncremental,
 
   // WorkBuddy project attribution (v2: project buckets carry the hourly model)
   WORKBUDDY_PROJECT_ATTRIBUTION_VERSION,

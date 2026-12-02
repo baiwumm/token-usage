@@ -196,7 +196,7 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
         },
         {
           title: "来源与模型双维度",
-          body: "48 个采集来源（Claude Code / Codex / Cursor / ZCode…），模型级成本归因。",
+          body: "51 个采集来源（Claude Code / Codex / Cursor / ZCode / Qwen / Amp / Warp…），模型级成本归因。",
         },
         {
           title: "credits 独立维度",
@@ -403,7 +403,7 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
         },
         {
           title: "Sources & models",
-          body: "48 capture sources (Claude Code / Codex / Cursor / ZCode…) with model-level cost attribution.",
+          body: "51 capture sources (Claude Code / Codex / Cursor / ZCode / Qwen / Amp / Warp…) with model-level cost attribution.",
         },
         {
           title: "Credits as a dimension",

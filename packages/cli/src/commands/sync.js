@@ -197,6 +197,12 @@ const {
   parseDshIncremental,
   resolveCommandCodeSessionFiles,
   parseCommandCodeIncremental,
+  resolveQwenSessionFiles,
+  parseQwenIncremental,
+  resolveAmpThreadFiles,
+  parseAmpIncremental,
+  resolveWarpDbPaths,
+  parseWarpIncremental,
   parseTraeCnApiIncremental,
   parseTraeIncremental,
   bucketKey,
@@ -393,6 +399,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "acode",
   "antigravity",
   "anythingllm",
+  "amp",
   "claude",
   "claude-science",
   "cline",
@@ -432,11 +439,13 @@ const AUTO_SYNC_SOURCES = new Set([
   "prime-agent",
   "qoder",
   "qoder-cn",
+  "qwen",
   "reasonix",
   "roocode",
   "trae-cn",
   "trae",
   "unsloth",
+  "warp",
   "workbuddy",
   "workbuddy-ai",
   "zcode",
@@ -2131,6 +2140,71 @@ async function cmdSync(argv, context = {}) {
       }
     }
 
+    // ── Qwen Code — passive ~/.qwen/projects/**/chats/*.jsonl reader ──
+    let qwenResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("qwen")) {
+      try {
+        const qwenFiles = await resolveQwenSessionFiles(process.env);
+        if (qwenFiles.length > 0) {
+          if (progress?.enabled) {
+            progress.start(
+              `Parsing Qwen Code ${renderBar(0)} 0/${formatNumber(qwenFiles.length)} sessions | buckets 0`,
+            );
+          }
+          qwenResult = await parseQwenIncremental({
+            files: qwenFiles,
+            cursors,
+            queuePath,
+            onProgress: makeProviderProgress("Qwen Code"),
+          });
+        }
+      } catch (err) {
+        warnProviderParseFailure("Qwen Code", err, opts);
+      }
+    }
+
+    // ── Amp — passive ~/.local/share/amp/threads/**/*.json reader ──
+    let ampResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("amp")) {
+      try {
+        const ampFiles = await resolveAmpThreadFiles(process.env);
+        if (ampFiles.length > 0) {
+          if (progress?.enabled) {
+            progress.start(
+              `Parsing Amp ${renderBar(0)} 0/${formatNumber(ampFiles.length)} threads | buckets 0`,
+            );
+          }
+          ampResult = await parseAmpIncremental({
+            files: ampFiles,
+            cursors,
+            queuePath,
+            onProgress: makeProviderProgress("Amp"),
+          });
+        }
+      } catch (err) {
+        warnProviderParseFailure("Amp", err, opts);
+      }
+    }
+
+    // ── Warp Agent — read-only local SQLite usage ──
+    let warpResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("warp")) {
+      try {
+        const warpDbPaths = resolveWarpDbPaths(process.env);
+        if (warpDbPaths.length > 0) {
+          if (progress?.enabled) progress.start(`Parsing Warp Agent ${renderBar(0)} | buckets 0`);
+          warpResult = await parseWarpIncremental({
+            dbPaths: warpDbPaths,
+            cursors,
+            queuePath,
+            onProgress: makeProviderProgress("Warp Agent"),
+          });
+        }
+      } catch (err) {
+        warnProviderParseFailure("Warp Agent", err, opts);
+      }
+    }
+
     // ── LM Studio and Unsloth Studio — passive inference usage ──
     let lmstudioResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
     if (sourceAllowed("lmstudio")) {
@@ -3721,6 +3795,9 @@ async function cmdSync(argv, context = {}) {
       gooseResult.recordsProcessed +
       dshResult.recordsProcessed +
       commandCodeResult.recordsProcessed +
+      qwenResult.recordsProcessed +
+      ampResult.recordsProcessed +
+      warpResult.recordsProcessed +
       droidResult.recordsProcessed;
     const totalBuckets =
       parseResult.bucketsQueued +
@@ -3769,6 +3846,9 @@ async function cmdSync(argv, context = {}) {
       gooseResult.bucketsQueued +
       dshResult.bucketsQueued +
       commandCodeResult.bucketsQueued +
+      qwenResult.bucketsQueued +
+      ampResult.bucketsQueued +
+      warpResult.bucketsQueued +
       droidResult.bucketsQueued;
     syncRun?.noteParsedFiles(totalParsed);
     const skipNoOpCursorCommit =

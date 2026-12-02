@@ -49,6 +49,15 @@ describe("source logo and label", () => {
     expect(sourceLogoFile("freebuff")).toBe("/brand-logos/freebuff.png");
   });
 
+  it("resolves the Qwen, Amp and Warp marks and labels", () => {
+    expect(sourceDisplayLabel("qwen")).toBe("Qwen Code");
+    expect(sourceLogoFile("qwen")).toBe("/brand-logos/qwen.svg");
+    expect(sourceDisplayLabel("amp")).toBe("Amp");
+    expect(sourceLogoFile("amp")).toBe("/brand-logos/amp.svg");
+    expect(sourceDisplayLabel("warp")).toBe("Warp Agent");
+    expect(sourceLogoFile("warp")).toBe("/brand-logos/warp.svg");
+  });
+
   it("labels sources that have no brand file instead of exposing the raw id", () => {
     expect(sourceDisplayLabel("workbuddy-ai")).toBe("WorkBuddy AI");
     expect(sourceLogoFile("workbuddy-ai")).toBe("/brand-logos/workbuddy.svg");
