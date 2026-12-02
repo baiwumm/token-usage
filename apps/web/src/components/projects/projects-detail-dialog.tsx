@@ -569,7 +569,7 @@ function DetailSkeleton({
             <div key={index} className="flex flex-col gap-1.5">
               <div className="flex min-w-0 items-center gap-2">
                 <DetailSkeletonBar
-                  className="size-3.5 rounded-[4px]"
+                  className="size-3.5 rounded-sm"
                   effects={effects}
                   styles={styles}
                 />

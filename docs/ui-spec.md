@@ -856,7 +856,7 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
   文案为 ASCII——Satori 不支持仓库内的 woff2 字体）；`app/sitemap.ts`、`app/robots.ts`、
   `app/llms.txt/route.ts` 静态产出。
 - 类名：Tailwind 任意值写法收敛到 canonical（`grid-cols-52`、`aspect-16/10`、`mask-[...]`）；
-  圆角例外——`rounded-[2px]` 保留（canonical `rounded-sm` = 4px 会变值，同 AGENTS 约束 5）。
+  热力格圆角用 `rounded-xs`（2px，与 `--radius` 派生的 `.25` 档一致）。
 - 375px 可用、无页面级横向滚动；文案中文单语（`lib/copy.ts` 留 en 结构位）。
 
 ## 数字、货币与时间格式

@@ -199,7 +199,7 @@ function ShareCardShowcase() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 alt={card.label}
-                className="w-full cursor-zoom-in transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none"
+                className="w-full cursor-zoom-in transition-transform duration-300 group-hover:scale-102 motion-reduce:transition-none"
                 height={card.height}
                 loading="lazy"
                 src={card.file}

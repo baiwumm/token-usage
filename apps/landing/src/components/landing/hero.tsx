@@ -232,7 +232,7 @@ function HeroMotif() {
       {cells.map(([day, , level], index) => (
         <span
           key={day}
-          className="landing-heat-cell aspect-square rounded-[2px]"
+          className="landing-heat-cell aspect-square rounded-xs"
           style={{
             animationDelay: `${Math.min(index * 2.5, 900)}ms`,
             background:

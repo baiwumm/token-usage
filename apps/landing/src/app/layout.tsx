@@ -103,7 +103,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <div
           suppressHydrationWarning
           aria-hidden="true"
-          className="boot-veil fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 bg-background"
+          className="boot-veil fixed inset-0 z-100 flex flex-col items-center justify-center gap-3 bg-background"
           id="boot-veil"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}

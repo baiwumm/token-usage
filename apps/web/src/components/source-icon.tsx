@@ -101,7 +101,7 @@ export function SourceIcon({
       return (
         <span
           aria-hidden="true"
-          className="bg-default ring-border/60 inline-flex shrink-0 items-center justify-center rounded-[4px] ring-1 select-none"
+          className="bg-default ring-border/60 inline-flex shrink-0 items-center justify-center rounded-sm ring-1 select-none"
           style={{ height: size, width: size }}
         >
           {img}
@@ -115,7 +115,7 @@ export function SourceIcon({
   return (
     <span
       aria-hidden="true"
-      className="inline-flex shrink-0 items-center justify-center rounded-[4px] font-semibold text-white select-none"
+      className="inline-flex shrink-0 items-center justify-center rounded-sm font-semibold text-white select-none"
       style={{
         background: colorFor(label),
         fontSize: Math.round(size * 0.62),
