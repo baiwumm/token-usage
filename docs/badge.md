@@ -599,6 +599,9 @@ export interface RenderOptions { style: BadgeStyle; theme: BadgeTheme }
   构成）、时区脚注与图例全部沿用仪表盘实现，不再有公开页自有的纯 CSS grid。
 - **窗口**：近一年 52 周（`lib/public-page/data.ts` 的 `buildHeatmap` 按所有者时区取 52 周
   日桶，Mon-start），与仪表盘一致；不铺开全历史，也无年份切换器或任何范围控件。
+- **响应式**：`/u/<token>` 内容列宽 944px，公开页传 `minCellSize={12}`（944px 下实取
+  13px 格），保证 53 个 Mon-start 周列 / 364 个日桶全量显示；更窄视口仍按共享逻辑裁周。
+  月份标尺按 Mon-start 周列锚定，标签落在包含月初的那一列。
 - **交互**：不传 `onDaySelect`，格子不可点击、不下钻；不可点击格子同样有
   `hover:scale-110`；数字随访客偏好走 `HeatmapCard` 默认的 `useFormat`。
 - 原「编年式分年 / 全历史分位数分档 / 窄屏月格 / 原生 title tooltip」等公开页自有的热力图

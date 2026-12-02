@@ -723,7 +723,8 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
 - UI 层面差异（相对仪表盘 / 成就页）：
   - 热力图：复用 `components/heatmap-card.tsx` 的 `HeatmapCard bare hideFilter`——近一年 52 周、
     Mon-start 周格、月份 / 周几标尺、共享 portal tooltip（含来源明细）、时区脚注与图例均与仪表盘
-    同款；差异是无平台来源筛选、无点击下钻、无卡片底色，数字走 `HeatmapCard` 默认的访客偏好格式。
+    同款；差异是无平台来源筛选、无点击下钻、无卡片底色、`minCellSize={12}`（944px 内容列也保住
+    53 个周列），数字走 `HeatmapCard` 默认的访客偏好格式。
   - 成就墙：列出全部已解锁成就（`tier >= 1`，按目录顺序，3 / 5 / 6 列栅格，徽章放大），复用
     `achievement-medallion.tsx` / `achievement-tiers.ts` 与既有 PNG；点击打开共享的
     `AchievementDialog`（`apps/web/src/components/achievement-dialog.tsx`，经

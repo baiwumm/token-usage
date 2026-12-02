@@ -16,6 +16,7 @@ vi.mock("@/lib/format/format", () => ({
   }),
 }));
 
+import { buildMonthMarkers } from "@/components/dashboard/heatmap-geometry";
 import { HeatmapCard } from "@/components/heatmap-card";
 import type { HeatmapPayload } from "@/lib/dashboard/api";
 import { DASHBOARD_COPY } from "@/lib/copy/dashboard";
@@ -67,5 +68,37 @@ describe("dashboard heatmap weekday alignment", () => {
     expect(pads).toHaveLength(7);
     expect(html).toContain(`data-day="${days[0]}"`);
     expect(html).toContain(`data-day="${days[days.length - 1]}"`);
+  });
+});
+
+describe("dashboard heatmap month ruler", () => {
+  const labels = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    timeZone: "UTC",
+  });
+  const indices = (columns: number) =>
+    new Map(
+      buildMonthMarkers(columns, "2026-12-02", labels).map((marker) => [
+        marker.label,
+        marker.index,
+      ]),
+    );
+
+  it("anchors on the Mon-start column that contains each month start", () => {
+    // 53 columns starting Mon 2025-12-01. Feb 1 2026 and Mar 1 2026 are
+    // Sundays, so they belong to the columns starting Jan 26 (index 8) and
+    // Feb 23 (index 12) — the old Sunday anchor put them at 9 / 13.
+    const byLabel = indices(53);
+
+    expect(byLabel.get("Feb")).toBe(8);
+    expect(byLabel.get("Mar")).toBe(12);
+  });
+
+  it("keeps the same alignment when leading columns are trimmed", () => {
+    // 48 columns starting Mon 2026-01-05 (a narrower public-page viewport).
+    const byLabel = indices(48);
+
+    expect(byLabel.get("Feb")).toBe(3);
+    expect(byLabel.get("Mar")).toBe(7);
   });
 });
