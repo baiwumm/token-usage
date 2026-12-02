@@ -202,10 +202,6 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
           title: "credits 独立维度",
           body: "订阅积分作为独立维度展示，不混入 token 与成本口径。",
         },
-        {
-          title: "契约先行",
-          body: "CLI 采集契约两档制：采集面硬冻结，仪表盘面随 UI 演进。",
-        },
       ],
       shareCardsTitle: "分享卡 · 四种版式",
       shareCardsSub:
@@ -269,18 +265,12 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
         },
         {
           title: "文档",
-          // 全部 /docs 页都在这里有入口：文档只有侧边栏与首页这层内链，
-          // 少一条就是一次孤岛（SEO 审计 2026-11-17）。
+          // 页脚只保留 4 个主要入口；其余页面由 /docs 索引与侧边栏覆盖。
           links: [
-            { label: "全部文档", href: "/docs/" },
             { label: "快速开始", href: "/docs/start/" },
             { label: "CLI 采集端", href: "/docs/cli/" },
             { label: "来源覆盖", href: "/docs/sources/" },
             { label: "公开徽章", href: "/docs/badge/" },
-            { label: "成就系统", href: "/docs/achievements/" },
-            { label: "桌面端", href: "/docs/desktop/" },
-            { label: "Agent 执行手册", href: "/docs/agent/" },
-            { label: "数据与契约", href: "/docs/contract/" },
           ],
         },
         {
@@ -409,10 +399,6 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
           title: "Credits as a dimension",
           body: "Subscription credits shown as their own dimension, never mixed into tokens or cost.",
         },
-        {
-          title: "Contract first",
-          body: "Two-tier CLI capture contract: frozen capture surface, evolving dashboard surface.",
-        },
       ],
       shareCardsTitle: "Share cards · four styles",
       shareCardsSub:
@@ -477,17 +463,12 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
         },
         {
           title: "Docs",
-          // Every /docs page gets an entry here (internal linking audit).
+          // Four primary entries; the /docs index and sidebar cover the rest.
           links: [
-            { label: "All docs", href: "/docs/" },
             { label: "Quick start", href: "/docs/start/" },
             { label: "Collector CLI", href: "/docs/cli/" },
             { label: "Source coverage", href: "/docs/sources/" },
             { label: "Public badge", href: "/docs/badge/" },
-            { label: "Achievements", href: "/docs/achievements/" },
-            { label: "Desktop app", href: "/docs/desktop/" },
-            { label: "Agent runbook", href: "/docs/agent/" },
-            { label: "Data & contract", href: "/docs/contract/" },
           ],
         },
         {

@@ -132,8 +132,9 @@ pnpm build:landing:deploy                          # 同步 + 构建（部署用
   `SoftwareApplication` 通过 `@id` 引用这两个实体，`softwareVersion` 直接取
   `packages/cli/package.json`；文档页在 `docs/[[...slug]]/page.tsx` 内联 `TechArticle`
   （目录页为 `CollectionPage`）+ `BreadcrumbList`，标题、描述与面包屑都从当前文档派生。
-- **内链**：页脚「文档」列覆盖 `/docs` 下全部页面——文档区没有别的站内入口，新增 mdx 时
-  记得同步 `lib/copy.ts` 的 `footer.columns`（中英两份）。
+- **内链**：页脚「文档」列保留 4 个主要入口（快速开始 / CLI 采集端 / 来源覆盖 / 公开徽章）；
+  其余文档由 `/docs` 索引与侧边栏覆盖。新增 mdx 无需同步页脚，只有调整主要入口时才改
+  `lib/copy.ts` 的 `footer.columns`（中英两份）。
 
 ## 部署（腾讯云 EdgeOne Pages · Makers）
 

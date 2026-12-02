@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import {
   Calendar,
-  FileCode,
+  Display,
   Layers,
   Medal,
   Picture,
@@ -25,6 +25,7 @@ import { LANDING_COPY } from "@/lib/copy";
 /** 功能图标对齐 items 顺序（copy.ts features.items）。 */
 const FEATURE_ICONS = [
   Server,
+  Display,
   SquareListUl,
   Picture,
   Medal,
@@ -32,7 +33,6 @@ const FEATURE_ICONS = [
   Calendar,
   Layers,
   Wallet,
-  FileCode,
 ];
 
 export function FeatureGrid() {
@@ -69,7 +69,7 @@ export function FeatureGrid() {
                 <Typography color="muted" type="body-xs">
                   {item.body}
                 </Typography>
-                {index === 3 ? <AchievementCoins /> : null}
+                {index === 4 ? <AchievementCoins /> : null}
               </div>
             );
           })}
