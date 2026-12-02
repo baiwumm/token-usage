@@ -76,6 +76,7 @@ tokenusage start [--port <n>] [--no-open]
 | 今日 / 7 天 / 30 天 / 全部、项目、会话、采集健康度 | ✓ | ✓ |
 | 一键 sync / pause / resume / doctor / status / reconcile / project-profiles | ✓ | ✓（同一 run_cli 白名单） |
 | 订阅限额 + 耗尽 ETA（`status --limits --json`，默认关闭） | ✓ | ✓（同一 run_cli 白名单） |
+| 上下文固定开销（`doctor --context-health --json`，默认关闭） | ✓ | ✓（同一 run_cli 白名单） |
 | 设备配对 / 绑定（首次开箱引导） | ✓（spawn 子进程轮询） | ✓（server 进程内直调） |
 | CSV / PNG 导出 | OS 对话框 / 写 Downloads | Blob + `<a download>` |
 | 通知（日报 / 阈值告警） | 系统通知（常驻） | web Notification（仅页面打开期间） |
@@ -127,7 +128,7 @@ CSV / PNG 导出与页内链接在前端自足（Blob 下载 / `window.open`）�
    成分与 `..`、解析后必须仍在 tracker 目录内；`/cli` 首元素限
    `sync` / `status` / `doctor` / `reconcile` / `pause` / `resume` /
    `project-profiles`（与桌面 `CLI_COMMANDS` 一致），flag 逐命令白名单
-   （与桌面 `validate_cli_args` 同表；`status` 额外接受固定形态 `--limits --json`，`--out` / `--base-url` / `--watch` /
+   （与桌面 `validate_cli_args` 同表；`status` 额外接受固定形态 `--limits --json`，`doctor` 额外接受固定形态 `--context-health --json`；`--out` / `--base-url` / `--watch` /
    `--anon-key-file` 一律拒绝），并发上限 2、超限 429 `busy`；
    `open-tracker-dir` 限 `data` / `logs`。
 5. **静态伺服防穿越**——解析后的文件路径必须落在 dist 目录内；mime 白名单响应，

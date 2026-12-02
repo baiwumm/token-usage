@@ -15,6 +15,7 @@ async function buildDoctorReport({
   now = () => new Date(),
   deviceIdentity = null,
   schedule = null,
+  contextHealth = null,
   paths = {},
 } = {}) {
   const checks = [];
@@ -43,6 +44,9 @@ async function buildDoctorReport({
   if (diagnostics) {
     checks.push(...buildDiagnosticsChecks(diagnostics));
   }
+  if (contextHealth) {
+    checks.push(buildContextHealthCheck(contextHealth));
+  }
 
   const summary = summarizeChecks(checks);
 
@@ -53,6 +57,31 @@ async function buildDoctorReport({
     summary,
     checks,
     diagnostics,
+    ...(contextHealth ? { context_health: contextHealth } : {}),
+  };
+}
+
+function buildContextHealthCheck(health = {}) {
+  const fixed = Number(health.fixed_tokens_per_round) || 0;
+  const totals = health.totals || {};
+
+  return {
+    id: "context.health",
+    status: health.truncated ? "warn" : "ok",
+    critical: false,
+    detail:
+      `fixed ~${fixed} tokens/round; ` +
+      `${totals.memory_files || 0} memory files, ${totals.skills || 0} skills, ` +
+      `${totals.mcp_servers || 0} MCP servers`,
+    meta: {
+      fixed_tokens_per_round: fixed,
+      memory_tokens: totals.memory_tokens || 0,
+      skill_tokens: totals.skill_tokens || 0,
+      mcp_tokens: totals.mcp_tokens || 0,
+      files_scanned: totals.files_scanned || 0,
+      mcp_servers: totals.mcp_servers || 0,
+      truncated: health.truncated === true,
+    },
   };
 }
 

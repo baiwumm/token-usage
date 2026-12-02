@@ -51,6 +51,8 @@ export interface Preferences {
   showHeatmap: boolean;
   /** Subscription quota card (opt-in: reads local credentials and provider APIs). */
   showLimits: boolean;
+  /** Local context-health card (opt-in, read-only metadata scan). */
+  showContextHealth: boolean;
   /** Display format — local-only, never synced with the web (§9). */
   currency: CurrencyCode;
   tokenDisplay: TokenDisplay;
@@ -84,6 +86,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   showProjects: true,
   showHeatmap: false,
   showLimits: false,
+  showContextHealth: false,
   currency: DEFAULT_DISPLAY_FORMAT.currency,
   tokenDisplay: DEFAULT_DISPLAY_FORMAT.tokenDisplay,
   tokenUnit: DEFAULT_DISPLAY_FORMAT.tokenUnit,
@@ -172,6 +175,10 @@ export function normalizePreferences(raw: unknown): Preferences {
     ),
     showHeatmap: asBoolean(source.showHeatmap, DEFAULT_PREFERENCES.showHeatmap),
     showLimits: asBoolean(source.showLimits, DEFAULT_PREFERENCES.showLimits),
+    showContextHealth: asBoolean(
+      source.showContextHealth,
+      DEFAULT_PREFERENCES.showContextHealth,
+    ),
     ...sanitizeDisplayFormat({
       currency: source.currency,
       tokenDisplay: source.tokenDisplay,

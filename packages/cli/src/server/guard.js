@@ -132,6 +132,10 @@ function flagsAllowed(command, flags) {
         flags.join(" ") === "--limits --json"
       );
     case "doctor":
+      return (
+        flags.length === 0 ||
+        flags.join(" ") === "--context-health --json"
+      );
     case "pause":
     case "resume":
     case "project-profiles":

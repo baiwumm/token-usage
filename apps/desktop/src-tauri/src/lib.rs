@@ -140,7 +140,8 @@ fn validate_cli_args(args: &[String]) -> Result<(), String> {
     let allowed = match command {
         "sync" => flags.is_empty() || flags == ["--auto"],
         "status" => flags.is_empty() || flags == ["--json"] || flags == ["--limits", "--json"],
-        "doctor" | "pause" | "resume" | "project-profiles" => flags.is_empty(),
+        "doctor" => flags.is_empty() || flags == ["--context-health", "--json"],
+        "pause" | "resume" | "project-profiles" => flags.is_empty(),
         "reconcile" => {
             flags.len() == 2
                 && flags[0] == "--days"
@@ -1766,11 +1767,12 @@ mod tests {
 
     #[test]
     fn cli_args_accept_the_exact_shapes_monitor_ui_sends() {
-        let accepted: [&[&str]; 8] = [
+        let accepted: [&[&str]; 9] = [
             &["sync", "--auto"],
             &["status", "--json"],
             &["status", "--limits", "--json"],
             &["doctor"],
+            &["doctor", "--context-health", "--json"],
             &["reconcile", "--days", "7"],
             &["pause"],
             &["resume"],

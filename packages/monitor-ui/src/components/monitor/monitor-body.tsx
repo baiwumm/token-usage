@@ -7,6 +7,7 @@ import { PairingBody } from "../pairing/pairing-body";
 import { SessionsBody } from "../sessions/sessions-body";
 import { useDesktopNotifications } from "../../hooks/use-notifications";
 import { useMonitor } from "../../hooks/use-monitor";
+import { useContextHealth } from "../../hooks/use-context-health";
 import { useUsageLimits } from "../../hooks/use-usage-limits";
 import { useMonitorToasts } from "../../hooks/use-monitor-toasts";
 import { usePairing } from "../../hooks/use-pairing";
@@ -19,6 +20,7 @@ import { buildShareInput } from "../../lib/share-input";
 import { periodLabel } from "../../lib/preferences";
 import { periodStartMs } from "../../lib/monitor";
 
+import { ContextHealthCard } from "./context-health-card";
 import { DeviceRow } from "./device-row";
 import { HeatmapSection } from "./heatmap-section";
 import { LimitsCard } from "./limits-card";
@@ -73,6 +75,7 @@ export function MonitorBody({ updater }: { updater?: UpdaterController }) {
     runCli,
   } = useMonitor(prefs.period, formatKey);
   const limits = useUsageLimits(prefs.showLimits);
+  const contextHealth = useContextHealth(prefs.showContextHealth);
 
   useMonitorToasts({ cli, cliResolved, lastOutcome });
   const trayAvailable = useTrayAvailable();
@@ -284,6 +287,14 @@ export function MonitorBody({ updater }: { updater?: UpdaterController }) {
                 loading={limits.loading}
                 providers={limits.providers}
                 onRefresh={() => void limits.refresh()}
+              />
+            ) : null}
+            {prefs.showContextHealth ? (
+              <ContextHealthCard
+                error={contextHealth.error}
+                loading={contextHealth.loading}
+                report={contextHealth.report}
+                onRefresh={() => void contextHealth.refresh()}
               />
             ) : null}
             {hasAnyData ? (

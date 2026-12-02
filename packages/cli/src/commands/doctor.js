@@ -8,6 +8,7 @@ const { resolveRuntimeConfig } = require("../lib/runtime-config");
 const { resolveDeviceTokenPresence } = require("../lib/cloud-device-token");
 const { resolveLocalDeviceIdentity } = require("../lib/device-identity");
 const { buildDoctorReport } = require("../lib/doctor");
+const { collectContextHealth } = require("../lib/context-health");
 const { inspectAutoSyncSchedule } = require("../lib/scheduled-task");
 const { parseFlags } = require("../lib/cli-flags");
 
@@ -55,12 +56,16 @@ async function cmdDoctor(argv = []) {
     };
   }
 
+  const contextHealth = opts.contextHealth
+    ? await collectContextHealth({ home, cwd: process.cwd() })
+    : null;
   const report = await buildDoctorReport({
     runtime,
     diagnostics,
     fetch: globalThis.fetch,
     deviceIdentity,
     schedule,
+    contextHealth,
     paths: {
       trackerDir,
       configPath,
@@ -91,11 +96,12 @@ async function cmdDoctor(argv = []) {
 
 const DOCTOR_FLAGS = {
   command: "doctor",
-  defaults: { json: false, out: null, baseUrl: null },
+  defaults: { json: false, out: null, baseUrl: null, contextHealth: false },
   flags: [
     { flag: "--json", key: "json" },
     { flag: "--out", key: "out", kind: "value" },
     { flag: "--base-url", key: "baseUrl", kind: "value" },
+    { flag: "--context-health", key: "contextHealth" },
   ],
 };
 
@@ -115,6 +121,22 @@ function renderHumanReport(report) {
     `Summary: ok ${report.summary.ok} | warn ${report.summary.warn} | fail ${report.summary.fail} | critical ${report.summary.critical}`,
   );
   lines.push("");
+  if (report.context_health) {
+    const health = report.context_health;
+    lines.push("Context health");
+    lines.push(
+      `- Fixed overhead: ~${health.fixed_tokens_per_round} tokens/round ` +
+        `(memory ${health.totals.memory_tokens}, skills ${health.totals.skill_tokens}, MCP ${health.totals.mcp_tokens})`,
+    );
+    lines.push(
+      `- Scanned: ${health.totals.memory_files} memory files, ${health.totals.skills} skills, ${health.totals.mcp_servers} MCP servers`,
+    );
+    if (health.truncated) lines.push("- Scan truncated by safety limits");
+    for (const file of health.top_files || []) {
+      lines.push(`- ${file.path} (${file.bytes} bytes, ~${file.estimated_tokens} tokens)`);
+    }
+    lines.push("");
+  }
   return lines.join("\n");
 }
 

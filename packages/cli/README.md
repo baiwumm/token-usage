@@ -121,7 +121,7 @@ Available `--source` ids are listed by `tokenusage sync --help`.
 | `upload` | `--drain` / `--force` (raise batch limits, ignore cooldown), `--json` |
 | `reconcile` | `--days <n>` (default 7, max 366), `--from` / `--to` (UTC calendar days, inclusive), `--limit <n>` (1–2000), `--json` |
 | `status` | `--diagnostics`, `--json`, `--light`, `--limits` (vendor quota panels; reads local credentials and calls vendor APIs), `--no-spinner`, `--probe-keychain` / `--probe-keychain-details` (macOS) |
-| `doctor` | `--json`, `--out <file>`, `--base-url <url>` |
+| `doctor` | `--json`, `--out <file>`, `--base-url <url>`, `--context-health` (opt-in local-only fixed-context token estimate) |
 | `diagnostics` | `--out <file>`, `--compact` / `--pretty` |
 | `sessions` | `--from` / `--to`, `--format json\|csv` (or `--csv`), `--out <file>` (atomic write, 0600), `--refresh`, `--no-git` |
 | `device-login` | `--json`, `--base-url <url>`, `--dashboard-url <url>`, `--anon-key <key>` / `--anon-key-file <path>` |
