@@ -214,10 +214,10 @@
   - **要点**：① `validate_export_filename` 仅允许 `png`/`csv`、`save_to_downloads` 限 20 MiB + `create_new(true)` + `spawn_blocking`；② `read_tracker_*` 改为先 `File::open` 后 `metadata` + `take(cap)` + `async spawn_blocking`；③ `device_login_*` 阻塞等待/强杀移出 Tokio async 线程并在结束后清槽；④ 修复 `spawn_cli_watched` spawn 失败卡 pending 与并发、托盘周期单选框重置、`RunEvent::Exit` 清理孤儿进程、3s 看门狗误弹回、`pause-toggle` 锁中毒与 `create_tray` 去 `.expect()`；⑤ `open_url` / `live_url` 改用 `url` crate 严格解析。
   - **完成记录**：已落地（五组全做）。⑤ 零新依赖：用 `tauri::Url`（url crate 复用）而非新增直接依赖（守 AGENTS 约束 2 预算），`live_url` 提升为模块级纯函数并测试。③ DeviceLoginState 改 Arc-managed。④ 托盘图标缺失由 panic=abort 降级为无图标运行。Rust 22 测试（新增 4）+ clippy + `pnpm verify` 全绿。运行时行为（托盘/看门狗/导出对话框）待操作者验收。
 
-- [x] **T3.14** `[P2-17, P2-18, P2-19, P2-20]` `⚠️ 部分依赖决策 D2` 修复桌面几何保存与 `monitor-ui` 性能/分页/UI 逻辑缺陷（2026-12-01，`24f5dec`；D2 项除外）
+- [x] **T3.14** `[P2-17, P2-18, P2-19, P2-20]` 修复桌面几何保存与 `monitor-ui` 性能/分页/UI 逻辑缺陷（2026-12-01，`24f5dec`；D2 于 2026-12-02 补完，`feee71b`）
   - **涉及文件**：`apps/desktop/src/hooks/use-window-geometry.ts`、`packages/monitor-ui/src/hooks/{use-monitor,use-sessions,use-notifications,use-cli-latest,use-pairing}.ts`、`packages/monitor-ui/src/transport/http-transport.ts`、`packages/monitor-ui/src/lib/{project-profiles,sessions}.ts`、`packages/monitor-ui/src/components/{monitor,sessions}/*`
   - **要点**：① 修复 `useWindowGeometry` 关闭保存中止、最大化覆写、外接屏丢尺寸与冗余 IPC；② `useMonitor` 用 ref 存 `period` 避免切周期重启轮询、补 `loadSeq` 防竞态、预计算 `hourStartMs`/`endedAtMs`、按文件 `(mtime, size)` 跳过无变更全量解析、按 D2 解决隐藏态通知轮询；③ 修复 `SessionsTable` `pageSize` 分页错位、`useSessions` 跨午夜刷新、`monitor-body` 空态误判、400px 宽度下分享按钮不可达、`repo_hidden` 忽略、热力图筛选 Tooltip 不一致、`SessionsBar` 旋转尺寸与防连点、`csvCell` `\r`、无障碍与查看器文案隔离、`http-transport` URL 校验/`Notification` 守卫/延迟 `revokeObjectURL`。
-  - **完成记录**：**主体已落地**（`24f5dec`，14 文件）。①② 的 period-ref / refreshSeq / profiles-clear、③ 的全部分组件项完成；①② 其余两项**记入遗留**：按 `(mtime, size)` 跳过全量重解析与 `hourStartMs` 预计算（涉及队列解析层较深改动，随 T5.1 解析器重构一并做更稳妥）；use-notifications/use-pairing/use-cli-latest 的 seq 守卫为低竞态面暂缓；查看器「桌面端」文案与系统通知配置隔离项归 T4.1 文档批次；**D2（托盘隐藏轮询）待确认**——不阻塞其余交付。monitor-ui 181 测试 + tsc ×2 + `pnpm verify` 全绿（新代码经 lint 门禁清理）。运行时视觉（分享按钮/热力图 tooltip）待操作者验收。
+  - **完成记录**：**主体已落地**（`24f5dec`，14 文件）。①② 的 period-ref / refreshSeq / profiles-clear、③ 的全部分组件项完成；①② 其余两项**记入遗留**：按 `(mtime, size)` 跳过全量重解析与 `hourStartMs` 预计算（涉及队列解析层较深改动，随 T5.1 解析器重构一并做更稳妥）；use-notifications/use-pairing/use-cli-latest 的 seq 守卫为低竞态面暂缓；查看器「桌面端」文案与系统通知配置隔离项归 T4.1 文档批次；**D2 已补完**（`feee71b`）：窗口可见时 10s 刷新，桌面隐藏到托盘后 60s 低频心跳，查看器隐藏标签页停止；通知判定前快照超过 60s 先补拉一次。monitor-ui 197 测试 + tsc + `pnpm verify` 全绿。运行时视觉（分享按钮/热力图 tooltip）与 WebView2 隐藏态实测待操作者验收。
 
 - [x] **T3.15** `[P2-21, P2-22, P2-23]` `⚠️ 部分依赖决策 D4` 修复 Landing 体验/SEO/安全头并加固 CI 工作流（2026-12-01，D4 项除外）
   - **涉及文件**：`apps/landing/src/components/landing/{badge-preview,hero,nav-bar,deploy,dashboard-preview,promo-video}.tsx`、`apps/landing/src/lib/badge-url.ts`、`apps/landing/src/app/layout.tsx`、`edgeone.json`、`.github/workflows/{ci,deploy-landing,release-desktop,release-cli}.yml`
@@ -343,3 +343,4 @@
 | 2026-12-02 | T5.8c | `2ad6833` | 全仓 pnpm verify 全绿 | 趋势图 IQR 裁剪；仅本地提交不推送 |
 | 2026-12-02 | T5.8d | `8e77570` | 全仓 pnpm verify 全绿 | Cmd/Ctrl+K 命令面板；仅本地提交不推送 |
 | 2026-12-02 | T3.4 | `8067c80` | 全仓 pnpm verify 全绿 | D1-A 公共端点限流与配对码清理；仅本地提交不推送 |
+| 2026-12-02 | T3.14-D2 | `feee71b` | 全仓 pnpm verify 全绿 | 托盘隐藏 60s 低频轮询 + 通知前补拉；仅本地提交不推送 |
