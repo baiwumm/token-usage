@@ -2,7 +2,7 @@
 
 - **关联审计报告**：[`docs/audit-2026-12-01.md`](./audit-2026-12-01.md)
 - **基线提交**：`30185d4`
-- **当前状态**：未阻塞项已全部完成；仅 T3.4 / T4.2 / T5.6 等决策项待操作者拍板
+- **当前状态**：D1–D7 已拍板；继续完成 T4.2 / T5.6 与 D2 / D4 / D7 剩余项
 
 ---
 
@@ -25,10 +25,10 @@
 | **Phase 0** | P0 阻断级安全修复 | 1 | 1 | ✅ 完成 |
 | **Phase 1** | P1 安全边界与跨端已破损功能 | 9 | 9 | ✅ 完成 |
 | **Phase 2** | P1 数据一致性、CI/迁移防线与核心文档止误 | 6 | 6 | ✅ 完成 |
-| **Phase 3** | P2 稳定性、性能与边界缺陷 | 15 | 14 | 进行中（仅 T3.4 待 D1） |
+| **Phase 3** | P2 稳定性、性能与边界缺陷 | 15 | 15 | ✅ 完成 |
 | **Phase 4** | 全仓文档同步、P3 清理与测试补齐 | 4 | 3 | 进行中（T4.2 待 D3） |
 | **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 7 | 进行中（仅 T5.6 待 D5） |
-| **合计** | | **43** | **40** | **40 / 43（3 项决策待办） |
+| **合计** | | **43** | **41** | **41 / 43（2 项决策待办） |
 
 ---
 
@@ -38,13 +38,13 @@
 
 | 决策 ID | 涉及问题 | 推荐选项 | 阻塞任务 | 状态 |
 | --- | --- | --- | --- | --- |
-| **D1** | Web 公共端点限流落点（P2-1） | 选项 A：`proxy.ts` 内置轻量按 IP 令牌桶 + `token_device_codes` 过期清理（推荐）；选项 B：仅写入 `docs/deploy-guide.md` 反代范例 | `T3.4` | 待确认 |
-| **D2** | 桌面端托盘隐藏后轮询策略（P2-19） | 先实机确认 WebView2 `visibilityState`，桌面端隐藏时保留 60s 低频刷新或在通知触发前补拉一次（推荐） | `T3.14` | 待确认 |
-| **D3** | Supabase `avatars` Storage SVG 拒绝与 Cookie `SameSite`（P3） | 补迁移/文档说明 Storage MIME 限制 + `/api/app/*` 加 `Origin`/`Sec-Fetch-Site` 断言（推荐） | `T4.2` | 待确认 |
-| **D4** | EdgeOne Node 版本（`22.11.0` → `22.19+`）与 `/api/search` 实测（P2-22） | 核实 EdgeOne Makers 支持版本并补安全响应头（推荐） | `T3.15` | 待确认 |
-| **D5** | `tokenusage reconcile` 校准路径与 `align-unknown` 策略（§5.2） | `reconcile --fix` 仅走现有 last-wins upsert + 交互确认、不改契约；`align-unknown` 默认关闭或另行评估（推荐） | `T5.6` | 待确认 |
-| **D6** | `.env.example` 真实备案号 & `docs/demo-instance.md` 真实项目 ID | 保持现状或改占位符（由操作者决定） | `T4.1` | 待确认 |
-| **D7** | React hook 单测测试装置（`jsdom` + `@testing-library/react` devDeps） | 建议批准：devDeps 不进运行时预算，解锁 T1.7/T3.14 的 hook 级单测 | `T2.6` / `T4.4` | 待确认 |
+| **D1** | Web 公共端点限流落点（P2-1） | 选项 A：`proxy.ts` 内置轻量按 IP 令牌桶 + `token_device_codes` 过期清理（推荐）；选项 B：仅写入 `docs/deploy-guide.md` 反代范例 | `T3.4` | 已拍板：A |
+| **D2** | 桌面端托盘隐藏后轮询策略（P2-19） | 先实机确认 WebView2 `visibilityState`，桌面端隐藏时保留 60s 低频刷新或在通知触发前补拉一次（推荐） | `T3.14` | 已拍板：60s 低频刷新 + 通知前补拉 |
+| **D3** | Supabase `avatars` Storage SVG 拒绝与 Cookie `SameSite`（P3） | 补迁移/文档说明 Storage MIME 限制 + `/api/app/*` 加 `Origin`/`Sec-Fetch-Site` 断言（推荐） | `T4.2` | 已拍板：按推荐加固 |
+| **D4** | EdgeOne Node 版本（`22.11.0` → `22.19+`）与 `/api/search` 实测（P2-22） | 核实 EdgeOne Makers 支持版本并补安全响应头（推荐） | `T3.15` | 已拍板：升级并实测 |
+| **D5** | `tokenusage reconcile` 校准路径与 `align-unknown` 策略（§5.2） | `reconcile --fix` 仅走现有 last-wins upsert + 交互确认、不改契约；`align-unknown` 默认关闭或另行评估（推荐） | `T5.6` | 已拍板：实现安全校准路径 |
+| **D6** | `.env.example` 真实备案号 & `docs/demo-instance.md` 真实项目 ID | 保持现状或改占位符（由操作者决定） | `T4.1` | 已拍板：保持现状 |
+| **D7** | React hook 单测测试装置（`jsdom` + `@testing-library/react` devDeps） | 建议批准：devDeps 不进运行时预算，解锁 T1.7/T3.14 的 hook 级单测 | `T2.6` / `T4.4` | 已拍板：批准 devDeps |
 
 ---
 
@@ -159,10 +159,10 @@
   - **要点**：改用 `selectAll` 分页读取 `token_pricing_overrides`（上限覆盖 `MAX_ENTRIES = 2000`），并补超 1000 行测试。
   - **完成记录**：已落地。路由改走 `selectAll`（1000/页 + 溢出探针）；FakeSupabase 已实现 offset/limit 切片，既有 2001 行用例由此成为真实跨页测试，补 `model-1000` 页界断言。7 契约测试 + `pnpm verify` 全绿。
 
-- [ ] **T3.4** `[P2-1]` `⚠️ 依赖决策 D1` 落地公共端点限流与 `token_device_codes` 过期清理策略
-  - **涉及文件**：`apps/web/src/proxy.ts`、`docs/deploy-guide.md`（视决策 D1 而定）
+- [x] **T3.4** `[P2-1]` 落地公共端点限流与 `token_device_codes` 过期清理策略（2026-12-02，`8067c80`）
+  - **涉及文件**：`apps/web/src/proxy.ts`、`apps/web/src/lib/api/{rate-limit,device-code-cleanup}.ts`、`apps/web/src/app/api/functions/token-usage-device-flow-authorize/route.ts`、`docs/deploy-guide.md`、`docs/requirements.md`
   - **要点**：按操作者拍板方案实现公共端点防护（重点覆盖 `device-flow-authorize` 与 `/api/badge*`、`/u/[token]`）。
-  - **完成记录**：_待填写（等待决策 D1）_
+  - **完成记录**：已按 D1-A 落地。proxy 内置进程内 IP 令牌桶：配对授权 10 次/分钟、公开徽章 120 次/分钟、公开用量页 60 次/分钟，超限返回 `429` + `Retry-After`；配对授权前按实例每小时 best-effort 清理过期 `token_device_codes`，失败不阻塞配对。部署文档说明多实例独立计数与反代 IP 头/WAF 分层防护；纯函数、proxy 与设备流契约测试同步，全仓 `pnpm verify` 全绿。
 
 ### CLI 端（`packages/cli`）
 
@@ -342,3 +342,4 @@
 | 2026-12-02 | T5.8b | `0749695` | 全仓 pnpm verify 全绿 | Web 模型定价目录；仅本地提交不推送 |
 | 2026-12-02 | T5.8c | `2ad6833` | 全仓 pnpm verify 全绿 | 趋势图 IQR 裁剪；仅本地提交不推送 |
 | 2026-12-02 | T5.8d | `8e77570` | 全仓 pnpm verify 全绿 | Cmd/Ctrl+K 命令面板；仅本地提交不推送 |
+| 2026-12-02 | T3.4 | `8067c80` | 全仓 pnpm verify 全绿 | D1-A 公共端点限流与配对码清理；仅本地提交不推送 |
