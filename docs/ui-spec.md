@@ -106,9 +106,13 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
      日期上限为仪表盘时区（`tz`）的今天，不接受未来日期。
    - 变更只重取数据、不整页刷新：各卡片保留旧内容并叠加模糊遮罩 + `Spinner`（仅首载无数据时
      出骨架，圆角与卡片一致：`min(32px, var(--radius-3xl))`）。
-   - 筛选条右侧固定「分享」（共享 `ShareCardButton`：`NodesRight` 图标 + `Tooltip`，打开分享卡
-     Modal）与「刷新」两个 tertiary 图标按钮，刷新中图标自旋；刷新按钮的 `Tooltip`（带箭头）
-     显示上次更新时间（未加载时「尚未加载数据」）。
+   - 筛选条右侧固定「导出用量」（HeroUI `Popover` + `ListBox`，四项分别为小时明细 CSV、
+     按日汇总 CSV、小时明细 JSON、按日汇总 JSON）、「分享」（共享 `ShareCardButton`：`NodesRight`
+     图标 + `Tooltip`，打开分享卡 Modal）与「刷新」三个 tertiary 按钮。导出复用当前时间范围、时区、
+     设备、来源与模型筛选；服务端按 canonical 口径输出，CSV 做公式注入转义，单次上限 50,000 行 /
+     8 MiB，并通过 `X-Export-Total` / `X-Export-Rows` / `X-Export-Truncated` 与
+     `X-Export-Range-Clamped` 响应头提示截断，UI 用 toast 明示。刷新中图标自旋；刷新按钮的
+     `Tooltip`（带箭头）显示上次更新时间（未加载时「尚未加载数据」）。
    - 自动刷新默认关闭（设置页「数据刷新」可控）：定时与切回刷新均为静默更新（不叠加模糊遮罩），
      手动刷新仍带遮罩；「时」视图下手动刷新同时重取小时明细。
    - 数据版本门（契约 §2.14）：每次加载前先查 `GET /api/app/data-version`（最新非空采集运行的

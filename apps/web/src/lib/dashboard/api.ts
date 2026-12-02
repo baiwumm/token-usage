@@ -568,6 +568,18 @@ export interface SessionsCsvExport {
   truncated: boolean;
 }
 
+export interface UsageExportResult {
+  blob: Blob;
+  filename: string;
+  total: number;
+  exported: number;
+  truncated: boolean;
+  rangeClamped: boolean;
+}
+
+export type UsageExportFormat = "csv" | "json";
+export type UsageExportGranularity = "hourly" | "daily";
+
 /**
  * Downloads the full filtered sessions set (docs/cli-contract.md §2.7
  * `format=csv`). `limit`/`offset` are intentionally omitted: the server caps
@@ -628,6 +640,62 @@ export async function exportSessionsCsv(
     total: count("x-export-total"),
     exported: count("x-export-rows"),
     truncated: response.headers.get("x-export-truncated") === "true",
+  };
+}
+
+/** Download the dashboard's filtered hourly or daily usage export. */
+export async function exportUsage(params: {
+  fromIso: string;
+  toIso: string;
+  tz?: string;
+  deviceId?: string | null;
+  sources?: string[];
+  models?: string[];
+  format: UsageExportFormat;
+  granularity: UsageExportGranularity;
+}): Promise<UsageExportResult> {
+  const query = new URLSearchParams({
+    from: params.fromIso,
+    to: params.toIso,
+    format: params.format,
+    granularity: params.granularity,
+  });
+
+  if (params.tz) query.set("tz", params.tz);
+  if (params.deviceId) query.set("device_id", params.deviceId);
+  applyRowFilter(query, params);
+
+  const response = await fetch(`/api/app/usage-export?${query}`);
+
+  if (response.status === 401) {
+    throw new DashboardApiError("unauthorized", 401);
+  }
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => ({}))) as {
+      error?: string;
+    };
+
+    throw new DashboardApiError(
+      payload.error || `HTTP ${response.status}`,
+      response.status,
+    );
+  }
+
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const filename = /filename="([^"]+)"/.exec(disposition)?.[1];
+  const count = (name: string) => {
+    const value = Number(response.headers.get(name));
+
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  };
+
+  return {
+    blob: await response.blob(),
+    filename: filename || `token-usage-${params.granularity}.${params.format}`,
+    total: count("x-export-total"),
+    exported: count("x-export-rows"),
+    truncated: response.headers.get("x-export-truncated") === "true",
+    rangeClamped: response.headers.get("x-export-range-clamped") === "true",
   };
 }
 

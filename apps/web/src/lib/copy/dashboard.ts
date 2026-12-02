@@ -18,6 +18,18 @@ export interface DashboardCopy {
   refresh: string;
   lastUpdated: string;
   lastUpdatedNone: string;
+  exportActions: {
+    label: string;
+    exporting: string;
+    hourlyCsv: string;
+    dailyCsv: string;
+    hourlyJson: string;
+    dailyJson: string;
+    success: string;
+    truncated: string;
+    rangeClamped: string;
+    error: string;
+  };
   ranges: Record<"today" | "7d" | "30d" | "all", string>;
   cards: {
     totalTokens: string;
@@ -158,6 +170,18 @@ export const DASHBOARD_COPY: Record<"zh" | "en", DashboardCopy> = {
     refresh: "刷新",
     lastUpdated: "上次更新 {time}",
     lastUpdatedNone: "尚未加载数据",
+    exportActions: {
+      label: "导出用量",
+      exporting: "导出中…",
+      hourlyCsv: "小时明细 CSV",
+      dailyCsv: "按日汇总 CSV",
+      hourlyJson: "小时明细 JSON",
+      dailyJson: "按日汇总 JSON",
+      success: "用量导出已开始下载。",
+      truncated: "导出达到安全上限，已包含 {exported} / {total} 行。",
+      rangeClamped: "导出范围超过 3 年，已按服务端上限截断。",
+      error: "用量导出失败，请重试。",
+    },
     ranges: {
       today: "今天",
       "7d": "7D",
@@ -304,6 +328,20 @@ export const DASHBOARD_COPY: Record<"zh" | "en", DashboardCopy> = {
     refresh: "Refresh",
     lastUpdated: "Updated {time}",
     lastUpdatedNone: "No data loaded yet",
+    exportActions: {
+      label: "Export usage",
+      exporting: "Exporting…",
+      hourlyCsv: "Hourly CSV",
+      dailyCsv: "Daily CSV",
+      hourlyJson: "Hourly JSON",
+      dailyJson: "Daily JSON",
+      success: "Your usage export has started downloading.",
+      truncated:
+        "The export reached its safety cap with {exported} / {total} rows.",
+      rangeClamped:
+        "The export range exceeded 3 years and was clamped to the server limit.",
+      error: "Usage export failed. Please try again.",
+    },
     ranges: {
       today: "Today",
       "7d": "7D",

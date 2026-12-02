@@ -67,6 +67,7 @@ import {
   fetchModelBreakdown,
   fetchMonthly,
   fetchSummary,
+  exportUsage,
   type AccountSummary,
   type DashboardPayload,
   type HeatmapPayload,
@@ -74,6 +75,8 @@ import {
   type ModelBreakdownSource,
   type MonthlyPoint,
   type SeriesPoint,
+  type UsageExportFormat,
+  type UsageExportGranularity,
 } from "@/lib/dashboard/api";
 import {
   browserTimezone,
@@ -177,6 +180,7 @@ export function DashboardClient() {
   const [hourlyRefresh, setHourlyRefresh] = useState(0);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const [costOpen, setCostOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const timezone = filters.tz || browserTimezone();
   const range = useMemo(
@@ -716,6 +720,67 @@ export function DashboardClient() {
 
   const openCostModal = useCallback(() => setCostOpen(true), []);
 
+  const handleExport = useCallback(
+    async (selection: {
+      format: UsageExportFormat;
+      granularity: UsageExportGranularity;
+    }) => {
+      if (!accessToken || exporting) return;
+      setExporting(true);
+      try {
+        const result = await exportUsage({
+          fromIso: range.fromIso,
+          toIso: range.toIso,
+          tz: timezone,
+          deviceId: filters.deviceId || null,
+          sources: filters.sources,
+          models: filters.models,
+          ...selection,
+        });
+        const url = URL.createObjectURL(result.blob);
+        const link = document.createElement("a");
+
+        link.href = url;
+        link.download = result.filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+        if (result.truncated) {
+          toast(
+            formatMessage(copy.exportActions.truncated, locale, {
+              exported: formatNumber(result.exported),
+              total: formatNumber(result.total),
+            }),
+          );
+        } else if (result.rangeClamped) {
+          toast(copy.exportActions.rangeClamped);
+        } else {
+          toast(copy.exportActions.success);
+        }
+      } catch (error) {
+        if (isUnauthorized(error)) redirectToLogin();
+        else toast(copy.exportActions.error);
+      } finally {
+        setExporting(false);
+      }
+    },
+    [
+      accessToken,
+      copy,
+      exporting,
+      filters.deviceId,
+      filters.models,
+      filters.sources,
+      formatNumber,
+      locale,
+      range,
+      redirectToLogin,
+      timezone,
+    ],
+  );
+
   // Heatmap cell → sessions for that exact day (D1). The cell's day belongs to
   // the dashboard's effective timezone; only an explicit dashboard override
   // travels with the link — the browser zone needs no param because Sessions
@@ -788,6 +853,7 @@ export function DashboardClient() {
         activeDevices={activeDevices}
         copy={copy}
         devicesLoading={dashboardState.status === "loading"}
+        exporting={exporting}
         filters={filters}
         lastUpdatedAt={lastUpdatedAt}
         locale={locale}
@@ -796,6 +862,7 @@ export function DashboardClient() {
         shareInput={shareInput}
         sourceOptions={sourceOptions}
         onApply={applyFilters}
+        onExport={(selection) => void handleExport(selection)}
         onRefresh={retryAll}
       />
 

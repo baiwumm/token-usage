@@ -7,10 +7,15 @@
 
 import type { DashboardCopy } from "@/lib/copy/dashboard";
 import type { ShareCardData } from "@/components/share-card";
-import type { DashboardDevice } from "@/lib/dashboard/api";
+import type {
+  DashboardDevice,
+  UsageExportFormat,
+  UsageExportGranularity,
+} from "@/lib/dashboard/api";
 import type { Filters } from "./filters";
 
-import { ListBox, Popover, Select } from "@heroui/react";
+import { useState } from "react";
+import { Button, ListBox, Popover, Select } from "@heroui/react";
 
 import { SourceModelFilter, type FilterOption } from "./source-model-filter";
 
@@ -24,6 +29,7 @@ export function DashboardFilterBar({
   activeDevices,
   copy,
   devicesLoading,
+  exporting,
   filters,
   lastUpdatedAt,
   locale,
@@ -32,11 +38,13 @@ export function DashboardFilterBar({
   modelOptions,
   sourceOptions,
   onApply,
+  onExport,
   onRefresh,
 }: {
   activeDevices: DashboardDevice[];
   copy: DashboardCopy;
   devicesLoading: boolean;
+  exporting: boolean;
   filters: Filters;
   lastUpdatedAt: number | null;
   locale: "zh" | "en";
@@ -46,8 +54,45 @@ export function DashboardFilterBar({
   modelOptions: FilterOption[];
   sourceOptions: FilterOption[];
   onApply: (patch: Partial<Filters>) => void;
+  onExport: (selection: {
+    format: UsageExportFormat;
+    granularity: UsageExportGranularity;
+  }) => void;
   onRefresh: () => void;
 }) {
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportItems: Array<{
+    id: string;
+    label: string;
+    format: UsageExportFormat;
+    granularity: UsageExportGranularity;
+  }> = [
+    {
+      id: "csv-hourly",
+      label: copy.exportActions.hourlyCsv,
+      format: "csv",
+      granularity: "hourly",
+    },
+    {
+      id: "csv-daily",
+      label: copy.exportActions.dailyCsv,
+      format: "csv",
+      granularity: "daily",
+    },
+    {
+      id: "json-hourly",
+      label: copy.exportActions.hourlyJson,
+      format: "json",
+      granularity: "hourly",
+    },
+    {
+      id: "json-daily",
+      label: copy.exportActions.dailyJson,
+      format: "json",
+      granularity: "daily",
+    },
+  ];
+
   return (
     <div className="flex flex-wrap items-center gap-3">
       <RangePresetToolbar
@@ -130,6 +175,46 @@ export function DashboardFilterBar({
       />
 
       <div className="ml-auto flex items-center gap-1.5">
+        <Popover isOpen={exportOpen} onOpenChange={setExportOpen}>
+          <Button
+            isDisabled={exporting}
+            variant="tertiary"
+            onPress={() => setExportOpen(true)}
+          >
+            {exporting
+              ? copy.exportActions.exporting
+              : copy.exportActions.label}
+          </Button>
+          <Popover.Content placement="bottom end">
+            <Popover.Dialog>
+              <Popover.Arrow />
+              <ListBox
+                aria-label={copy.exportActions.label}
+                selectionMode="none"
+                onAction={(key) => {
+                  const item = exportItems.find((entry) => entry.id === key);
+
+                  setExportOpen(false);
+                  if (item)
+                    onExport({
+                      format: item.format,
+                      granularity: item.granularity,
+                    });
+                }}
+              >
+                {exportItems.map((item) => (
+                  <ListBox.Item
+                    key={item.id}
+                    id={item.id}
+                    textValue={item.label}
+                  >
+                    {item.label}
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Popover.Dialog>
+          </Popover.Content>
+        </Popover>
         <ShareCardButton input={shareInput} />
         <RefreshButton
           lastUpdatedAt={lastUpdatedAt}
