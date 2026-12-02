@@ -311,11 +311,11 @@
 
 ### 操作者运行时 / 环境待办
 
-- [ ] **推送 main**：当前仅本地提交，`main` 领先 `origin/main`；按操作者要求，收到明确推送指令后再执行。
-- [ ] **部署 EdgeOne 后复查**：确认 Node `22.19.0` 被平台接受，`GET /api/search` 返回 `Content-Type: application/json; charset=utf-8`，并核对安全响应头。当前线上 MIME 仍为 `application/octet-stream`，配置尚未部署。
-- [ ] **执行 Supabase 新迁移**：`20261201000000_revoke_recent_tables.sql`、`20261202000000_avatars_mime_allowlist.sql`、`20261202000001_badge_label_unique.sql`。徽章唯一索引若因存量重复非空名称建失败，需先人工确认并处理重复行；迁移不会删改数据。
-- [ ] **Rust 门禁**：在本机可用的 MSVC / `ring` 构建环境或 CI 上重跑 `cargo test --locked` 与 `cargo clippy --locked --all-targets -- -D warnings`。当前本机均被 `ring v0.17.14` 的 `cl.exe` 编译失败阻塞；`cargo fmt --check` 已通过。
-- [ ] **Desktop 运行时验收**：CSP 下首帧主题 / pricing overlay / updater；托盘周期与立即同步联动、看门狗、导出对话框；隐藏托盘 60s 轮询与通知前补拉；分享按钮与热力图 Tooltip 视觉。
+- [x] **推送 main**（2026-12-02）：审计批次 + 操作者并发 2 笔 + 3 笔 CI 修复（web/landing og lint 分叉）已推送；CI run `46848707253` 全绿（verify 链路 / rust-gate / windows-cli）。
+- [x] **部署 EdgeOne 后复查**（2026-12-02）：安全响应头全部生效（nosniff / Referrer-Policy / X-Frame-Options / HSTS / Permissions-Policy）；`GET /api/search` MIME 仍为 `application/octet-stream`——响应带 `x-cos-*` 头，该路径命中 COS 静态回源，`edgeone.json` 的 headers 不作用于它；MIME 修正需平台侧路由调整（fumadocs 客户端只解析 body，可接受现状）——**MIME 是否继续追、留操作者拍板**。
+- [x] **执行 Supabase 新迁移**（2026-12-02，Agent 代执行）：三条全部幂等重放通过。`revoke_recent_tables` 为本次实际落地（三表 RLS on、anon/authenticated/public 零授权、service_role 满 7 项，REST service key 200）；`avatars_mime_allowlist` 与 `badge_label_unique` 执行前已处于目标态（bucket MIME 三格式、唯一索引同定义，预检零重复非空 label），幂等重放无副作用。附注：`.env.local` 的 publishable key 已在网关失效（401），但本项目浏览器零直连、线上仅用 secret key，不影响产品。
+- [x] **Rust 门禁**（2026-12-02）：CI rust-gate 在推送验证轮连续全绿（`cargo test --locked` + `cargo clippy --locked -D warnings` 于 ubuntu runner），本机 ring/MSVC 阻塞不再构成依赖。
+- [x] **Desktop 运行时验收**（2026-12-02，操作者确认通过）：CSP / 托盘 / 看门狗 / 60s 轮询 / 分享按钮与热力图 Tooltip。
 - [ ] **Grok Q5**：确认 Grok CLI 在 Windows 上是否经 `cmd.exe /C` 调用 `grok-hook.js`。在确认前维持现状，不改该 Hook。
 
 ### 已明确暂缓的非阻塞项（2026-12-02 已全部收口）
