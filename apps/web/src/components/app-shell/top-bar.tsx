@@ -1,6 +1,6 @@
 import type { NavCopy } from "@/lib/copy/nav";
 
-import { Bars, LayoutSideContent, Magnifier } from "@gravity-ui/icons";
+import { Bars, LayoutSideContent } from "@gravity-ui/icons";
 import { Button, Typography } from "@heroui/react";
 
 import { TopActions } from "@/components/top-actions";
@@ -15,14 +15,12 @@ export function TopBar({
   collapsed,
   copy,
   title,
-  onOpenCommandPalette,
   onOpenMenu,
   onToggleCollapsed,
 }: {
   collapsed: boolean;
   copy: NavCopy;
   title: string;
-  onOpenCommandPalette: () => void;
   onOpenMenu: () => void;
   onToggleCollapsed: () => void;
 }) {
@@ -57,16 +55,6 @@ export function TopBar({
       >
         {title}
       </Typography>
-      <Button
-        isIconOnly
-        aria-label={copy.openCommandPalette}
-        className="text-muted hover:text-foreground size-8 min-w-8 shrink-0 rounded-full"
-        size="sm"
-        variant="ghost"
-        onPress={onOpenCommandPalette}
-      >
-        <Magnifier className="size-4.5" />
-      </Button>
       <TopActions />
     </header>
   );

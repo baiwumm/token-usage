@@ -39,11 +39,6 @@ export interface NavCopy {
   greetingAfternoon: string;
   greetingEvening: string;
   backToTop: string;
-  commandPalette: string;
-  commandPaletteHint: string;
-  commandPalettePlaceholder: string;
-  commandPaletteEmpty: string;
-  openCommandPalette: string;
 }
 
 export const NAV_COPY: Record<"zh" | "en", NavCopy> = {
@@ -86,11 +81,6 @@ export const NAV_COPY: Record<"zh" | "en", NavCopy> = {
     greetingAfternoon: "下午好",
     greetingEvening: "晚上好",
     backToTop: "回到顶部",
-    commandPalette: "命令面板",
-    commandPaletteHint: "快速跳转或执行操作",
-    commandPalettePlaceholder: "搜索页面或操作…",
-    commandPaletteEmpty: "没有匹配的命令。",
-    openCommandPalette: "打开命令面板",
   },
   en: {
     dashboard: "Dashboard",
@@ -131,11 +121,6 @@ export const NAV_COPY: Record<"zh" | "en", NavCopy> = {
     greetingAfternoon: "Good afternoon",
     greetingEvening: "Good evening",
     backToTop: "Back to top",
-    commandPalette: "Command palette",
-    commandPaletteHint: "Jump to a page or run an action",
-    commandPalettePlaceholder: "Search pages or actions…",
-    commandPaletteEmpty: "No matching commands.",
-    openCommandPalette: "Open command palette",
   },
 };
 
