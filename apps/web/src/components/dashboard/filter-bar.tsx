@@ -14,8 +14,17 @@ import type {
 } from "@/lib/dashboard/api";
 import type { Filters } from "./filters";
 
+import { ArrowDownToLine } from "@gravity-ui/icons";
 import { useState } from "react";
-import { Button, ListBox, Popover, Select } from "@heroui/react";
+import {
+  Button,
+  ListBox,
+  Popover,
+  Select,
+  Spinner,
+  Tooltip,
+  Typography,
+} from "@heroui/react";
 
 import { SourceModelFilter, type FilterOption } from "./source-model-filter";
 
@@ -176,15 +185,35 @@ export function DashboardFilterBar({
 
       <div className="ml-auto flex items-center gap-1.5">
         <Popover isOpen={exportOpen} onOpenChange={setExportOpen}>
-          <Button
-            isDisabled={exporting}
-            variant="tertiary"
-            onPress={() => setExportOpen(true)}
-          >
-            {exporting
-              ? copy.exportActions.exporting
-              : copy.exportActions.label}
-          </Button>
+          <Tooltip delay={0}>
+            <Button
+              isIconOnly
+              aria-busy={exporting}
+              aria-label={
+                exporting
+                  ? copy.exportActions.exporting
+                  : copy.exportActions.label
+              }
+              isDisabled={exporting}
+              size="sm"
+              variant="tertiary"
+              onPress={() => setExportOpen(true)}
+            >
+              {exporting ? (
+                <Spinner size="sm" />
+              ) : (
+                <ArrowDownToLine aria-hidden="true" className="size-4" />
+              )}
+            </Button>
+            <Tooltip.Content showArrow placement="bottom">
+              <Tooltip.Arrow />
+              <Typography type="body-xs">
+                {exporting
+                  ? copy.exportActions.exporting
+                  : copy.exportActions.label}
+              </Typography>
+            </Tooltip.Content>
+          </Tooltip>
           <Popover.Content placement="bottom end">
             <Popover.Dialog>
               <Popover.Arrow />
