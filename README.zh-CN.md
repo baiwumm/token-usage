@@ -89,7 +89,7 @@ Token Usage 读的是 AI 工具本来就写在磁盘上的日志：不挂代理�
 | Web | [`apps/web`](apps/web) | Next.js 16 App Router + React 19 + HeroUI 3 + Tailwind CSS 4 + recharts |
 | 采集 CLI | [`packages/cli`](packages/cli) | Node.js ≥ 22.19，npm `tokenusage-cli` |
 | 监控 UI | [`packages/monitor-ui`](packages/monitor-ui) | React 19 监控 UI 源码，桌面端与 `tokenusage start` 共用 |
-| 落地页 | [`apps/landing`](apps/landing) | Next.js 16 静态导出（单页营销站） |
+| 官方站 | [`apps/landing`](apps/landing) | Next.js 16 静态导出（营销首页 + `/docs` 文档区） |
 | 桌面端 | [`apps/desktop`](apps/desktop) | Tauri 2 + React 19 + HeroUI 3（托盘伴生工具） |
 | 数据 | `supabase/` | Supabase Auth + Postgres，迁移按时间戳顺序执行 |
 
@@ -99,7 +99,7 @@ Token Usage 读的是 AI 工具本来就写在磁盘上的日志：不挂代理�
 token-usage/
 ├── apps/
 │   ├── web/          # 仪表盘 + CLI 契约层（src/ 目录结构）
-│   ├── landing/      # token-usage.cc 官方落地页（静态导出）
+│   ├── landing/      # token-usage.cc 官方站：营销首页 + /docs（静态导出）
 │   └── desktop/      # 桌面端托盘伴生工具（Tauri 2）
 ├── packages/
 │   ├── cli/          # 采集 CLI（npm: tokenusage-cli）
@@ -175,7 +175,7 @@ prompt、助手正文、工具参数、命令输出、diff、会话标题与本�
 
 ### 支持哪些 AI 编码工具？
 
-46 个本地来源 + 5 个账户级来源，覆盖 Claude Code、Codex、Cursor、GitHub Copilot、
+45 个本地来源 + 3 个账户级来源（共 48 个），覆盖 Claude Code、Codex、Cursor、GitHub Copilot、
 Gemini、Qoder、Kiro、Zed、TRAE 等。权威清单以 `tokenusage sync --help` 为准；
 未使用的工具不会被扫描。
 

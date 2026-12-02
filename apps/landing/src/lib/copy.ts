@@ -171,6 +171,10 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
           body: "桌面 / 笔记本各自独立配对、独立吊销，用量按账户聚合、按设备下钻。",
         },
         {
+          title: "桌面端与本地查看器",
+          body: "Windows 托盘伴生工具与跨平台 tokenusage start 共用监控 UI；项目按 basename 归因，会话与成本可下钻。",
+        },
+        {
           title: "Sessions 会话明细",
           body: "会话级明细可排序筛选，按当前条件导出 CSV。",
         },
@@ -372,6 +376,10 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
         {
           title: "Multi-device pairing",
           body: "Each collector pairs and revokes independently; usage aggregates per account, drills down per device.",
+        },
+        {
+          title: "Desktop & local viewer",
+          body: "The Windows tray companion and cross-platform tokenusage start share one monitor UI, with project attribution and session/cost drill-downs.",
         },
         {
           title: "Session details",

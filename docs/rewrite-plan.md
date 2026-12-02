@@ -43,13 +43,15 @@ Supabase Postgres（token_* 表，RLS 全拒客户端角色）
 要点：
 
 - **仓库布局**：pnpm workspace — `apps/web`（上图除采集机外的全部）、`packages/cli`（npm 包
-  `tokenusage-cli`）、`apps/landing`（静态落地页）、`apps/desktop`（Tauri 托盘工具）。
+  `tokenusage-cli`）、`packages/monitor-ui`（桌面端与 CLI 查看器共用监控 UI）、`apps/landing`
+  （营销首页 + `/docs` 的静态官方站）、`apps/desktop`（Tauri 托盘工具）。
 - **契约层与内部接口分离**：`/api/functions/token-usage-*` 逐字冻结（`docs/cli-contract.md`），
   仪表盘自有需求走 `/api/app/*`，两者不得互相污染。
 - **实例天然隔离**：CLI 只向配对实例上报（base URL + 该实例签发的设备令牌），route.ts 用自己
   环境里的 secret key 写自己的 Supabase；数据跨实例零共享。
-- **共享纯函数模块**：账户级来源（cursor / trae-cn）的去重与会话状态聚合、读取时定价引擎
-  （vendored LiteLLM 快照 + curated 覆盖）作为纯函数被契约层与仪表盘共用。
+- **共享纯函数模块**：账户级来源（cursor / trae-cn / freebuff）的去重与会话状态聚合、读取时
+  定价引擎（vendored LiteLLM 快照 + curated 覆盖 + 实例 `token_pricing_overrides` overlay）
+  作为纯函数被契约层、仪表盘与 `packages/monitor-ui` 共用。
 - **函数预算**：route handler 数量以 `apps/web/src/app` 下 `route.ts` 计数为准（文档不写死）。
   新增端点优先并入 catch-all（`/api/functions/[...slug]`）或 `/api/app/*`。
 
@@ -66,12 +68,13 @@ Supabase Postgres（token_* 表，RLS 全拒客户端角色）
 | `token_device_codes` | CLI 配对码 | `device_code pk(64hex)`, `user_code unique(XXXX-XXXX)`, `status check in (pending/approved/used/expired)`, `user_id`, `expires_at`, `client_info`, `machine_id`, `approved_at` |
 | `token_usage_hourly` | 机器级小时桶 | 主键 `(user_id, device_id, hour_start, source, model, project_key)`；`project_key text not null default ''`（'' = 未归因，主键列不可为 NULL）；6 个 token 列非负 check；`billable_total_tokens` 可空非负；`conversations ≥ 0`；`total_cost_usd ≥ 0`（CLI 上报恒 0，成本读取时算）；`credits numeric not null default 0`（厂商积分，独立维度，永不并入 token / 成本） |
 | `token_account_session_states` | trae-cn 规范会话 | 主键 `(user_id, source, session_id)`；`total = input + cached + cache_creation + output` check |
-| `token_sessions` | 设备级会话明细（Sessions 页） | `id uuid pk`, `user_id`, `device_id → token_devices`, `source`（1–100）, `session_id`（1–256）, `project_key`（可空，≤120，basename）, `started_at`, `ended_at`, 6 个 token 列（非负）+ `billable_total_tokens`（可空非负）, `credits`（非负，独立维度）, `models jsonb not null default '[]'`（`[{model, 6 个 token 列}]`，≤32）, `created_at`, `updated_at`；唯一 `(user_id, device_id, source, session_id)`；check `ended_at >= started_at`、`total_tokens = 四项之和`（reasoning 单列，不计入 total）、数组形状、`lower(source) not in ('cursor','trae-cn')`；索引覆盖 `(user_id, ended_at desc)`、设备、来源与 `project_key` |
+| `token_sessions` | 设备级会话明细（Sessions 页） | `id uuid pk`, `user_id`, `device_id → token_devices`, `source`（1–100）, `session_id`（1–256）, `project_key`（可空，≤120，basename）, `started_at`, `ended_at`, 6 个 token 列（非负）+ `billable_total_tokens`（可空非负）, `credits`（非负，独立维度）, `models jsonb not null default '[]'`（`[{model, 6 个 token 列}]`，≤32）, `created_at`, `updated_at`；唯一 `(user_id, device_id, source, session_id)`；check `ended_at >= started_at`、`total_tokens = 四项之和`（reasoning 单列，不计入 total）、数组形状、`lower(source) not in ('cursor','trae-cn','freebuff')`；索引覆盖 `(user_id, ended_at desc)`、设备、来源与 `project_key` |
 | `token_allowed_emails` | 可选：自助注册白名单 | `email citext unique`, `added_by`, `created_at`；配套触发器在单独迁移文件，标注 optional |
 | `token_sync_runs` | 采集端每轮 sync 运行记录（含空跑） | `id uuid pk`, `user_id`, `device_id`, `run_id`（1–128）, `started_at`, `ended_at`, `duration_ms`（服务端派生）, `trigger`（scheduled/manual/watch/notify）, `result`（ok/partial/error）, `error_code`, `empty`（服务端派生）, `parsed_files` / `buckets_uploaded` / `tokens_ingested` / `sessions_uploaded` / `sessions_skipped`（非负）, `credits_ingested`（可选遥测，不参与对账）, `queue_bytes`, `cli_version`, `os`, `created_at`, `updated_at`；唯一 `(user_id, device_id, run_id)`（幂等，重放 duplicate:true、首写胜出）；索引 `(user_id, started_at desc)` |
 | `token_achievement_seen` | 成就已读水位 | `user_id uuid pk → auth.users on delete cascade`, `seen_through date`（≥ 2000-01-01，只前进）, `created_at`, `updated_at`；每用户单行。**只存已读日，不存成就快照** |
-| `token_public_badge_settings` | 公开徽章账户级配置：总开关、公开名、时区、仓库白名单 | `user_id uuid pk → auth.users on delete cascade`, `enabled bool`, `display_name`（≤80）、`timezone`（1–64）、`allowed_projects jsonb`（数组 ≤32）、`created_at`、`updated_at`；每用户单行。见 `docs/badge.md` §3.1 |
-| `token_public_badges` | 公开徽章令牌（一行一枚，明文）与展示默认值 | `id uuid pk`, `user_id → auth.users on delete cascade`, `token text unique`（CHECK `tu_badge_` + 32 base64url）、`label`（≤40）、`style`/`theme`/`range`（枚举 CHECK）、`project`（可空 1–120）、`revoked_at timestamptz`、`created_at`、`updated_at`；索引 `(user_id, created_at)`。见 `docs/badge.md` §3.1–3.2 |
+| `token_public_badge_settings` | 公开徽章账户级配置：总开关、公开名、时区、仓库白名单、独立公开页 | `user_id uuid pk → auth.users on delete cascade`, `enabled bool`, `display_name`（≤30）、`timezone`（1–64）、`allowed_projects jsonb`（数组 ≤32）、`page_token text unique`（可空，CHECK `tu_page_` + 32 base64url）、`page_enabled bool not null default true`、`created_at`、`updated_at`；每用户单行。见 `docs/badge.md` §3.1–3.2 |
+| `token_public_badges` | 公开徽章令牌（一行一枚，明文）与展示默认值 | `id uuid pk`, `user_id → auth.users on delete cascade`, `token text unique`（CHECK `tu_badge_` + 32 base64url）、`label`（≤20）、`style`/`theme`/`range`（枚举 CHECK）、`project`（可空 1–120）、`revoked_at timestamptz`、`created_at`、`updated_at`；索引 `(user_id, created_at)`。见 `docs/badge.md` §3.1–3.2 |
+| `token_pricing_overrides` | 实例自有 curated 价目覆盖（公开只读端点 §2.16 的数据源） | 主键 `(section, model_key, source)`；`section` 枚举 `exact/alias/fuzzy/source_exact`，`model_key` 1–200，`source` ≤64，`value jsonb`，`note` ≤2000，`created_at` / `updated_at`；RLS 零 policy，仅 service_role 写入与读取 |
 | `token_project_repos` | 项目仓库地址的**设备级**检测结果（契约 v3，唯一写入方是 ingest 的 `projects`） | 主键 `(user_id, device_id, project_key)`；`user_id` / `device_id`（均 on delete cascade）；`project_key` 1–120；`repo_url` 可空（null = 该设备已检测不到），仅允许 `https://github.com/` 与 `https://gitee.com/` 开头且 ≤200；`created_at`、`updated_at`；读取取未吊销设备中 `updated_at` 最新的非空值 |
 | `token_project_profiles` | 项目资料（仪表盘手动设置，唯一写入方是 `/api/app/project-profiles`） | 主键 `(user_id, project_key)`；`display_name`（1–60）、`repo_url`（https、≤500）、`repo_hidden bool`（隐藏检测到的仓库）、`logo_url`、`logo_object`（≤300，必须以 `<user_id>/projects/` 开头，存于公开 `avatars` 桶）；`created_at`、`updated_at` |
 
@@ -85,7 +88,7 @@ Supabase Postgres（token_* 表，RLS 全拒客户端角色）
 
 **Ingest（可选追加）**：`POST /api/functions/token-usage-ingest` 顶层 `sessions` 数组（≤200 条）。
 条目字段：`session_id`（非空 ≤256，不含 `/`、`\` 与控制字符）、`source`（≤100；账户级来源
-`cursor` / `trae-cn` 整条跳过并计入 `sessions_skipped`）、`started_at` / `ended_at`（ISO，
+`cursor` / `trae-cn` / `freebuff` 整条跳过并计入 `sessions_skipped`）、`started_at` / `ended_at`（ISO，
 `ended_at >= started_at`）、`project_key`（可选，服务端取 basename、去控制字符、截断 120，
 `.`/`..` 记为 null）、6 个 token 列、`billable_total_tokens`（可空）、`models`（≤32，
 `[{model, 6 个 token 列}]`；同名模型合并求和；每条 `total_tokens` 必须等于四项之和，非空时
@@ -162,6 +165,7 @@ secret key 无前缀、绝不进浏览器包。
 | `NEXT_PUBLIC_PROJECTS_CALIBER`（可选） | `/projects` 口径：`hourly` = 桶口径，缺省 = sessions 口径；构建期内联 |
 | `NEXT_PUBLIC_BEIAN_ICP` / `NEXT_PUBLIC_BEIAN_POLICE`（可选） | `/login` 页脚备案号；空/缺省不渲染，构建期内联 |
 | `TOKEN_USAGE_FX_RATES`（可选） | 汇率覆盖 JSON，根布局解析后注入 format provider；失败回退内置快照 |
+| `TOKEN_USAGE_USAGE_CACHE` / `TOKEN_USAGE_SESSION_CACHE`（可选） | `off` = 关闭对应 10s 服务端读缓存；主要供测试与排障，生产缺省开启 |
 | `TOKEN_USAGE_DEMO`（可选） | `on` = 演示实例：proxy 对 `/api/**` 写动词返回 403、匿名访问直跳 `/api/app/demo-login`；缺省关闭，生产行为不变 |
 | `NEXT_PUBLIC_TOKEN_USAGE_DEMO`（可选） | 演示实例的前端开关（只读横幅与禁用控件，构建期内联） |
 | `TOKEN_USAGE_DEMO_EMAIL` / `TOKEN_USAGE_DEMO_PASSWORD` | 演示账号与口令（服务端专用，自动登录；绝不进浏览器包），见 `docs/demo-instance.md` |
@@ -199,40 +203,22 @@ woff2 子集字体，站名改为中文时卡片回退默认词标。
 
 **待办与待决策**：
 
-1. **macOS / Linux 调度真机验证**：**已完成（2026-11-17，CI 真机冒烟，双平台绿；
-   `.github/workflows/cli-schedule-smoke.yml`）**。执行细节见
-   `docs/archive/rewrite-plan-2026-11.md`。
-2. **队列按月分片**：`queue/<month>.jsonl` 可控制 `queue.jsonl` 增长与读取成本；触及对账基线
+1. **队列按月分片**：`queue/<month>.jsonl` 可控制 `queue.jsonl` 增长与读取成本；触及对账基线
    文件格式（AGENTS 约束 8），待「队列体积或读取延迟有明显体感」再立项。
-3. **keyset 分页 / 预聚合**：暂不立项，触发条件同上。
-4. **curated 价目补全**：按 `doctor` 报出的未定价模型按需补，不设人为目标数。
-5. **Cursor 厂商真实成本**：近 30 天用量为 0，恢复使用后再评估（机制见
+2. **keyset 分页 / 预聚合**：暂不立项，触发条件同上。
+3. **curated 价目补全**：按 `doctor` 报出的未定价模型按需补，不设人为目标数。
+4. **Cursor 厂商真实成本**：近 30 天用量为 0，恢复使用后再评估（机制见
    `docs/sources-capture-audit.md`）。
-6. **`deep_thinker` 成就**：reasoning 覆盖率低于 50% 门槛，阈值草案保留在
+5. **`deep_thinker` 成就**：reasoning 覆盖率低于 50% 门槛，阈值草案保留在
    `docs/achievements-plan.md` §2.3，覆盖率提升后复议。
-7. **demo 实例页**：**已完结（2026-11-16 上线，2026-11-17 审查加固）**，无遗留待办；
-   运维走 `docs/demo-instance.md`。历史叙述见 `docs/archive/rewrite-plan-2026-11.md`。
-8. **生产实例域名迁移**：**已完成（2026-11-17，`app.token-usage.cc`；旧域注销、不保留
-   跳转）**。历史叙述见 `docs/archive/rewrite-plan-2026-11.md`。
-9. **采集侧尾行/截断加固（后续）**：2026-11-21/22 已把 `parseClaudeFile` / kimi /
+6. **采集侧尾行/截断加固（后续）**：2026-11-21/22 已把 `parseClaudeFile` / kimi /
    kimi-code / workbuddy（JSONL 合计 pass）/ codebuddy / copilot 六个「readline 续读 +
    post-stat size 提交」的增量解析器统一到 codex 的完整行边界提交纪律
    （`physicalJsonlRecords` + committed offset，copilot 另加开档 size 读窗钳制替代其
-   post-drain 重 stat 取巧；回归测试 `packages/cli/test/rollout-tail-cursor.test.js`
-   8 用例）。遗留：pi-like（`parsePiLikeIncremental`，自带
-   `min(lastCompleteOffset, postStat.size)` 半纪律，连同其 postStat.ino 轮转瑕疵）与
-   若干未逐一分类的 readline 站点，待同模式转换。来源接线完整性测试见
-   `packages/cli/test/sync-source-wiring.test.js`（防「注册但无扫描分支」与
-   「`sourceAllowed` 字面量越界」两类静默跳过，Prime Agent 事故类）。
-10. **远端定价 overlay（已闭环 2026-11-22）**：契约 §2.16 端点 + 迁移
-    `20261122000000` + CLI（0.7.0）与 web 双端接入已上线。web 侧 `loadAccountUsage`
-    入口 TTL 5 分钟/实例直读同一张表（同库 service-role，零额外跳转），生效优先级
-    云端 overlay > selfhost > curated > seed。遗留两项：**desktop 接入待拍板**——
-    `apps/desktop/src/lib/pricing.ts` 的 D10.1 注释明示「桌面不发外联定价请求」，接
-    overlay = 反转该边界（方案：读 CLI config 的 baseUrl 后按 CLI 同款 24h 磁盘缓存
-    拉公开端点，无鉴权无密钥），且 desktop 有独立发版火车；**litellm 运行时刷新维持
-    休眠**（决策 2026-11-22：overlay 已覆盖 curated 修正传播，激活 litellm 会引入每
-    机每日出站依赖，暂无必要）。注：cursors 分片**已内建**（血统继承的
-    `lib/cursor-store-v2`，16MB 阈值自动激活，生产机 2026-10-31 已触发），无需立项；
-    遗留小项仅 legacy `cursors.json`（激活后冻结、变更会被 reconcile 回收）的正规
-    清理路径，做成 doctor/repair 项即可，不急。
+   post-drain 重 stat 取巧；回归测试 `packages/cli/test/rollout-tail-cursor.test.js`）。
+   遗留：pi-like（`parsePiLikeIncremental`，自带 `min(lastCompleteOffset, postStat.size)`
+   半纪律，连同其 postStat.ino 轮转瑕疵）与若干未逐一分类的 readline 站点，待同模式转换。
+   来源接线完整性测试见 `packages/cli/test/sync-source-wiring.test.js`。
+
+已完成的 macOS / Linux 调度验证、demo 实例、生产域名迁移与远端定价 overlay 已移出当前待办，
+归档见 [`docs/archive/rewrite-plan-2026-12.md`](archive/rewrite-plan-2026-12.md)。

@@ -1189,9 +1189,11 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
 
 - 窗口内容只读 `~/.tokenusage/tracker`（单文件 8 MiB 上限、canonicalize 前缀校验防穿越；另读
   `project.repos.state.json` 只取 `confirmed` 的 http(s) 映射，缺失 / 损坏按无链接降级）。
-- 动作一律子进程调 CLI（`cmd /C tokenusage`，`CREATE_NO_WINDOW` 防闪黑窗）；本地聚合口径 =
-  queue.jsonl last-wins（与 AGENTS 约束 8 同源）。
+- 动作一律子进程调 CLI（Windows 无 shell 启动 `tokenusage.exe` 或 `node <tokenusage JS 入口>`，
+  `CREATE_NO_WINDOW` 防闪黑窗；参数逐命令白名单校验）；本地聚合口径 = queue.jsonl last-wins
+  （与 AGENTS 约束 8 同源）。
 - 设备令牌与 anon key 永不出 Rust（config.json 只白名单返回 baseUrl / dashboardUrl / machineId）；
   配对只经 Rust 托管的 `device-login --json` 子进程（`device_code` 不出 Rust，取消与退出杀整棵
   进程树）。
-- web 深链与仓库链接只在用户点击时交给系统浏览器，应用自身零网络请求。
+- web 深链与仓库链接只在用户点击时交给系统浏览器；应用自身唯一网络请求是公开只读
+  `token-usage-pricing` overlay（24h 内存缓存，失败回落打包价目），不直连 Supabase。

@@ -6,7 +6,7 @@
 
 ## 1. 核心结论
 
-- CLI 全量 46+5 个来源（`packages/cli/src/commands/sync.js` `AUTO_SYNC_SOURCES` / `BACKGROUND_AUTO_SYNC_SOURCES`）中，**非标准来源只有 7 处**（§4），其余约 40 个均为"本地真实 token 全量"或"本机未装/零数据"，机制完整。
+- CLI 全量 **48 个来源 = 45 个本地 + 3 个账户级**（`cursor` / `trae-cn` / `freebuff`；`packages/cli/src/commands/sync.js` `AUTO_SYNC_SOURCES` / `BACKGROUND_AUTO_SYNC_SOURCES`，后者 5 源是前者的子集）。其中**非标准来源只有 7 处**（§4），其余均为"本地真实 token 全量"或"本机未装/零数据"，机制完整。
 - **Trae CN 本地库缺口已修**：`resolveTraeDbPaths` 的 roots 已含 `Trae CN`（`packages/cli/src/lib/trae-db.js:29`），`%APPDATA%\Trae CN\ModularData\ai-agent\database.db` 真实 token 已进入持续采集。
 - **Trae 口径已改为逐请求（2026-11-19）**：`server_history_info` 的 `source='llm_default'` 行每次模型请求一行，`extra_info.exact_*` 是权威计数；`chat_turn.context.token_usage` 只存一轮里**最后一次**请求（`last_turn_total_tokens`），agent 工具循环会漏计 10 倍以上。现在逐请求优先，仅当某会话没有任何可用请求行时才回退 `chat_turn`——包括本机 2 个无请求行的 CN 旧会话，以及国际版/`TRAE SOLO` 里旧构建只写 `token_usage` 总数、没有 `exact_*` 分项的会话（这类历史仍按轮级口径，无法从旧布局还原 input/output 拆分）。`history_v2.token_usage` 是消息/上下文大小快照，仍不参与计费。`TRAE_CURSOR_VERSION` 升 3，升版后首次 sync 会重建全部 `trae` 桶并由服务端 last-wins 覆盖历史。
 - **本机唯一"本地只有积分"的活跃源**：qoder-cn 新版 JSONL（`~/.qoder-cn/projects`），credits-only 行 token 记 0、conversation 照常、credits 进独立字段（2026-10-31 P1，`packages/cli/src/lib/rollout.js`）。
@@ -40,7 +40,7 @@ Cursor **没有本地 token 日志**，token 明细只能从云端拿：
 | 取数 | `GET https://cursor.com/api/dashboard/export-usage-events-csv?strategy=tokens`，Cookie `WorkosCursorSessionToken=<userId>%3A%3A<JWT>` + Referer 伪装（`cursor-config.js` `fetchCursorUsageCsv`） |
 | 数据形态 | **逐事件 CSV：各 token 列 + 厂商 Cost（USD）**。准入按 **input / cache write / cache read / output 四个分量**判断，cache-only 行不再因 `Total Tokens=0` 被丢；included 请求也计 token。0-token request-only 行**刻意不入库**（2026-11-05 A8 决策：会凭空造出活跃日并把 bot/automation 算成对话）。注意：Cost 列虽被 `parseCursorCsv` 解析，但 `normalizeCursorUsage` 不产出成本、`parseCursorApiIncremental` 不写 `total_cost_usd`，因此成本实际仍按「token × 定价」估算——旧版文档误写为 reported-first，2026-11-05 校正（真实成本接线见 `docs/sources-capture-plan.md` A10） |
 | 摄取路径 | `parseCursorApiIncremental`（`rollout.js`）：整份 CSV 当权威，从最早记录起清零重灌，走**普通小时桶**（cursor-status 列在 `lib/usage-limits.js`，仅 status） |
-| "账户级"语义 | 数据是账号维度而非设备维度：① 跨设备行级 MAX 去重（`apps/web/src/lib/account/usage.ts:69-83` `dedupeCursorRows`；cursor 无稳定 session id，`packages/cli/src/lib/account-usage-dedup.js:11-13`）；② Sessions 页永久排除：`token_sessions` CHECK `lower(source) not in ('cursor','trae-cn')`（`supabase/migrations/20261025000000_token_sessions.sql:45-46`，注释 "account-level sources; Sessions is device-level only"）+ 上传两端跳过（CLI `session-upload.js:25,109`、服务端 `apps/web/src/lib/ingest/route.ts:130-151`、`normalize.ts:177-179`） |
+| "账户级"语义 | 数据是账号维度而非设备维度：① 跨设备行级 MAX 去重（`apps/web/src/lib/account/usage.ts:69-83` `dedupeCursorRows`；cursor 无稳定 session id，`packages/cli/src/lib/account-usage-dedup.js:11-13`）；② Sessions 页永久排除：`token_sessions` CHECK `lower(source) not in ('cursor','trae-cn','freebuff')`（基础约束见 `supabase/migrations/20261025000000_token_sessions.sql:45-46`，`freebuff` 由 `20261126000000_token_sessions_account_level_freebuff.sql` 增量补入）+ 上传两端跳过（CLI `session-upload.js:25,109`、服务端 `apps/web/src/lib/ingest/route.ts:130-151`、`normalize.ts:177-179`） |
 | 与 trae-cn 的区别 | **`account_session_state` 队列记录只有 trae-cn 发**（`appendTraeCnSessionStates` `rollout.js:23634-23662`）；服务端 `normalizeSessionState` 硬编码只收 `source === "trae-cn"`（`normalize.ts:115`）。cursor 不发状态记录 |
 | 本机状态 | 未安装 → `isCursorInstalled` 短路（`sync.js:2246-2249`），零数据、零请求。`status.js` 无 Cursor 输出行 |
 

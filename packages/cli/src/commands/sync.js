@@ -4315,7 +4315,7 @@ function formatSyncSourceList() {
 }
 
 // CLI-facing `--source`: a typo used to fall back to null, which quietly
-// degraded to a full 46-source scan — the opposite of "only scan this one".
+// degraded to a full 48-source scan — the opposite of "only scan this one".
 // Failing loudly is the only safe behavior; the error lists valid ids.
 function parseSyncSourceArg(value, flag = "--source") {
   const raw = typeof value === "string" ? value.trim() : "";

@@ -9,7 +9,7 @@ token-usage.cc 官方站：营销首页 + `/docs` 文档区，静态导出（`ou
 ```bash
 pnpm dev:landing     # http://localhost:3000
 pnpm build:landing   # 静态导出到 out/
-pnpm verify          # 根门禁（web + cli + landing + desktop）
+pnpm verify          # 根门禁（web + cli + landing + monitor-ui + desktop）
 ```
 
 ## 数据快照

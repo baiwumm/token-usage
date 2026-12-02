@@ -137,7 +137,7 @@ const COMMANDS = [
     ],
     notes: [
       "Read-only: the command never uploads, rewrites the queue or moves the",
-      "upload offset. Drift is reported per (hour_start, source, model) key as",
+      "upload offset. Drift is reported per (hour_start, source, model, project_key) key as",
       "missing_on_server / server_only / mismatch, and exits 1 when any exists.",
       "The baseline is the same last-wins reading of queue.jsonl that `sync`/`upload`",
       "send, so a fully uploaded queue should report OK.",
@@ -260,7 +260,7 @@ const COMMANDS = [
       "tokenusage project-profiles",
       "",
       "Prints the account's project profiles as a single JSON line (contract",
-      "docs/cli-contract.md §2.13). No options.",
+      "docs/cli-contract.md §2.15). No options.",
     ],
   },
   {

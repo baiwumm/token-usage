@@ -52,13 +52,14 @@ people's. A stranger can request a pairing code, but without an account they can
 | `tokenusage device-login` | Device flow: print a `user_code`, approve it at `/device`, store the device token |
 | `tokenusage sync` | Parse local AI tool logs → upload hourly buckets + session metadata |
 | `tokenusage upload` | Flush the local queue without scanning sources |
-| `tokenusage reconcile` | Read-only check: local `queue.jsonl` last-wins baseline vs. this device's cloud buckets, compared per `(hour_start, source, model)`. Exits 1 on drift |
+| `tokenusage reconcile` | Read-only check: local `queue.jsonl` last-wins baseline vs. this device's cloud buckets, compared per `(hour_start, source, model, project_key)`. Exits 1 on drift |
 | `tokenusage pause` / `resume` | Pause/resume automatic collection — scheduled task, hooks and `--watch` all go quiet; manual `sync` still works |
 | `tokenusage status` | Local state: base URL, token, device identity, collection state, queue backlog, last parse/upload times |
 | `tokenusage start` | Serve the monitor UI in the browser from local tracker files (loopback only, one-off URL token, Ctrl+C to stop) |
 | `tokenusage doctor` | Health check (runtime, network, tool configs, task degradation); non-zero exit on critical issues |
 | `tokenusage diagnostics` | Export diagnostics JSON (home directory paths redacted to `~`) |
 | `tokenusage sessions` | Export local session analysis (JSON/CSV, metadata only) |
+| `tokenusage project-profiles` | Print the account's web-edited project profiles as one JSON line (display name, logo, repo) |
 | `tokenusage uninstall [--purge]` | Remove hooks, scheduled task and runtime copy; `--purge` also deletes the data directory (machine identity is kept) |
 
 Configuration precedence: CLI flags > `~/.tokenusage/.../config.json` > environment variables
@@ -97,9 +98,10 @@ only goes through `device-login`).
 | --- | --- |
 | `--watch` / `--interval <ms>` | Resident mode, default every 15 minutes (minimum 60000) |
 | `--upload-only` | Skip scanning, flush the queue only (same as `upload`) |
+| `--source <id>` | Scan one source; unknown ids fail instead of falling back to a full scan |
 | `--drain` | Raise batch limits and drain the whole backlog |
 | `--no-sessions` | Upload hourly buckets only, skip session metadata |
-| `--publish-account` | Publish account-level sources locally (cursor / trae-cn) |
+| `--publish-account` | Publish account-level sources locally (cursor / trae-cn / freebuff) |
 | `--all-local-sources` | Also scan background sources |
 | `--auto` | Automatic mode: respects the pause flag and the cloud sync switch |
 | `--from-notify` / `--from-openclaw` / `--from-retry` / `--from-scheduled` | Trigger markers used by hooks and the scheduler |
@@ -144,7 +146,7 @@ tokenusage reconcile --json              # structured drift details for scripts/
 ```
 
 - The baseline is exactly what `sync` / `upload` would send: the whole `queue.jsonl` reduced by
-  `(hour_start, source, model)` with last-wins semantics.
+  `(hour_start, source, model, project_key)` with last-wins semantics.
 - Drift comes in three kinds: `missing_on_server` (local only, usually a pending upload),
   `server_only` (cloud only — queue trimmed or machine identity changed), and `mismatch` (same
   key, different values, with per-field `local → cloud` differences). Any of them exits `1`.
@@ -275,12 +277,12 @@ prints the copy's version next to the CLI's.
 ## Provider support
 
 Parsers ship for every supported source and stay dormant when the corresponding tool is not
-configured. The authoritative list is `tokenusage sync --help` (currently 46 local sources plus
-5 background sources); what is actually enabled on your machine is shown by
-`tokenusage status`. Unused parsers upload nothing.
+configured. The authoritative list is `tokenusage sync --help` (currently 45 local sources plus
+3 account-level sources, 48 total; the 5 background sources are a subset); what is actually
+enabled on your machine is shown by `tokenusage status`. Unused parsers upload nothing.
 
-Note: `cursor` and `trae-cn` are account-level sources; session metadata is never uploaded for
-them.
+Note: `cursor`, `trae-cn` and `freebuff` are account-level sources; session metadata is never
+uploaded for them.
 
 ## FAQ
 

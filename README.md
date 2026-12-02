@@ -93,7 +93,7 @@ control.
 | Web | [`apps/web`](apps/web) | Next.js 16 App Router + React 19 + HeroUI 3 + Tailwind CSS 4 + recharts |
 | Collector CLI | [`packages/cli`](packages/cli) | Node.js ≥ 22.19, npm `tokenusage-cli` |
 | Monitor UI | [`packages/monitor-ui`](packages/monitor-ui) | React 19 monitor UI source shared by the desktop app and `tokenusage start` |
-| Site | [`apps/landing`](apps/landing) | Next.js 16 static export (single-page site) |
+| Site | [`apps/landing`](apps/landing) | Next.js 16 static export (marketing home + `/docs`) |
 | Desktop | [`apps/desktop`](apps/desktop) | Tauri 2 + React 19 + HeroUI 3 (tray companion) |
 | Data | `supabase/` | Supabase Auth + Postgres, migrations applied in filename order |
 
@@ -103,7 +103,7 @@ control.
 token-usage/
 ├── apps/
 │   ├── web/          # dashboard + collector contract endpoints
-│   ├── landing/      # token-usage.cc marketing site (static export)
+│   ├── landing/      # token-usage.cc marketing home + /docs (static export)
 │   └── desktop/      # Tauri 2 tray companion
 ├── packages/
 │   ├── cli/          # collector CLI (npm: tokenusage-cli)
@@ -187,7 +187,7 @@ never uploaded. The boundary is locked by a field whitelist in `packages/cli/tes
 
 ### Which AI coding tools are supported?
 
-46 local sources plus 5 account-level sources, including Claude Code, Codex, Cursor,
+45 local sources plus 3 account-level sources (48 total), including Claude Code, Codex, Cursor,
 GitHub Copilot, Gemini, Qoder, Kiro, Zed, TRAE and more. The authoritative list is
 `tokenusage sync --help`; only tools you actually use are scanned.
 

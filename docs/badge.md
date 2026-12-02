@@ -164,7 +164,7 @@ HTML、JSON）永不包含 session 明细、提示词、正文、绝对路径、
 | 情形 | 状态 | 响应体 |
 |---|---|---|
 | 缺 `token` / 格式非法 | `400` | `{"error":"bad request"}` |
-| 令牌查无 / 已吊销 / `enabled=false` | `404` | `{"error":"badge unavailable"}` |
+| 令牌查无 / 已吊销 / `page_enabled !== true` | `404` | `{"error":"badge unavailable"}` |
 | `POST`/`PUT`/`DELETE` | `405` | `{"error":"Method not allowed"}` |
 | 未预期异常 | `500` | `{"error":"Internal Server Error"}` |
 
@@ -551,7 +551,7 @@ export interface RenderOptions { style: BadgeStyle; theme: BadgeTheme }
 - 路由 `apps/web/src/app/u/[token]/page.tsx`（动态段独占整段）；无 AppShell
   （与 `/login` 同类）；metadata：标题 = `displayName + " · Token Usage"`，
   `robots: noindex`（**保持**，不做 SEO 收录）
-- 令牌查无、已吊销（`revoked_at` 非空）或 `enabled=false` → `notFound()`（404）；三者表现
+- 令牌查无或 `page_enabled !== true` → `notFound()`（404）；两者表现
   一致，不暴露链接是否曾经存在。`findBadgeOwner` 由 `/api/badge` 与本页共用，
   `generateMetadata` 与页面经 React `cache` 共享一次查找
 - 页面 SSR service-role 直出（`PublicPageData`，§4.7），不走 `/api/app`；正文不渲染令牌，
