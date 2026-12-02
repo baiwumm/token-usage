@@ -2,7 +2,7 @@
 
 - **关联审计报告**：[`docs/audit-2026-12-01.md`](./audit-2026-12-01.md)
 - **基线提交**：`30185d4`
-- **当前状态**：D1–D7 已拍板；T3.15 D4 与 T4.2 已完成，继续 T5.6 / D7 剩余项
+- **当前状态**：审计计划 43 / 43 已完成；继续 D7 React Hook 单测装置
 
 ---
 
@@ -27,8 +27,8 @@
 | **Phase 2** | P1 数据一致性、CI/迁移防线与核心文档止误 | 6 | 6 | ✅ 完成 |
 | **Phase 3** | P2 稳定性、性能与边界缺陷 | 15 | 15 | ✅ 完成 |
 | **Phase 4** | 全仓文档同步、P3 清理与测试补齐 | 4 | 4 | ✅ 完成 |
-| **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 7 | 进行中（仅 T5.6 待 D5） |
-| **合计** | | **43** | **42** | **42 / 43（仅 T5.6 待完成） |
+| **Phase 5** | 架构演进与行业借鉴高 ROI 新功能 | 8 | 8 | ✅ 完成 |
+| **合计** | | **43** | **43** | **43 / 43（审计计划完成）** |
 
 ---
 
@@ -277,10 +277,10 @@
   - **要点**：支持按当前筛选时间窗与设备导出原始小时/按日汇总数据，带 CSV 公式注入转义与截断头提示。
   - **完成记录**：已落地。新增 cookie 鉴权的 `/api/app/usage-export`，复用 canonical 行、设备/来源/模型筛选与读取时定价，输出小时明细或按日汇总的 CSV / JSON；CSV 带 BOM、RFC4180 转义与公式注入防护，单次上限 50,000 行 / 8 MiB，响应头暴露总数、导出行数、截断与三年范围钳制状态。筛选条增加四项导出菜单，下载后以 toast 明示截断；UI 规范、纯函数与 FakeSupabase 契约测试同步，全仓 `pnpm verify` 全绿。
 
-- [ ] **T5.6** `[CLI P0]` `⚠️ 依赖决策 D5` `tokenusage reconcile` 增加交互式校准路径
-  - **涉及文件**：`packages/cli/src/commands/reconcile.js`、`docs/cli-contract.md`（若涉及契约变更先走确认流程）
+- [x] **T5.6** `[CLI P0]` `⚠️ 依赖决策 D5` `tokenusage reconcile` 增加交互式校准路径（2026-12-02，`6715861`）
+  - **涉及文件**：`packages/cli/src/commands/reconcile.js`、`packages/cli/src/cli.js`、`packages/cli/test/{reconcile,cli-surface}.test.js`、`packages/cli/README*.md`、`docs/cli-contract.md`
   - **要点**：在只读诊断基础上支持预览差异 → 二次确认 → 仅针对本设备差异窗口执行安全补传/撤回，不误伤同账号其他设备。
-  - **完成记录**：_待填写_
+  - **完成记录**：已按 D5 落地。新增 `--fix` / `--yes`：先输出精确校准计划，交互确认后复用现有设备令牌 ingest，对 `missing_on_server` 补传本地行、对 `mismatch` 覆盖、对 `server_only` 写同键零行撤回；pending 不参与，`align-unknown` 保持关闭。写入前获取 `sync.lock` 并重读两端，预览指纹变化则零写入中止；写入后重新对账，部分成功以退出码 1 报告。`queue.jsonl` 与 `queue.state.json` 全程不变，设备范围由令牌保证。CLI help、双语 README 与契约文档同步；reconcile / CLI surface / packaging 定向 45 测试、全仓 `pnpm verify` 全绿（CLI 518 pass / 1 skip）。
 
 - [x] **T5.7** `[CLI / Monitor-UI P1]` 本地「上下文固定开销诊断」（Context Health）（2026-12-02，`1cffd55`）
   - **涉及文件**：`packages/cli/src/lib/context-health.js`（新建）、`packages/cli/src/commands/doctor.js`、`packages/cli/src/lib/doctor.js`、`packages/monitor-ui/`
@@ -346,3 +346,4 @@
 | 2026-12-02 | T3.14-D2 | `feee71b` | 全仓 pnpm verify 全绿 | 托盘隐藏 60s 低频轮询 + 通知前补拉；仅本地提交不推送 |
 | 2026-12-02 | T4.2 | `29c7684` | 定向 155 测试 / 全仓 pnpm verify 全绿 | D3 同源写入、409 脱敏、TOCTOU、Storage MIME、UUID 与数值时间比较；仅本地提交不推送 |
 | 2026-12-02 | T3.15-D4 | `a0fd8d9` | Node 22.19.0 部署构建链路 / landing 14 测试 / 全仓 pnpm verify 全绿 | EdgeOne Node 升级与 `/api/search` JSON MIME；线上部署后头复查待操作者验收；仅本地提交不推送 |
+| 2026-12-02 | T5.6 | `6715861` | 定向 45 测试 / 全仓 pnpm verify 全绿 | reconcile 预览→确认→设备级补传/覆盖/零行撤回；队列与 offset 不变；仅本地提交不推送 |
