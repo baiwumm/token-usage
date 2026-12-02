@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { FakeSupabase } from "../helpers/fake-supabase";
 import { resolvePrincipal } from "@/lib/api/principal";
+import { errorResponse } from "@/lib/api/http";
 import {
   SupabaseError,
   getUser,
@@ -49,10 +50,19 @@ describe("error mapping", () => {
   it("maps unique violations to status 409", async () => {
     const row = { user_id: "u1", device_id: "d1", token_hash: "dup-hash" };
     await insert("token_device_tokens", [row]);
-    await expect(insert("token_device_tokens", [row])).rejects.toMatchObject({
+    const error = await insert("token_device_tokens", [row]).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toMatchObject({
       status: 409,
       name: "SupabaseError",
+      message: "Conflict",
+      details: {
+        message: expect.stringContaining("token_device_tokens_token_hash_key"),
+      },
     });
+    expect(await errorResponse(error).json()).toEqual({ error: "Conflict" });
   });
 
   it("maps other PostgREST failures to status 500 (generic envelope upstream)", async () => {
@@ -80,6 +90,26 @@ describe("supabase-js semantics via the wrapper", () => {
     });
     expect(rows).toHaveLength(1);
     expect(rows[0].id).toBe("a");
+  });
+
+  it("upserts with ignore-duplicates for atomic first-write-wins", async () => {
+    const first = await upsert(
+      "token_sync_runs",
+      [{ user_id: "u1", device_id: "d1", run_id: "r1", tokens_ingested: 10 }],
+      "user_id,device_id,run_id",
+      { returning: true, ignoreDuplicates: true },
+    );
+    const replay = await upsert(
+      "token_sync_runs",
+      [{ user_id: "u1", device_id: "d1", run_id: "r1", tokens_ingested: 99 }],
+      "user_id,device_id,run_id",
+      { returning: true, ignoreDuplicates: true },
+    );
+
+    expect(first).toHaveLength(1);
+    expect(replay).toEqual([]);
+    expect(fake.table("token_sync_runs")).toHaveLength(1);
+    expect(fake.table("token_sync_runs")[0].tokens_ingested).toBe(10);
   });
 
   it("upserts with merge-duplicates on the conflict columns (last-wins)", async () => {

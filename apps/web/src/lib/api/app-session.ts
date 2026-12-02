@@ -2,9 +2,8 @@
 // The /api/functions/* contract gate and its bearer auth do not apply here:
 // these handlers authenticate the BROWSER session via @supabase/ssr cookies
 // with a single getUser() call. Keeping it in one place closes the long tail
-// where a route could forget to check the session at all. proxy.ts
-// intentionally does NOT cover /api/app/* (an extra Auth round-trip per
-// internal request), so the gate stays at the route layer.
+// where a route could forget to check the session at all. proxy.ts only adds
+// the cross-origin gate; the session check stays at the route layer.
 
 import type { User } from "@supabase/supabase-js";
 

@@ -294,6 +294,20 @@ describe("sync-report persistence semantics", () => {
     expect(rows[0].buckets_uploaded).toBe(3);
   });
 
+  it("keeps concurrent replays atomic: one insert, one duplicate", async () => {
+    const [first, second] = await Promise.all([
+      report(reportBody({ run_id: "concurrent", tokens_ingested: 100 })),
+      report(reportBody({ run_id: "concurrent", tokens_ingested: 200 })),
+    ]);
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    const bodies = await Promise.all([first.json(), second.json()]);
+    expect(bodies.map((body) => body.duplicate).sort()).toEqual([false, true]);
+    expect(fake.table("token_sync_runs")).toHaveLength(1);
+    expect([100, 200]).toContain(fake.table("token_sync_runs")[0].tokens_ingested);
+  });
+
   it("scopes run_id uniqueness per device", async () => {
     await report(reportBody({ run_id: "same-run" }), TOKEN_A);
     const otherDevice = await report(reportBody({ run_id: "same-run" }), TOKEN_B);

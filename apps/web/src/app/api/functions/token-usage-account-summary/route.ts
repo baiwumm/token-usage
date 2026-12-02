@@ -19,6 +19,7 @@ import {
   parseRowFilter,
   parseTzContext,
   rowsForRequest,
+  uuidOrNull,
   zonedDayKey,
 } from "@/lib/account/series";
 
@@ -84,7 +85,12 @@ export async function GET(request: Request) {
       const fromParam = url.searchParams.get("from") || "";
       const toParam = url.searchParams.get("to") || "";
       const tzContext = parseTzContext(url.searchParams);
-      const deviceId = url.searchParams.get("device_id");
+      const rawDeviceId = url.searchParams.get("device_id");
+      const deviceId = rawDeviceId ? uuidOrNull(rawDeviceId) : null;
+
+      if (rawDeviceId && !deviceId) {
+        return jsonResponse(400, { error: "Invalid device_id" });
+      }
 
       const usage = await loadAccountUsage(principal.userId);
       const rows = rowsForRequest(

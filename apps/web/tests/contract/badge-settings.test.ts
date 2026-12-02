@@ -439,6 +439,15 @@ describe("/api/app/badge multi-badge config (docs/badge.md §7.1–7.3)", () => 
     expect(await res.json()).toEqual({ error: "Badge limit reached" });
   });
 
+  it("POST maps a concurrent label uniqueness violation to the stable 409", async () => {
+    fake.conflictInjection = { table: "token_public_badges", times: 1 };
+
+    const res = await POST(request(APP_URL, "POST", { label: "Concurrent" }));
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "Label already exists" });
+  });
+
   it("POST rejects a duplicate label, case-folded (2026-11-14)", async () => {
     const res = await POST(
       request(APP_URL, "POST", { label: "  README 徽章 " }),
@@ -469,6 +478,18 @@ describe("/api/app/badge multi-badge config (docs/badge.md §7.1–7.3)", () => 
 
     expect(clash.status).toBe(409);
     expect(await clash.json()).toEqual({ error: "Label already exists" });
+  });
+
+  it("PATCH maps a concurrent label uniqueness violation to the stable 409", async () => {
+    fake.conflictInjection = { table: "token_public_badges", times: 1 };
+
+    const res = await PATCH(
+      request(`${APP_URL}/links/${BADGE_ID}`, "PATCH", { label: "Concurrent" }),
+      context(BADGE_ID),
+    );
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "Label already exists" });
   });
 
   it("PATCH rejects an empty label (2026-11-14 shared dialog)", async () => {

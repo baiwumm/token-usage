@@ -45,10 +45,9 @@ import {
 
 const CONTRACT_API_PREFIX = "/api/functions/";
 
-// Demo mode: the only API prefix that may accept a write is the demo sign-in
-// route itself, and that one is a GET; listing the prefixes keeps the intent
-// explicit.
-const DEMO_GATED_PREFIXES = [CONTRACT_API_PREFIX, "/api/app/"];
+// Demo mode: every /api/* write is denied by default. The demo sign-in route
+// is the sole exception and is itself GET-only.
+const API_PREFIX = "/api/";
 const DEMO_LOGIN_PATH = "/api/app/demo-login";
 
 function isWriteMethod(method: string): boolean {
@@ -67,9 +66,7 @@ function demoWriteResponse(
   if (!isDemoInstance()) return null;
   if (!isWriteMethod(method)) return null;
   if (pathname === DEMO_LOGIN_PATH) return null;
-  if (!DEMO_GATED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
-    return null;
-  }
+  if (!pathname.startsWith(API_PREFIX)) return null;
 
   return new NextResponse(JSON.stringify({ error: DEMO_WRITE_ERROR }), {
     status: 403,
@@ -104,6 +101,35 @@ export const PROTECTED_PAGES = [
 function isProtectedPage(pathname: string): boolean {
   return PROTECTED_PAGES.some(
     (page) => pathname === page || pathname.startsWith(`${page}/`),
+  );
+}
+
+function crossOriginResponse(request: NextRequest): NextResponse | null {
+  if (!request.nextUrl.pathname.startsWith("/api/app/")) return null;
+  if (!isWriteMethod(request.method)) return null;
+
+  const fetchSite = request.headers.get("sec-fetch-site");
+  const origin = request.headers.get("origin");
+  let blocked = Boolean(fetchSite && fetchSite !== "same-origin");
+
+  if (!blocked && origin) {
+    try {
+      blocked = new URL(origin).origin !== request.nextUrl.origin;
+    } catch {
+      blocked = true;
+    }
+  }
+  if (!blocked) return null;
+
+  return new NextResponse(
+    JSON.stringify({ error: "Cross-origin request blocked" }),
+    {
+      status: 403,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    },
   );
 }
 
@@ -203,6 +229,10 @@ export async function proxy(request: NextRequest) {
   const demoBlocked = demoWriteResponse(method, pathname);
 
   if (demoBlocked) return demoBlocked;
+
+  const crossOrigin = crossOriginResponse(request);
+
+  if (crossOrigin) return crossOrigin;
 
   const limited = rateLimitResponse(request, pathname, method);
 
@@ -305,9 +335,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/api/functions/:path*",
-    "/api/app/:path*",
-    "/api/badge/:path*",
+    "/api/:path*",
     "/u/:path*",
     "/",
     "/sessions/:path*",

@@ -2,7 +2,7 @@
 //
 // Implements exactly the surface the route handlers use — select filters
 // (eq/is/gt), order/limit/offset, insert with unique-constraint 409s, upsert
-// (resolution=merge-duplicates), update with returning, and /auth/v1/user —
+// (merge/ignore-duplicates), update with returning, and /auth/v1/user —
 // so golden tests exercise the real handlers against realistic DB semantics
 // (including last-wins upserts) without a live Supabase project.
 
@@ -210,7 +210,7 @@ export class FakeSupabase {
   // Most recent magic-link request, exposed so tests can play the role of the
   // email body (the auth code the user would click).
   lastOtp: OtpChallenge | null = null;
-  // Test hook: force N inserts into a table to fail with 409 (unique violation).
+  // Test hook: force N writes into a table to fail with 409 (unique violation).
   conflictInjection: { table: string; times: number } | null = null;
 
   reset(): void {
@@ -591,7 +591,7 @@ export class FakeSupabase {
 
     if (req.method === "GET") return this.handleSelect(def, url, res);
     if (req.method === "POST") return this.handleInsert(def, table, url, req, res);
-    if (req.method === "PATCH") return this.handleUpdate(def, url, req, res);
+    if (req.method === "PATCH") return this.handleUpdate(def, table, url, req, res);
     if (req.method === "DELETE") return this.handleDelete(def, url, req, res);
     return this.json(res, 405, { message: "Method not allowed" });
   }
@@ -710,6 +710,7 @@ export class FakeSupabase {
     const prefer = String(req.headers.prefer || "");
     const returning = prefer.includes("return=representation");
     const mergeDuplicates = prefer.includes("resolution=merge-duplicates");
+    const ignoreDuplicates = prefer.includes("resolution=ignore-duplicates");
     const conflictColumns = (url.searchParams.get("on_conflict") || "").split(",").filter(Boolean);
 
     let payload: Row[];
@@ -731,13 +732,15 @@ export class FakeSupabase {
     const affected: Row[] = [];
     for (const raw of payload) {
       const candidate = this.applyDefaults(def, raw);
-      if (mergeDuplicates && conflictColumns.length > 0) {
+      if ((mergeDuplicates || ignoreDuplicates) && conflictColumns.length > 0) {
         const existing = def.rows.find((row) =>
           conflictColumns.every((col) => row[col] === candidate[col]),
         );
         if (existing) {
-          Object.assign(existing, candidate);
-          affected.push(existing);
+          if (mergeDuplicates) {
+            Object.assign(existing, candidate);
+            affected.push(existing);
+          }
           continue;
         }
       }
@@ -752,11 +755,12 @@ export class FakeSupabase {
       affected.push(candidate);
     }
 
-    this.json(res, mergeDuplicates ? 200 : 201, returning ? affected : null);
+    this.json(res, mergeDuplicates || ignoreDuplicates ? 200 : 201, returning ? affected : null);
   }
 
   private async handleUpdate(
     def: TableDef,
+    table: string,
     url: URL,
     req: IncomingMessage,
     res: ServerResponse,
@@ -769,6 +773,14 @@ export class FakeSupabase {
       patch = JSON.parse(await this.readBody(req));
     } catch {
       return this.json(res, 400, { message: "Invalid JSON body" });
+    }
+
+    if (this.conflictInjection && this.conflictInjection.table === table && this.conflictInjection.times > 0) {
+      this.conflictInjection.times -= 1;
+      return this.json(res, 409, {
+        message: 'duplicate key value violates unique constraint "injected"',
+        code: "23505",
+      });
     }
 
     const updated: Row[] = [];

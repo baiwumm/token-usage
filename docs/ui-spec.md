@@ -509,7 +509,9 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
   - 个人信息卡：名称 + 只读邮箱。
   - 头像卡：更换走 `react-easy-crop` 裁剪弹窗（缩放滑杆 + ±90° 旋转），canvas 合成 256×256
     WebP 后上传，更换 / 删除按钮并列；弹窗是与项目 Logo 共用的
-    `components/image-crop-dialog.tsx`，文案与上传函数由调用方传入。
+    `components/image-crop-dialog.tsx`，文案与上传函数由调用方传入。选图与 Storage 桶
+    双重限制为 PNG / JPEG / WebP，SVG 在入口与数据库边界均拒绝。选图与 Storage 桶
+    双重限制为 PNG / JPEG / WebP，SVG 在入口与数据库边界均拒绝。
   - 公开页卡（`public-page-card.tsx`，2026-11-14）：每账户一份的 `/u/<公开页令牌>` 用量页的
     开关与令牌轮换，自取数 `/api/app/badge`。行：「公开访问」`Switch`（关 = `/u/` 立即 404，
     徽章图片不受影响；切换即 `PUT {pageEnabled, timezone}`）+「公开页链接」重置按钮

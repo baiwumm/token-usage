@@ -31,13 +31,20 @@ import { modelGroupKey } from "@/lib/model-names";
 const HEATMAP_WEEKS = 52;
 const DAY_MS = 86_400_000;
 
-function latestUpdatedAt(rows: Record<string, unknown>[]): string | null {
+export function latestUpdatedAt(
+  rows: Record<string, unknown>[],
+): string | null {
   let latest: string | null = null;
+  let latestMs = Number.NEGATIVE_INFINITY;
 
   for (const row of rows) {
     const value = String(row.updated_at ?? "");
+    const timestampMs = Date.parse(value);
 
-    if (value && (!latest || value > latest)) latest = value;
+    if (Number.isFinite(timestampMs) && timestampMs > latestMs) {
+      latest = value;
+      latestMs = timestampMs;
+    }
   }
 
   return latest;

@@ -24,6 +24,7 @@ import {
   unlockedAchievements,
   type PublicPageInput,
 } from "../../src/lib/public-page/project";
+import { latestUpdatedAt } from "../../src/lib/public-page/data";
 
 const account = {
   scope: "user",
@@ -171,6 +172,23 @@ describe("public heatmap projections (docs/badge.md §6.4)", () => {
     expect(longestStreakDays(days)).toBe(2);
     expect(peakDay(days)).toEqual({ day: "2025-01-02", tokens: 30 });
     expect(peakDay([])).toBeNull();
+  });
+});
+
+describe("latestUpdatedAt", () => {
+  it("compares instants numerically instead of timestamp strings", () => {
+    expect(
+      latestUpdatedAt([
+        { updated_at: "2026-01-01T00:30:00+02:00" },
+        { updated_at: "2025-12-31T23:00:00.000Z" },
+        { updated_at: "not-a-date" },
+      ]),
+    ).toBe("2025-12-31T23:00:00.000Z");
+  });
+
+  it("ignores invalid values and returns null for an empty set", () => {
+    expect(latestUpdatedAt([])).toBeNull();
+    expect(latestUpdatedAt([{ updated_at: "bad" }, {}])).toBeNull();
   });
 });
 

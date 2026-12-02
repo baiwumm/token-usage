@@ -24,7 +24,7 @@
 | CLI API | `/api/functions/token-usage-*` | CLI 面 11 端点 + Dashboard 面（`account-summary`、`account-<series>` ×9、`dashboard`；`docs/cli-contract.md` §0 索引） |
 | 本地查看器 | `tokenusage start`（CLI 子命令） | 本机起回环 HTTP 服务（仅 127.0.0.1 + 一次性随机 token 路径）伺服监控 UI，与桌面端共享 `packages/monitor-ui` 源码；本地 tracker 只读 + CLI 命令白名单子进程 + 设备配对 + CSV/PNG 导出 + 页面打开期间浏览器通知；契约与安全守卫见 `docs/local-viewer-plan.md` |
 | 公开徽章 API | `/api/badge` | 公开 SVG 徽章端点（徽章令牌即凭证，一行一枚，≤10 枚），规范见 `docs/badge.md` |
-| 仪表盘内部 API | `/api/app/*` | 应用自有接口（非契约面，随 UI 自由演进） |
+| 仪表盘内部 API | `/api/app/*` | 应用自有接口（非契约面，随 UI 自由演进）；写请求在 proxy 校验 `Origin` / `Sec-Fetch-Site`，跨源返回 403 |
 | 产品官网 | token-usage.cc | 仓库内 `apps/landing`：静态导出站（营销首页 + `/docs` 文档区），暗色单主题、中文单语、`output: "export"`；托管于腾讯云 EdgeOne Pages，对外口径为 Vercel；接线见 `apps/landing/README.md` |
 | 开源自部署 | — | 中文部署指南、迁移脚本、Deploy to Vercel 按钮 |
 

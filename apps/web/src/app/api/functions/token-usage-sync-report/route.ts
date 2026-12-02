@@ -188,24 +188,9 @@ export async function POST(request: Request) {
     const empty =
       counts.tokens_ingested === 0 && counts.sessions_uploaded === 0;
 
-    // Idempotent replay: first write wins, so look before upserting and never
-    // overwrite an existing run — a retry that arrives with different counters
-    // must not rewrite history (§2.11).
-    const existing = await select("token_sync_runs", {
-      select: "run_id",
-      filters: [
-        ["user_id", "eq", String(tokenRow.user_id)],
-        ["device_id", "eq", String(tokenRow.device_id)],
-        ["run_id", "eq", runId],
-      ],
-      limit: 1,
-    });
-
-    if (existing.length > 0) {
-      return jsonResponse(200, { ok: true, duplicate: true });
-    }
-
-    await upsert(
+    // Atomic first-write-wins: ON CONFLICT DO NOTHING closes the read/upsert
+    // race without overwriting a run whose response was lost (§2.11).
+    const inserted = await upsert(
       "token_sync_runs",
       [
         {
@@ -231,14 +216,15 @@ export async function POST(request: Request) {
         },
       ],
       "user_id,device_id,run_id",
-      { returning: false },
+      { returning: true, ignoreDuplicates: true },
     );
+    const duplicate = inserted.length === 0;
 
     // The read face caches per-account loads; drop them so a dashboard refresh
     // right after a sync sees the new run.
-    invalidateAccountUsage(String(tokenRow.user_id));
+    if (!duplicate) invalidateAccountUsage(String(tokenRow.user_id));
 
-    return jsonResponse(200, { ok: true, duplicate: false });
+    return jsonResponse(200, { ok: true, duplicate });
   } catch (error) {
     return errorResponse(error);
   }

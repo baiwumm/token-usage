@@ -49,6 +49,16 @@ describe("demo write gate", () => {
     },
   );
 
+  it.each(["/api/badge", "/api/not-a-contract-route", "/api/app/badge"])(
+    "rejects writes to %s by default",
+    async (path) => {
+      const response = await proxy(request(path, "POST"));
+
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: DEMO_WRITE_ERROR });
+    },
+  );
+
   it("rejects contract writes but keeps the frozen 405 for other verbs", async () => {
     expect(
       (await proxy(request("/api/functions/token-usage-ingest", "POST"))).status,

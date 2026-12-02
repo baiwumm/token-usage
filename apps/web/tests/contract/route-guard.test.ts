@@ -80,6 +80,7 @@ function guardRequest(
 	path: string,
 	cookies: CapturedCookie[] = [],
 	method = "GET",
+	headers: Record<string, string> = {},
 ): NextRequest {
 	const cookieHeader = cookies
 		.map((cookie) => `${cookie.name}=${cookie.value}`)
@@ -87,7 +88,7 @@ function guardRequest(
 
 	return new NextRequest(`http://localhost${path}`, {
 		method,
-		headers: cookieHeader ? { cookie: cookieHeader } : {},
+		headers: { ...headers, ...(cookieHeader ? { cookie: cookieHeader } : {}) },
 	});
 }
 
@@ -217,6 +218,58 @@ describe("public endpoint rate limits", () => {
 		expect(await blocked.json()).toEqual({ error: "Rate limit exceeded" });
 		expect(blocked.headers.get("retry-after")).toBe("6");
 		expect(blocked.headers.get("access-control-allow-origin")).toBe("*");
+	});
+});
+
+describe("dashboard API same-origin write gate", () => {
+	const crossOriginHeaders: Array<Record<string, string>> = [
+		{ "sec-fetch-site": "cross-site" },
+		{ "sec-fetch-site": "same-site" },
+		{ origin: "https://evil.example" },
+		{ origin: "not-a-url" },
+	];
+
+	it.each(crossOriginHeaders)("rejects cross-origin write headers %j", async (headers) => {
+		const response = await proxy(
+			guardRequest("/api/app/badge", sessionCookies, "POST", headers),
+		);
+
+		expect(response.status).toBe(403);
+		expect(await response.json()).toEqual({ error: "Cross-origin request blocked" });
+		expect(response.headers.get("cache-control")).toBe("no-store");
+	});
+
+	it("allows same-origin writes and requests without browser fetch metadata", async () => {
+		const allowedHeaders: Array<Record<string, string>> = [
+			{ "sec-fetch-site": "same-origin", origin: "http://localhost" },
+			{},
+		];
+
+		for (const headers of allowedHeaders) {
+			expectNext(
+				await proxy(
+					guardRequest("/api/app/badge", sessionCookies, "POST", headers),
+				),
+			);
+		}
+	});
+
+	it("does not apply the write gate to reads or the frozen contract API", async () => {
+		expectNext(
+			await proxy(
+				guardRequest("/api/app/badge", sessionCookies, "GET", {
+					"sec-fetch-site": "cross-site",
+				}),
+			),
+		);
+		expectNext(
+			await proxy(
+				guardRequest("/api/functions/token-usage-ingest", [], "POST", {
+					"sec-fetch-site": "cross-site",
+					origin: "https://evil.example",
+				}),
+			),
+		);
 	});
 });
 

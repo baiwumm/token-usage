@@ -19,7 +19,7 @@ import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { jsonResponse } from "@/lib/api/http";
-import { insert, update, upsert } from "@/lib/api/supabase-rest";
+import { insert, SupabaseError, update, upsert } from "@/lib/api/supabase-rest";
 import {
   invalidateBadgeData,
   loadBadgeData,
@@ -272,6 +272,10 @@ export async function POST(request: NextRequest) {
       enabled: true,
     });
   } catch (error) {
+    if (error instanceof SupabaseError && error.status === 409) {
+      return jsonError(409, "Label already exists");
+    }
+
     return unavailable(error);
   }
 }

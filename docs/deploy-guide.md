@@ -43,7 +43,7 @@ npx supabase db push
 
 **方式 B：SQL Editor 手动执行**
 
-在 SQL Editor 按文件名顺序逐个粘贴执行（共 24 个）：
+在 SQL Editor 按文件名顺序逐个粘贴执行（共 26 个）：
 
 | 迁移 | 作用 |
 | --- | --- |
@@ -71,13 +71,17 @@ npx supabase db push
 | `20261122000000_token_pricing_overrides.sql` | 远端价目覆盖表（可选，见下方「远端价目表」） |
 | `20261126000000_token_sessions_account_level_freebuff.sql` | `token_sessions` 账户级 CHECK 扩展 `freebuff`（必需） |
 | `20261201000000_revoke_recent_tables.sql` | 3 张新表的 `REVOKE/GRANT` 权限收口（幂等，审计加固） |
+| `20261202000000_avatars_mime_allowlist.sql` | `avatars` 桶仅允许 PNG / JPEG / WebP，Storage 层拒绝 SVG（幂等） |
+| `20261202000001_badge_label_unique.sql` | 徽章名称按用户 trim + 忽略大小写唯一，封住并发判重竞态（幂等） |
 
 **完成条件**：Table Editor 里出现 `token_devices`、`token_device_tokens`、`token_device_codes`、
 `token_usage_hourly`、`token_account_session_states`、`token_sessions`、`token_sync_runs`、
 `token_achievement_seen`、`token_public_badge_settings`、`token_public_badges`、
 `token_project_repos`、`token_project_profiles`、`token_pricing_overrides`，
 且**没有任何 policy**——RLS 全拒（客户端零直连）是本项目的安全姿态，数据只经应用服务端读写。
-（`token_allowed_emails` 与 `avatars` 桶随所选可选项出现。）
+（`token_allowed_emails` 与 `avatars` 桶随所选可选项出现。）`avatars` 桶建好后由
+`20261202000000` 把 MIME 白名单收紧为 PNG / JPEG / WebP；SVG 在浏览器上传入口与 Storage
+边界都会被拒绝。徽章名称唯一索引若因存量重复非空名称建失败，需先人工确认并处理重复行，迁移不会删改数据。
 
 > **升级提示（2026-11-13 徽章模型重置）**：`20261113000000` 会 drop 旧徽章表，历史令牌全部
 > 作废。升级后需在 `/settings?section=badges` 重新新增徽章、把新的 `api/badge?token=…` 链接

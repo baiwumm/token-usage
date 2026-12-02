@@ -249,7 +249,7 @@ CLI 轮询配对结果。请求体：`{ "device_code": string }`。
 
 ### 2.6 `GET /api/functions/token-usage-account-summary`（设备令牌或 JWT｜Dashboard 面）
 
-Query：`from`、`to`（`YYYY-MM-DD`，缺省= 首日 / 调用方本地今天）、`tz`（IANA 名）或 `tz_offset_minutes`、`device_id`、`source`、`model`。后两项为可选的逗号分隔多选滤镜：`source` 按 canonical source id 匹配，`model` 按大小写/别名折叠后的 model group key 匹配；缺省或空串表示不限。
+Query：`from`、`to`（`YYYY-MM-DD`，缺省= 首日 / 调用方本地今天）、`tz`（IANA 名）或 `tz_offset_minutes`、`device_id`（可选 UUID）、`source`、`model`。后两项为可选的逗号分隔多选滤镜：`source` 按 canonical source id 匹配，`model` 按大小写/别名折叠后的 model group key 匹配；缺省或空串表示不限。`device_id` 非空但非 UUID → `400 {"error":"Invalid device_id"}`。
 
 ```json
 {
@@ -392,7 +392,7 @@ Query：`range`(≤20 字符，默认 `"custom"`)、`from`、`to`（ISO 时间�
 | `os` | 可选。trim ≤64（如 `"win32 10.0.26200"`） |
 
 - 校验失败 → `400 {"error":"invalid_sync_report"}`（单一稳定码，细节只进服务端日志）；畸形 JSON → `400 {"error":"invalid_json"}`（§1.2）；鉴权走 §1.4 设备令牌路径（401/403 语义一致）。
-- 落库表 `token_sync_runs`：upsert 键 `(user_id, device_id, run_id)`——重放（响应丢失后的重试）返回 `200 {"ok":true,"duplicate":true}`，不产生重复行。RLS 对 anon/authenticated 保持零 policy，读取走 service-role。
+- 落库表 `token_sync_runs`：upsert 键 `(user_id, device_id, run_id)`——以单条 `ON CONFLICT DO NOTHING` 原子首写胜出；重放（响应丢失后的重试）返回 `200 {"ok":true,"duplicate":true}`，不产生重复行，也不覆盖先前行。RLS 对 anon/authenticated 保持零 policy，读取走 service-role。
 - 服务端派生 `empty = tokens_ingested === 0 && sessions_uploaded === 0`，客户端不传该字段；派生规则属于本契约。
 - 体量：每设备每小时至多数行，暂不设清理策略；设备"最近采集时间"由读侧 `max(started_at)` 派生，不新增设备列。
 - 隐私白名单：只有聚合计数、枚举与版本字符串；不含路径、项目名、会话 ID、错误堆栈。

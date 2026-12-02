@@ -151,6 +151,17 @@ describe("GET account-summary", () => {
     expect(body.rolling.last_30d.from).toBe(l30From);
   });
 
+  it("rejects a malformed device_id before loading usage", async () => {
+    const res = await summaryGet(
+      new Request(`${base("account-summary")}?device_id=not-a-uuid`, {
+        headers: { Authorization: `Bearer ${TOKEN_A}` },
+      }),
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Invalid device_id" });
+  });
+
   it("honors the device_id filter by dropping account-level sources", async () => {
     const res = await summaryGet(
       new Request(`${base("account-summary")}?device_id=${DEVICE_A}`, { headers: { Authorization: `Bearer ${TOKEN_A}` } }),
