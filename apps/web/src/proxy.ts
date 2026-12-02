@@ -32,6 +32,11 @@ import { authConfig } from "@/lib/auth/config";
 import { LOGIN_PATH, loginPathFor } from "@/lib/auth/next-path";
 import { CORS_HEADERS } from "@/lib/api/http";
 import {
+  consumeTokenBucket,
+  publicRateLimitPolicy,
+  requestRateLimitKey,
+} from "@/lib/api/rate-limit";
+import {
   DEMO_WRITE_ERROR,
   demoCredentials,
   demoMisconfiguration,
@@ -91,6 +96,7 @@ export const PROTECTED_PAGES = [
   "/sync-runs",
   "/settings",
   "/wrapped",
+  "/pricing",
   "/achievements",
   "/device",
 ];
@@ -99,6 +105,31 @@ function isProtectedPage(pathname: string): boolean {
   return PROTECTED_PAGES.some(
     (page) => pathname === page || pathname.startsWith(`${page}/`),
   );
+}
+
+function rateLimitResponse(
+  request: NextRequest,
+  pathname: string,
+  method: string,
+  cors = false,
+): NextResponse | null {
+  const policy = publicRateLimitPolicy(pathname, method);
+
+  if (!policy) return null;
+  const result = consumeTokenBucket(requestRateLimitKey(request), policy);
+
+  if (result.allowed) return null;
+
+  return new NextResponse(JSON.stringify({ error: "Rate limit exceeded" }), {
+    status: 429,
+    headers: {
+      ...(cors ? CORS_HEADERS : {}),
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Retry-After": String(result.retryAfterSeconds),
+      "X-RateLimit-Remaining": String(result.remaining),
+    },
+  });
 }
 
 /**
@@ -162,12 +193,20 @@ export async function proxy(request: NextRequest) {
 
     if (blocked) return blocked;
 
+    const limited = rateLimitResponse(request, pathname, method, true);
+
+    if (limited) return limited;
+
     return NextResponse.next();
   }
 
   const demoBlocked = demoWriteResponse(method, pathname);
 
   if (demoBlocked) return demoBlocked;
+
+  const limited = rateLimitResponse(request, pathname, method);
+
+  if (limited) return limited;
 
   const demoLogin = demoLoginRedirect(request);
 
@@ -268,12 +307,15 @@ export const config = {
   matcher: [
     "/api/functions/:path*",
     "/api/app/:path*",
+    "/api/badge/:path*",
+    "/u/:path*",
     "/",
     "/sessions/:path*",
     "/projects/:path*",
     "/sync-runs/:path*",
     "/settings/:path*",
     "/wrapped/:path*",
+    "/pricing/:path*",
     "/achievements/:path*",
     "/device/:path*",
     // Not a protected page: production passes /login straight through (the

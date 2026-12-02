@@ -18,6 +18,7 @@ import {
   rawRequest,
   seedScenario,
 } from "./helpers";
+import { __resetDeviceCodeCleanupForTests } from "@/lib/api/device-code-cleanup";
 import { sha256Hex } from "@/lib/device-codes";
 
 const fake = new FakeSupabase();
@@ -31,6 +32,7 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
+  __resetDeviceCodeCleanupForTests();
   fake.reset();
   seedScenario(fake);
 });
@@ -70,6 +72,14 @@ describe("POST device-flow-authorize", () => {
     const ttl = new Date(String(created!.expires_at)).getTime() - Date.now();
     expect(ttl).toBeGreaterThan(14.5 * 60 * 1000);
     expect(ttl).toBeLessThanOrEqual(15 * 60 * 1000);
+  });
+
+  it("cleans expired pairing codes before issuing a new one", async () => {
+    expect(fake.table("token_device_codes").some((row) => row.user_code === "EEEE-FFFF")).toBe(true);
+    const res = await authorizePost(jsonRequest(base("device-flow-authorize"), { body: {} }));
+
+    expect(res.status).toBe(200);
+    expect(fake.table("token_device_codes").some((row) => row.user_code === "EEEE-FFFF")).toBe(false);
   });
 
   it("truncates client_info and validates machine_id like the contract", async () => {

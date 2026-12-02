@@ -11,6 +11,7 @@ import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { ACHIEVEMENTS } from "@/lib/achievements/catalog";
+import { __resetRateLimitForTests } from "@/lib/api/rate-limit";
 import { PROTECTED_PAGES, config, proxy } from "@/proxy";
 
 import { FakeSupabase } from "../helpers/fake-supabase";
@@ -42,6 +43,7 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
+	__resetRateLimitForTests();
 	seedScenario(fake);
 	// seedScenario resets the auth-user map; re-register the minted access
 	// token the session cookies carry.
@@ -107,13 +109,16 @@ describe("proxy config", () => {
 		// parity with the guard list cannot be derived in code — this test is
 		// the drift guard: adding a page to PROTECTED_PAGES without extending
 		// the matcher (or vice versa) fails here.
-		// API matchers (the frozen contract gate plus the demo write gate) are
-		// deliberately outside the page-parity check. "/login" is the one
-		// deliberate page extra — not a protected page, but the demo login-form
-		// gate needs the proxy to run there (pinned right below); production
-		// passes it straight through.
+		// API matchers (the frozen contract gate plus the demo write gate) and
+		// the public /u/<token> rate-limit matcher are deliberately outside the
+		// page-parity check. "/login" is the one deliberate page extra — not a
+		// protected page, but the demo login-form gate needs the proxy to run
+		// there (pinned right below); production passes it straight through.
 		const pagePatterns = config.matcher.filter(
-			(pattern) => !pattern.startsWith("/api/") && pattern !== "/login",
+			(pattern) =>
+				!pattern.startsWith("/api/") &&
+				pattern !== "/login" &&
+				pattern !== "/u/:path*",
 		);
 
 		expect(pagePatterns).toEqual([
@@ -190,6 +195,28 @@ describe("page guard pass-through", () => {
 
 		expect(target.pathname).toBe("/login");
 		expect(target.searchParams.get("next")).toBe("/settings");
+	});
+});
+
+describe("public endpoint rate limits", () => {
+	it("throttles pairing authorization per forwarded IP with Retry-After", async () => {
+		const request = () =>
+			new NextRequest(
+				"http://localhost/api/functions/token-usage-device-flow-authorize",
+				{
+					method: "POST",
+					headers: { "x-forwarded-for": "203.0.113.50" },
+				},
+			);
+
+		for (let index = 0; index < 10; index += 1) {
+			expectNext(await proxy(request()));
+		}
+		const blocked = await proxy(request());
+		expect(blocked.status).toBe(429);
+		expect(await blocked.json()).toEqual({ error: "Rate limit exceeded" });
+		expect(blocked.headers.get("retry-after")).toBe("6");
+		expect(blocked.headers.get("access-control-allow-origin")).toBe("*");
 	});
 });
 

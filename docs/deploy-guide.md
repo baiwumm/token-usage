@@ -201,6 +201,11 @@ node scripts/admin/create-user.cjs --email you@example.com              # 或发
 信任锚是**站点账号**：公开注册关闭（管理员建号 / 邀请制，可选白名单），没有账号的外来配对码
 15 分钟自动过期，什么都不会发生。多用户各配各的设备，数据按 user_id 隔离。
 
+公共端点默认启用进程内令牌桶限流：`device-flow-authorize` 每 IP 10 次/分钟，`/api/badge*` 120 次/分钟，
+公开页 `/u/<token>` 60 次/分钟；超限返回 `429` 与 `Retry-After`。Serverless 多实例各自计数，反代应
+覆盖写入 `X-Forwarded-For` / `X-Real-IP`，生产环境可在其前面再叠加 WAF/反代限流。配对授权请求还会
+按实例每小时 best-effort 清理已过期的 `token_device_codes` 行，清理失败不阻塞正常配对。
+
 CLI 机制速查（完整说明见 `packages/cli/README.md`）：
 
 - `tokenusage sync`：解析本地 AI 工具日志 → 上报；**未配对时只采集入队、不上报**，配对后
@@ -218,7 +223,7 @@ CLI 机制速查（完整说明见 `packages/cli/README.md`）：
 ## 7. 验证闭环
 
 回到 `<部署域名>/`：上报几分钟内仪表盘出现用量（汇总卡、日图、热力图、模型与设备分布）；
-`/sessions`、`/projects`、`/wrapped`、`/achievements` 可打开；`/settings` 的设备分区「实例诊断」
+`/sessions`、`/projects`、`/wrapped`、`/pricing`、`/achievements` 可打开；`/settings` 的设备分区「实例诊断」
 卡可自查端点健康。
 
 **对账口径提示**：`token_usage_hourly.total_cost_usd` 是**哨兵列**——CLI 写入行恒为 0（只有
