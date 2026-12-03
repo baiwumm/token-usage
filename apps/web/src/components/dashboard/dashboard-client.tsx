@@ -89,6 +89,9 @@ import { useRefreshPreferencesStore } from "@/stores/refresh-preferences-store";
 
 const AUTO_REFRESH_COOLDOWN_MS = 60_000;
 
+/** Shared empty map so the source options keep a stable identity. */
+const EMPTY_SOURCE_ROWS: ReadonlyMap<string, string> = new Map();
+
 function shiftDay(day: string, delta: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + delta * 86_400_000)
     .toISOString()
@@ -600,14 +603,41 @@ export function DashboardClient() {
     () => breakdownState.data ?? [],
     [breakdownState.data],
   );
+  // The breakdown request carries the selected sources, so its rows only cover
+  // the current selection — deriving the options from it collapses a
+  // multi-select to a single entry that cannot grow. Accumulate the rows per
+  // window (range / zone / device) so the dropdown keeps offering every source
+  // that window has. shortcut: the previous window's payload stays mounted
+  // while the next one loads, so a source only it had lingers until the window
+  // changes again; drop this once the endpoint returns an unfiltered list.
+  const sourceWindowKey = `${range.fromDay}|${range.toDay}|${timezone}|${filters.deviceId}`;
+  const [knownSources, setKnownSources] = useState<{
+    key: string;
+    rows: Map<string, string>;
+  }>({ key: "", rows: new Map() });
+
+  useEffect(() => {
+    setKnownSources((previous) => {
+      const rows =
+        previous.key === sourceWindowKey
+          ? new Map(previous.rows)
+          : new Map<string, string>();
+
+      for (const source of canonicalSourceRows(breakdown))
+        rows.set(source.id, source.label);
+
+      return { key: sourceWindowKey, rows };
+    });
+  }, [breakdown, sourceWindowKey]);
+
   const sourceOptions = useMemo(
     () =>
-      canonicalSourceRows(breakdown).map((source) => ({
-        id: source.id,
-        label: source.label,
-        sourceIds: [source.id],
-      })),
-    [breakdown],
+      [
+        ...(knownSources.key === sourceWindowKey
+          ? knownSources.rows
+          : EMPTY_SOURCE_ROWS),
+      ].map(([id, label]) => ({ id, label, sourceIds: [id] })),
+    [knownSources, sourceWindowKey],
   );
   // Hero KPI: the highest-usage day of the window (all-time peak under the
   // default 总计 range). Read from the already-fetched daily series.
