@@ -16,6 +16,7 @@ const { flagNames } = require("../src/lib/cli-flags");
 const SPEC_MODULES = {
   upload: "../src/commands/upload",
   sessions: "../src/commands/sessions",
+  wrapped: "../src/commands/wrapped",
   diagnostics: "../src/commands/diagnostics",
   doctor: "../src/commands/doctor",
   "device-login": "../src/commands/device-login",
@@ -81,4 +82,24 @@ test("every spec-backed command routes typos through the shared parser", () => {
       `${name} must reject an unknown flag`,
     );
   }
+});
+
+test("doctor rejects the retired context-health flag", () => {
+  const { parseArgs } = require("../src/commands/doctor");
+
+  assert.throws(
+    () => parseArgs(["--context-health"]),
+    (error) => error?.code === "UNKNOWN_OPTION",
+  );
+});
+
+test("reconcile help documents the opt-in calibration flags", () => {
+  const command = COMMANDS.find((entry) => entry.name === "reconcile");
+  const { parseArgs } = require("../src/commands/reconcile");
+  const documented = documentedFlags(command);
+
+  assert.equal(documented.has("--fix"), true);
+  assert.equal(documented.has("--yes"), true);
+  assert.equal(parseArgs(["--fix", "--yes"]).fix, true);
+  assert.equal(parseArgs(["--fix", "--yes"]).yes, true);
 });

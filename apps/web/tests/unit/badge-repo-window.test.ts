@@ -7,7 +7,10 @@ import { repoBadgeWindow } from "@/lib/badge/data";
 // 都全表分页扫描。改为 UTC 日分桶后，同一 (range, UTC 日) 只有一个键。
 describe("repoBadgeWindow", () => {
   it("同一天内任意时刻产出同一窗口（缓存键稳定）", () => {
-    const morning = repoBadgeWindow(new Date("2026-12-01T03:24:56.789Z"), "all");
+    const morning = repoBadgeWindow(
+      new Date("2026-12-01T03:24:56.789Z"),
+      "all",
+    );
     const noon = repoBadgeWindow(new Date("2026-12-01T12:00:00.000Z"), "all");
     const night = repoBadgeWindow(new Date("2026-12-01T23:59:59.999Z"), "all");
 

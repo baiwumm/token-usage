@@ -93,19 +93,27 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
    - 时间范围为单一 `ToggleButtonGroup`：总计 / 今天 / 7D / 30D 四个快捷预设（总计在前），
      单选、`disallowEmptySelection`、活动预设高亮、`size="sm"`、裸分组不加外壳容器；默认
      「总计」，清空筛选同样回到总计。无日历与自定义区间入口。
-   - 时区选择 + 设备下拉。设备下拉与 Sessions 共用 `DeviceFilterSelect`：选项前置 `Display`
-     图标，「全部设备」用 `Layers` 且作为占位而非列表项，`Select.ClearButton` 清除回全部设备；
-     触发器复显同一图标，名称单行省略不换行。
+   - 时区选择 + 设备下拉 + 来源多选。设备下拉与 Sessions 共用 `DeviceFilterSelect`：
+     选项前置 `Display` 图标，「全部设备」用 `Layers` 且作为占位而非列表项，`Select.ClearButton`
+     清除回全部设备；触发器复显同一图标，名称单行省略不换行。来源使用 HeroUI 多选 `Select`，
+     选项来自当前 `model-breakdown` 并按 canonical id 归并；「全部来源」占位用 `Layers`，已选来源与
+     列表项复显 `SourceIcon` 品牌 Logo。首页不提供模型筛选，旧链接里的 `model` 参数会被忽略并
+     清理；筛选写入 URL 的 `source` 逗号分隔参数，变更仅重取数据，不整页刷新。
    - 控件不配顶部 `Label`，一律以 `aria-label` 供屏幕阅读器；筛选条不设「清除筛选」按钮。
    - 时间范围只存组件内状态：不写入 URL、加载不回显；首帧把旧链接里的 `range` / `from` /
-     `to` 清出地址栏。URL 仅保留 `tz` / `device_id`（`tz` 不可解析时落回浏览器时区并不再回写——
+     `to` 清出地址栏。URL 仅保留 `tz` / `device_id` / `source`（`tz` 不可解析时落回浏览器时区并不再回写——
      原先会在范围换算里抛错整页进错误态，与服务端 `parseTzContext` 的优雅降级对齐）。小时明细的
      日期上限为仪表盘时区（`tz`）的今天，不接受未来日期。
    - 变更只重取数据、不整页刷新：各卡片保留旧内容并叠加模糊遮罩 + `Spinner`（仅首载无数据时
      出骨架，圆角与卡片一致：`min(32px, var(--radius-3xl))`）。
-   - 筛选条右侧固定「分享」（共享 `ShareCardButton`：`NodesRight` 图标 + `Tooltip`，打开分享卡
-     Modal）与「刷新」两个 tertiary 图标按钮，刷新中图标自旋；刷新按钮的 `Tooltip`（带箭头）
-     显示上次更新时间（未加载时「尚未加载数据」）。
+   - 筛选条右侧固定「导出用量」图标按钮（`ArrowDownToLine` + `Tooltip`，HeroUI `Popover` +
+      `ListBox` 提供小时明细 CSV、按日汇总 CSV、小时明细 JSON、按日汇总 JSON 四项）、「分享」
+      （共享 `ShareCardButton`：`NodesRight`
+     图标 + `Tooltip`，打开分享卡 Modal）与「刷新」三个 tertiary 按钮。导出复用当前时间范围、时区、
+     设备与来源筛选；服务端按 canonical 口径输出，CSV 做公式注入转义，单次上限 50,000 行 /
+     8 MiB，并通过 `X-Export-Total` / `X-Export-Rows` / `X-Export-Truncated` 与
+     `X-Export-Range-Clamped` 响应头提示截断，UI 用 toast 明示。刷新中图标自旋；刷新按钮的
+     `Tooltip`（带箭头）显示上次更新时间（未加载时「尚未加载数据」）。
    - 自动刷新默认关闭（设置页「数据刷新」可控）：定时与切回刷新均为静默更新（不叠加模糊遮罩），
      手动刷新仍带遮罩；「时」视图下手动刷新同时重取小时明细。
    - 数据版本门（契约 §2.14）：每次加载前先查 `GET /api/app/data-version`（最新非空采集运行的
@@ -114,8 +122,9 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
      拉取成功且前后签名一致才回写缓存；手动「刷新」永远绕过本门。
 2. **总 Tokens 头卡**（独占一行、仪表盘首卡，Broadsheet 视觉）
    - 居中大号 Token 总数；其下五个紧凑指标：计费 Token / 会话数 / 活跃天数 / 日均（30 天）/
-     单日峰值；再下成本行（存在未定价模型时加 `≥` 前缀 + ⓘ `Tooltip` 说明估算下限，行尾小字
-     「全部时间」累计成本）、日期区间、按来源占比的堆叠色条，以及「全部 + 每来源」占比卡
+     单日峰值；Token 与成本行在非总计范围显示上一等长周期的 PoP Delta（`+X%` / `-X%`，无上一周期
+     或基数为 0 时不显示）；再下成本行（存在未定价模型时加 `≥` 前缀 + ⓘ `Tooltip` 说明估算下限，
+     行尾小字「全部时间」累计成本）、日期区间、按来源占比的堆叠色条，以及「全部 + 每来源」占比卡
      （`SourceIcon` + 占比 `text-base` + 模型数）。
    - 「全部」与每来源卡均可点击，打开模型明细 `ModelListModal`（列 模型 / Token / 占比 / 成本 /
      积分——积分列仅在范围内有 model 级 credits 上报时出现，与明细表同口径；「全部」为跨来源同名
@@ -150,6 +159,8 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
    `/sessions?from=…&to=…`；仅当仪表盘显式覆盖时区时才附带 `tz`（浏览器时区不写入，Sessions
    回退到同一浏览器时区）。
 4. **趋势**：日 / 月切换（`Tabs`）+ 指标切换（Token / 成本），recharts；范围跟随筛选条。
+   标题右侧提供「裁剪离群点」`Switch`（默认关）：按当前指标的 1.5×IQR 围栏压缩 Y 轴域，
+   仅隐藏坐标域外的极端柱，不修改原始数据；无 ≥4 个有效样本或无可裁剪离群点时禁用，并显示裁剪数量。
 5. **双栏**
    - Top 模型：`SourceIcon`、名称、Token、占比 `Meter`、成本，前 8 条 + 「成本分析」按钮打开成本
      分析 Modal。模型列表按 model 的小写折叠键聚合（大小写漂移不拆行，展示名取组内 token 份额
@@ -389,6 +400,15 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
   模型表一块复用 `DataTableCard` 的加载态：真实标题与四列列头之下是单元格灰条。
   页头随页面渲染，不画骨架。
 
+### 模型定价（`/pricing`）
+
+- 导航：侧栏与抽屉在年度回顾后为「模型定价」（`Wallet` 图标），页面标题取菜单名；受登录保护。
+- 数据源：`GET /api/app/pricing?q=&limit=&offset=`（cookie 会话鉴权），服务端从 bundled curated +
+  LiteLLM 快照生成可搜索目录；不读 Supabase、不发起外网定价请求。
+- 页面：`DataTableCard` 展示模型、来源/作用域、定价状态、输入、输出、缓存读取与缓存写入费率；
+  单位为 USD / 100 万 tokens，未知模型明确标为「未定价」。搜索框防抖 250ms，分页状态仅存组件内；
+  加载/错误/空态复用共享三态，窄屏切换为卡片列表。
+
 ### 成就（`/achievements`）
 
 - 导航：侧边栏与抽屉在 wrapped 后为「成就」（`Medal` 图标），页面标题取菜单名；受登录保护
@@ -490,7 +510,9 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
   - 个人信息卡：名称 + 只读邮箱。
   - 头像卡：更换走 `react-easy-crop` 裁剪弹窗（缩放滑杆 + ±90° 旋转），canvas 合成 256×256
     WebP 后上传，更换 / 删除按钮并列；弹窗是与项目 Logo 共用的
-    `components/image-crop-dialog.tsx`，文案与上传函数由调用方传入。
+    `components/image-crop-dialog.tsx`，文案与上传函数由调用方传入。选图与 Storage 桶
+    双重限制为 PNG / JPEG / WebP，SVG 在入口与数据库边界均拒绝。选图与 Storage 桶
+    双重限制为 PNG / JPEG / WebP，SVG 在入口与数据库边界均拒绝。
   - 公开页卡（`public-page-card.tsx`，2026-11-14）：每账户一份的 `/u/<公开页令牌>` 用量页的
     开关与令牌轮换，自取数 `/api/app/badge`。行：「公开访问」`Switch`（关 = `/u/` 立即 404，
     徽章图片不受影响；切换即 `PUT {pageEnabled, timezone}`）+「公开页链接」重置按钮
@@ -702,7 +724,8 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
 - UI 层面差异（相对仪表盘 / 成就页）：
   - 热力图：复用 `components/heatmap-card.tsx` 的 `HeatmapCard bare hideFilter`——近一年 52 周、
     Mon-start 周格、月份 / 周几标尺、共享 portal tooltip（含来源明细）、时区脚注与图例均与仪表盘
-    同款；差异是无平台来源筛选、无点击下钻、无卡片底色，数字走 `HeatmapCard` 默认的访客偏好格式。
+    同款；差异是无平台来源筛选、无点击下钻、无卡片底色、`minCellSize={12}`（944px 内容列也保住
+    53 个周列），数字走 `HeatmapCard` 默认的访客偏好格式。
   - 成就墙：列出全部已解锁成就（`tier >= 1`，按目录顺序，3 / 5 / 6 列栅格，徽章放大），复用
     `achievement-medallion.tsx` / `achievement-tiers.ts` 与既有 PNG；点击打开共享的
     `AchievementDialog`（`apps/web/src/components/achievement-dialog.tsx`，经
@@ -801,13 +824,15 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
   公开页那枚用 `ChartLineArrowUp` 图标（对齐 web 端公开页入口）；三枚按钮均以 `<Tooltip delay={0}>`
   包裹并带箭头，`placement="bottom"`；logo 为指向根路径 `/` 的普通链接（回到顶部由右下角
   回到顶部按钮承担）；无副标题、无文字 CTA、无章节锚点）→ Hero（真实数据快照计数器 + 364 格年热力图纹样，
-  热力图与左侧文案垂直居中，下方为 16 枚来源 logo 双行反向循环；双 CTA =「立即部署」滚动到
-  自部署段 +「Deploy to Vercel」一键链接）→ 宣传片卡（16:9 封面 + 播放按钮，点击才加载
+  热力图与左侧文案垂直居中，下方为 16 枚来源 logo 双行反向循环；左侧文案先点明跨设备、跨模型
+  用量难看清的痛点；双栏下方通栏给 5 条短收益点（数据自主 / 多设备 / 无需改造 / 仅元数据 / 成本拆解），
+  `lg` 五列、`sm` 两列，不堆卡片，再往下才是真实数据统计；双 CTA =「立即部署」滚动到自部署段 +
+  「Deploy to Vercel」一键链接）→ 宣传片卡（16:9 封面 + 播放按钮，点击才加载
   `public/video/token-usage-promo.mp4`，不自动播放）→ 三步 terminal → 仪表盘静态重绘 + 后台实拍轮播 →
   功能网格（成就币 / 四风格分享卡放大预览；来源 logo 墙已移到 Hero）→ 数据自主 → 自部署（仅
   「部署指南」外链 + `BookOpen` 文档图标）→ Footer（亮 / 暗双版实时徽章并排 + 三列文本链接
-  产品 / 文档 / 资源（文档列覆盖 `/docs` 全部页面，新增 mdx 同步 `lib/copy.ts`）+ ICP 备案号，公安
-  网备接入位；文本链接 hover 主题色）。分节 hairline + 大间距，不堆卡片。
+  产品 / 文档 / 资源（文档列保留 4 个主要入口，其余页面由 `/docs` 索引与侧边栏覆盖）+ ICP
+  备案号，公安网备接入位；文本链接 hover 主题色）。分节 hairline + 大间距，不堆卡片。
 - 数据规则：快照（`src/data/snapshot.json`）只含聚合数字与日桶等级；来源端点、刷新时机（只在
   部署构建）、日期派生与失败降级见 `apps/landing/README.md`「数据快照」，此处不重复；实拍截图
   不得出现操作者姓名与邮箱（顶栏问候、侧栏用户菜单均需处理）；分享卡展示用 mock 数据导出的 PNG。
@@ -831,7 +856,7 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
   文案为 ASCII——Satori 不支持仓库内的 woff2 字体）；`app/sitemap.ts`、`app/robots.ts`、
   `app/llms.txt/route.ts` 静态产出。
 - 类名：Tailwind 任意值写法收敛到 canonical（`grid-cols-52`、`aspect-16/10`、`mask-[...]`）；
-  圆角例外——`rounded-[2px]` 保留（canonical `rounded-sm` = 4px 会变值，同 AGENTS 约束 5）。
+  热力格圆角用 `rounded-xs`（2px，与 `--radius` 派生的 `.25` 档一致）。
 - 375px 可用、无页面级横向滚动；文案中文单语（`lib/copy.ts` 留 en 结构位）。
 
 ## 数字、货币与时间格式
@@ -887,8 +912,8 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
     `storage` 事件同步）。退出登录只保留用户块下拉一处（含确认对话框），且只结束当前浏览器的
     会话（`signOut({ scope: "local" })`：supabase-js 默认 global 会吊销该账号的全部会话，与
     「退出登录」的字面语义不符；CLI 走设备令牌，不受影响）。导航项：仪表盘、
-    Sessions、项目、采集记录、年度回顾、成就、设置；Sessions 位于仪表盘之后，使用 `ListUl`
-    图标。
+    Sessions、项目、采集记录、年度回顾、模型定价、成就、设置；Sessions 位于仪表盘之后，使用 `ListUl`
+    图标，模型定价使用 `Wallet` 图标。顶栏不提供搜索入口或命令面板。
   - 侧栏用户块与顶栏问候语共用 `useProfile()`；profile 存在单例 store
     （`stores/profile-store.ts`）而非 hook 局部 state。`AppShell` 由各页面各自组合、菜单切换会
     整体重挂载，store 让头像 / 名称 / 邮箱直接命中缓存，不重放占位，也不重复请求
@@ -923,7 +948,7 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
     并设置 `<html lang>` 与首帧字典，切换即时生效、刷新不闪烁。
 - 页面容器宽度三档，`AppShell` 只提供壳，内容宽度由各页 `<main>` 自持，新页面按内容类型归档，
   不新增第四档：
-  - 数据面 `max-w-6xl`（表格 / 多列栅格 / 图表）：仪表盘 `/`、Sessions、项目、采集记录、成就；
+  - 数据面 `max-w-6xl`（表格 / 多列栅格 / 图表）：仪表盘 `/`、Sessions、项目、采集记录、模型定价、成就；
   - 卡片·叙事面 `max-w-5xl`（表单卡 / 故事卡）：设置、年度回顾、公开页 `/u/<token>`；
   - 聚焦流（单列居中）：登录表单 `max-w-md`、配对审批 `max-w-xl`。
   壳与侧栏宽度恒定，切页时内容宽度按档位跳变属内容驱动的有意区分，不是待修的不一致。
@@ -1112,6 +1137,9 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
   品牌几何只维护一处。图标嵌在 exe 资源里：`src-tauri/build.rs` 对 `icons/icon.ico` / `icon.png`
   声明 `rerun-if-changed`，重启 dev 时 cargo 重编译；任务栏仍显旧图标时先看 exe 时间戳，再怀疑
   Windows 图标缓存。
+- 隐藏轮询（D2）：窗口可见时每 10 秒刷新；桌面端隐藏到托盘后保留 60 秒低频心跳，继续更新托盘与
+  通知；本地查看器标签页隐藏时停止轮询，重新可见立即补拉。通知检查发现快照已超过 60 秒会先补拉
+  一次再判定，避免用旧数据漏报或误报。
 - 托盘不可用：`tray-icon` 会吞掉被 Shell 拒绝的 `Shell_NotifyIcon`，应用进程 IL 低于任务栏 IL 时
   永远注册不上（判据是 IL 相对高低，不是 UAC 开关）。webview 调 `tray_status`（400 / 1200 /
   3000 ms 三次探测，任一 true 即可用）后，监控盘页头下方显示 warning Alert「托盘图标未注册」：
@@ -1180,7 +1208,7 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
   采集状态两行只读信息 + 周期四项（`CheckMenuItem` 单选组，当前周期带勾；点击只在 Rust 发
   `tray-period`，webview 写 preferences 并即时重推用量行与勾选态，页头周期筛选随之同步）+ 立即
   同步（`sync --auto`，写 sync.log、尊重暂停旗标）+ 暂停 / 恢复采集 + 打开主窗口 + 打开 Web
-  仪表盘 + 退出。菜单文案由 webview 每 10s 轮询推送（`update_tray`）。
+  仪表盘 + 退出。菜单文案由 webview 轮询推送（`update_tray`）：可见时 10s，隐藏到托盘后 60s。
 - 托盘动作与窗口联动：Rust 派生 CLI 前发 `tray-cli-start`、子进程退出后发 `tray-cli-done`
   （`{command, exitCode}`），`use-monitor` 收到 start 即把对应按钮置为 pending、收到 done 清
   pending 并 `refreshCli` + 重读 tracker 文件，窗口里的按钮与数据同步跟随。
@@ -1189,9 +1217,11 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
 
 - 窗口内容只读 `~/.tokenusage/tracker`（单文件 8 MiB 上限、canonicalize 前缀校验防穿越；另读
   `project.repos.state.json` 只取 `confirmed` 的 http(s) 映射，缺失 / 损坏按无链接降级）。
-- 动作一律子进程调 CLI（`cmd /C tokenusage`，`CREATE_NO_WINDOW` 防闪黑窗）；本地聚合口径 =
-  queue.jsonl last-wins（与 AGENTS 约束 8 同源）。
+- 动作一律子进程调 CLI（Windows 无 shell 启动 `tokenusage.exe` 或 `node <tokenusage JS 入口>`，
+  `CREATE_NO_WINDOW` 防闪黑窗；参数逐命令白名单校验）；本地聚合口径 = queue.jsonl last-wins
+  （与 AGENTS 约束 8 同源）。
 - 设备令牌与 anon key 永不出 Rust（config.json 只白名单返回 baseUrl / dashboardUrl / machineId）；
   配对只经 Rust 托管的 `device-login --json` 子进程（`device_code` 不出 Rust，取消与退出杀整棵
   进程树）。
-- web 深链与仓库链接只在用户点击时交给系统浏览器，应用自身零网络请求。
+- web 深链与仓库链接只在用户点击时交给系统浏览器；应用自身唯一网络请求是公开只读
+  `token-usage-pricing` overlay（24h 内存缓存，失败回落打包价目），不直连 Supabase。

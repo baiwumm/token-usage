@@ -212,7 +212,7 @@ function MiniHeatmap({ cells }: { cells: Array<[string, number, number]> }) {
       {cells.map(([day, , level]) => (
         <span
           key={day}
-          className="aspect-square rounded-[2px]"
+          className="aspect-square rounded-xs"
           style={{
             background:
               level === 0 ? "var(--heatmap-0)" : `var(--heatmap-${level})`,

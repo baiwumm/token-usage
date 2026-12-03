@@ -6,10 +6,21 @@
 // its hash or the user id (§1 privacy stance).
 
 import { NextRequest } from "next/server";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 const auth = vi.hoisted(() => ({
-  user: null as { id: string; user_metadata?: { display_name?: string } } | null,
+  user: null as {
+    id: string;
+    user_metadata?: { display_name?: string };
+  } | null,
   configured: true,
 }));
 
@@ -32,6 +43,7 @@ vi.mock("@/lib/auth/config", () => ({
 
 import { FakeSupabase, type Row } from "../helpers/fake-supabase";
 import { loadSpecModule, unwrapSpecModule } from "../helpers/spec-first";
+
 import { DEVICE_A, USER_ID, initContractEnv } from "./helpers";
 
 type BadgeRoute = {
@@ -46,7 +58,9 @@ type BadgeAppRoute = {
   PUT: (request: NextRequest) => Promise<Response>;
 };
 
-const badgeRoute = await loadSpecModule<BadgeRoute>("../../src/app/api/badge/route");
+const badgeRoute = await loadSpecModule<BadgeRoute>(
+  "../../src/app/api/badge/route",
+);
 const badgeDataRoute = await loadSpecModule<BadgeRoute>(
   "../../src/app/api/badge/data/route",
 );
@@ -186,6 +200,7 @@ function seedBadgeScenario(): void {
       total_tokens: 1500,
     },
   ];
+
   fake.table("token_sessions").push(
     {
       ...sessionBase,
@@ -226,9 +241,12 @@ describe.skipIf(!badgeRoute)("GET /api/badge (docs/badge.md §2)", () => {
     const res = await GET(new Request(`${BADGE_URL}?token=${BADGE_TOKEN}`));
 
     expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toBe("image/svg+xml; charset=utf-8");
+    expect(res.headers.get("content-type")).toBe(
+      "image/svg+xml; charset=utf-8",
+    );
     expect(res.headers.get("cache-control")).toBe(SVG_SUCCESS_CACHE);
     const svg = await res.text();
+
     expect(svg.startsWith("<svg")).toBe(true);
     expect(svg).toContain("Ming Wei");
     expect(svg).toContain("TOKENS");
@@ -242,6 +260,7 @@ describe.skipIf(!badgeRoute)("GET /api/badge (docs/badge.md §2)", () => {
     const unknownToken = await GET(
       new Request(`${BADGE_URL}?token=tu_badge_${"b".repeat(32)}`),
     );
+
     expect(unknownToken.status).toBe(200);
     expect(unknownToken.headers.get("cache-control")).toBe("no-store");
     expect(await unknownToken.text()).toContain("badge unavailable");
@@ -249,18 +268,23 @@ describe.skipIf(!badgeRoute)("GET /api/badge (docs/badge.md §2)", () => {
     // Revoked and unknown answer identically — existence is not revealed.
     badgeRow().revoked_at = "2026-11-01T00:00:00.000Z";
     const revoked = await GET(new Request(`${BADGE_URL}?token=${BADGE_TOKEN}`));
+
     expect(revoked.headers.get("cache-control")).toBe("no-store");
     expect(await revoked.text()).toContain("badge unavailable");
 
     badgeRow().revoked_at = null;
     (fake.table("token_public_badge_settings")[0] as Row).enabled = false;
-    const disabled = await GET(new Request(`${BADGE_URL}?token=${BADGE_TOKEN}`));
+    const disabled = await GET(
+      new Request(`${BADGE_URL}?token=${BADGE_TOKEN}`),
+    );
+
     expect(disabled.headers.get("cache-control")).toBe("no-store");
     expect(await disabled.text()).toContain("badge disabled");
 
     const unknownProject = await GET(
       new Request(`${BADGE_URL}?token=${BADGE_TOKEN}&project=nope`),
     );
+
     expect(unknownProject.status).toBe(200);
     expect(await unknownProject.text()).toContain("unknown project");
   });
@@ -294,6 +318,7 @@ describe.skipIf(!badgeRoute)("GET /api/badge (docs/badge.md §2)", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(SVG_SUCCESS_CACHE);
     const svg = await res.text();
+
     expect(svg).toContain("TOTAL USAGE · TOKEN-USAGE");
     expect(svg).toContain("TOP SOURCES");
     expect(svg).not.toContain("other-repo");
@@ -384,7 +409,9 @@ describe.skipIf(!badgeRoute)("GET /api/badge (docs/badge.md §2)", () => {
       },
     });
 
-    const fallback = await GET(new Request(`${BADGE_URL}?token=${BADGE_TOKEN}`));
+    const fallback = await GET(
+      new Request(`${BADGE_URL}?token=${BADGE_TOKEN}`),
+    );
 
     // Single read: a Response body must not be consumed twice.
     const fallbackText = await fallback.text();
@@ -394,13 +421,18 @@ describe.skipIf(!badgeRoute)("GET /api/badge (docs/badge.md §2)", () => {
   });
 
   it("answers POST with the 405 envelope and OPTIONS with 204 (§2.2)", async () => {
-    const { POST, OPTIONS } = unwrapSpecModule(badgeRoute, "app/api/badge/route");
+    const { POST, OPTIONS } = unwrapSpecModule(
+      badgeRoute,
+      "app/api/badge/route",
+    );
 
     const post = await POST();
+
     expect(post.status).toBe(405);
     expect(await post.json()).toEqual({ error: "Method not allowed" });
 
     const options = await OPTIONS();
+
     expect(options.status).toBe(204);
   });
 
@@ -418,6 +450,7 @@ describe.skipIf(!badgeRoute)("GET /api/badge (docs/badge.md §2)", () => {
 
     for (const res of responses) {
       const body = await res.text();
+
       expect(body).not.toContain(BADGE_TOKEN);
       expect(body).not.toContain(USER_ID);
     }
@@ -477,6 +510,7 @@ describe.skipIf(!badgeDataRoute)(
       const peak = body.heatmap.cells.find(
         (cell: [string, number, number]) => cell[0] === "2026-10-01",
       );
+
       expect(peak?.[1]).toBe(18480000000);
       expect(peak?.[2]).toBe(4);
 
@@ -496,11 +530,15 @@ describe.skipIf(!badgeDataRoute)(
       );
 
       const missing = await GET(new Request(DATA_URL));
+
       expect(missing.status).toBe(400);
       expect(await missing.json()).toEqual({ error: "bad request" });
       expect(missing.headers.get("cache-control")).toBe("no-store");
 
-      const junk = await GET(new Request(`${DATA_URL}?token=${"x".repeat(200)}`));
+      const junk = await GET(
+        new Request(`${DATA_URL}?token=${"x".repeat(200)}`),
+      );
+
       expect(junk.status).toBe(400);
 
       // §3.2 (2026-11-14): badge tokens never open the public page — active or
@@ -508,30 +546,33 @@ describe.skipIf(!badgeDataRoute)(
       const badgeToken = await GET(
         new Request(`${DATA_URL}?token=${BADGE_TOKEN}`),
       );
+
       expect(badgeToken.status).toBe(404);
       expect(await badgeToken.json()).toEqual({ error: "badge unavailable" });
 
       const unknown = await GET(
         new Request(`${DATA_URL}?token=tu_page_${"b".repeat(32)}`),
       );
+
       expect(unknown.status).toBe(404);
       expect(await unknown.json()).toEqual({ error: "badge unavailable" });
 
       // §3.2 (2026-11-14): the page has its own switch — the badge master
       // switch never gates it.
-      const settingsRow = fake.table(
-        "token_public_badge_settings",
-      )[0] as Row;
+      const settingsRow = fake.table("token_public_badge_settings")[0] as Row;
+
       settingsRow.enabled = false;
       const masterOff = await GET(
         new Request(`${DATA_URL}?token=${PAGE_TOKEN}`),
       );
+
       expect(masterOff.status).toBe(200);
 
       settingsRow.page_enabled = false;
       const disabled = await GET(
         new Request(`${DATA_URL}?token=${PAGE_TOKEN}`),
       );
+
       expect(disabled.status).toBe(404);
       expect(await disabled.json()).toEqual({ error: "badge unavailable" });
     });
@@ -543,6 +584,7 @@ describe.skipIf(!badgeDataRoute)(
       );
 
       const post = await POST();
+
       expect(post.status).toBe(405);
       expect(await post.json()).toEqual({ error: "Method not allowed" });
       expect((await OPTIONS()).status).toBe(204);
@@ -559,123 +601,173 @@ describe.skipIf(!badgeDataRoute)(
   },
 );
 
-describe.skipIf(!badgeAppRoute)("/api/app/badge config (docs/badge.md §7.1)", () => {
-  it("requires the browser session", async () => {
-    const { GET } = unwrapSpecModule(badgeAppRoute, "app/api/app/badge/route");
-    const res = await GET(new NextRequest(APP_URL));
+describe.skipIf(!badgeAppRoute)(
+  "/api/app/badge config (docs/badge.md §7.1)",
+  () => {
+    it("requires the browser session", async () => {
+      const { GET } = unwrapSpecModule(
+        badgeAppRoute,
+        "app/api/app/badge/route",
+      );
+      const res = await GET(new NextRequest(APP_URL));
 
-    expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: "Unauthorized" });
-  });
-
-  it("GET returns the config shape and every readable token", async () => {
-    const { GET } = unwrapSpecModule(badgeAppRoute, "app/api/app/badge/route");
-    auth.user = { id: USER_ID, user_metadata: { display_name: "Ming Wei" } };
-
-    const res = await GET(new NextRequest(APP_URL));
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body).toMatchObject({
-      enabled: true,
-      timezone: "Asia/Shanghai",
-      allowedProjects: ["token-usage"],
-      displayName: "Ming Wei",
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({ error: "Unauthorized" });
     });
-    expect(body.badges).toHaveLength(1);
-    expect(body.badges[0].token).toBe(BADGE_TOKEN);
-    // 2026-11-05: the public page section switches were removed from the
-    // config surface; heatmap and achievements are always on.
-    expect(body).not.toHaveProperty("showHeatmap");
-    expect(body).not.toHaveProperty("showAchievements");
-    expect(body).not.toHaveProperty("hasToken");
-    expect(body).not.toHaveProperty("tokenLast4");
-  });
 
-  it("PUT updates the allowlist and normalizes an invalid timezone to UTC", async () => {
-    const { GET, PUT } = unwrapSpecModule(badgeAppRoute, "app/api/app/badge/route");
-    auth.user = { id: USER_ID, user_metadata: { display_name: "Ming Wei" } };
+    it("GET returns the config shape and every readable token", async () => {
+      const { GET } = unwrapSpecModule(
+        badgeAppRoute,
+        "app/api/app/badge/route",
+      );
 
-    const put = await PUT(
-      jsonPostPut("PUT", {
-        timezone: "Not/AZone",
-        allowedProjects: ["token-usage", "My.Repo-2"],
-      }),
-    );
-    expect(put.status).toBe(200);
+      auth.user = { id: USER_ID, user_metadata: { display_name: "Ming Wei" } };
 
-    const body = await (await GET(new NextRequest(APP_URL))).json();
-    expect(body.timezone).toBe("UTC");
-    expect(body.allowedProjects).toEqual(["token-usage", "My.Repo-2"]);
-  });
+      const res = await GET(new NextRequest(APP_URL));
 
-  it("PUT rejects allowlist entries over 120 characters with 400", async () => {
-    const { PUT } = unwrapSpecModule(badgeAppRoute, "app/api/app/badge/route");
-    auth.user = { id: USER_ID, user_metadata: { display_name: "Ming Wei" } };
+      expect(res.status).toBe(200);
+      const body = await res.json();
 
-    const res = await PUT(
-      jsonPostPut("PUT", { allowedProjects: ["x".repeat(121)] }),
-    );
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: expect.any(String) });
-  });
+      expect(body).toMatchObject({
+        enabled: true,
+        timezone: "Asia/Shanghai",
+        allowedProjects: ["token-usage"],
+        displayName: "Ming Wei",
+      });
+      expect(body.badges).toHaveLength(1);
+      expect(body.badges[0].token).toBe(BADGE_TOKEN);
+      // 2026-11-05: the public page section switches were removed from the
+      // config surface; heatmap and achievements are always on.
+      expect(body).not.toHaveProperty("showHeatmap");
+      expect(body).not.toHaveProperty("showAchievements");
+      expect(body).not.toHaveProperty("hasToken");
+      expect(body).not.toHaveProperty("tokenLast4");
+    });
 
-  it("PUT rewrites the public name without touching the tokens (§7.1)", async () => {
-    const { GET, PUT } = unwrapSpecModule(badgeAppRoute, "app/api/app/badge/route");
-    auth.user = { id: USER_ID, user_metadata: { display_name: "Ming Wei" } };
+    it("PUT updates the allowlist and normalizes an invalid timezone to UTC", async () => {
+      const { GET, PUT } = unwrapSpecModule(
+        badgeAppRoute,
+        "app/api/app/badge/route",
+      );
 
-    const put = await PUT(
-      jsonPostPut("PUT", { displayName: "  Octocat  " }),
-    );
-    expect(put.status).toBe(200);
-    expect((await put.json()).displayName).toBe("Octocat");
+      auth.user = { id: USER_ID, user_metadata: { display_name: "Ming Wei" } };
 
-    const body = await (await GET(new NextRequest(APP_URL))).json();
-    expect(body.displayName).toBe("Octocat");
-    expect(body.badges[0].token).toBe(BADGE_TOKEN);
+      const put = await PUT(
+        jsonPostPut("PUT", {
+          timezone: "Not/AZone",
+          allowedProjects: ["token-usage", "My.Repo-2"],
+        }),
+      );
 
-    // The public surface picks the rewritten snapshot up; the token is intact.
-    const { GET: badgeGet } = unwrapSpecModule(badgeRoute, "app/api/badge/route");
-    const badge = await badgeGet(new Request(`${BADGE_URL}?token=${BADGE_TOKEN}`));
-    const svg = await badge.text();
+      expect(put.status).toBe(200);
 
-    expect(svg).toContain("Octocat");
-    expect(svg).not.toContain("Ming Wei");
-    expect(svg).not.toContain(BADGE_TOKEN);
-  });
+      const body = await (await GET(new NextRequest(APP_URL))).json();
 
-  it("PUT clears the public name and the renderer falls back (§5.2)", async () => {
-    const { PUT } = unwrapSpecModule(badgeAppRoute, "app/api/app/badge/route");
-    auth.user = { id: USER_ID, user_metadata: { display_name: "Ming Wei" } };
+      expect(body.timezone).toBe("UTC");
+      expect(body.allowedProjects).toEqual(["token-usage", "My.Repo-2"]);
+    });
 
-    const put = await PUT(jsonPostPut("PUT", { displayName: "" }));
-    expect(put.status).toBe(200);
-    expect((await put.json()).displayName).toBe("");
+    it("PUT rejects allowlist entries over 120 characters with 400", async () => {
+      const { PUT } = unwrapSpecModule(
+        badgeAppRoute,
+        "app/api/app/badge/route",
+      );
 
-    const { GET: badgeGet } = unwrapSpecModule(badgeRoute, "app/api/badge/route");
-    const badge = await badgeGet(new Request(`${BADGE_URL}?token=${BADGE_TOKEN}`));
+      auth.user = { id: USER_ID, user_metadata: { display_name: "Ming Wei" } };
 
-    expect(await badge.text()).toContain("AI Coding Usage");
+      const res = await PUT(
+        jsonPostPut("PUT", { allowedProjects: ["x".repeat(121)] }),
+      );
 
-    // §7.3 parity: the owner preview must match the public badge — an empty
-    // row value stays empty (generic label), it does not fall back to the
-    // profile name.
-    const { GET: appGet } = unwrapSpecModule(badgeAppRoute, "app/api/app/badge/route");
-    const preview = await appGet(
-      new NextRequest(`${APP_URL}?preview=1&style=panel&theme=light`),
-    );
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: expect.any(String) });
+    });
 
-    const svg = await preview.text();
+    it("PUT rewrites the public name without touching the tokens (§7.1)", async () => {
+      const { GET, PUT } = unwrapSpecModule(
+        badgeAppRoute,
+        "app/api/app/badge/route",
+      );
 
-    expect(svg).toContain("AI Coding Usage");
-    expect(svg).not.toContain("Ming Wei");
-  });
+      auth.user = { id: USER_ID, user_metadata: { display_name: "Ming Wei" } };
 
-  it("PUT rejects a non-string displayName with 400", async () => {
-    const { PUT } = unwrapSpecModule(badgeAppRoute, "app/api/app/badge/route");
-    auth.user = { id: USER_ID, user_metadata: { display_name: "Ming Wei" } };
+      const put = await PUT(jsonPostPut("PUT", { displayName: "  Octocat  " }));
 
-    const res = await PUT(jsonPostPut("PUT", { displayName: 42 }));
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: expect.any(String) });
-  });
-});
+      expect(put.status).toBe(200);
+      expect((await put.json()).displayName).toBe("Octocat");
+
+      const body = await (await GET(new NextRequest(APP_URL))).json();
+
+      expect(body.displayName).toBe("Octocat");
+      expect(body.badges[0].token).toBe(BADGE_TOKEN);
+
+      // The public surface picks the rewritten snapshot up; the token is intact.
+      const { GET: badgeGet } = unwrapSpecModule(
+        badgeRoute,
+        "app/api/badge/route",
+      );
+      const badge = await badgeGet(
+        new Request(`${BADGE_URL}?token=${BADGE_TOKEN}`),
+      );
+      const svg = await badge.text();
+
+      expect(svg).toContain("Octocat");
+      expect(svg).not.toContain("Ming Wei");
+      expect(svg).not.toContain(BADGE_TOKEN);
+    });
+
+    it("PUT clears the public name and the renderer falls back (§5.2)", async () => {
+      const { PUT } = unwrapSpecModule(
+        badgeAppRoute,
+        "app/api/app/badge/route",
+      );
+
+      auth.user = { id: USER_ID, user_metadata: { display_name: "Ming Wei" } };
+
+      const put = await PUT(jsonPostPut("PUT", { displayName: "" }));
+
+      expect(put.status).toBe(200);
+      expect((await put.json()).displayName).toBe("");
+
+      const { GET: badgeGet } = unwrapSpecModule(
+        badgeRoute,
+        "app/api/badge/route",
+      );
+      const badge = await badgeGet(
+        new Request(`${BADGE_URL}?token=${BADGE_TOKEN}`),
+      );
+
+      expect(await badge.text()).toContain("AI Coding Usage");
+
+      // §7.3 parity: the owner preview must match the public badge — an empty
+      // row value stays empty (generic label), it does not fall back to the
+      // profile name.
+      const { GET: appGet } = unwrapSpecModule(
+        badgeAppRoute,
+        "app/api/app/badge/route",
+      );
+      const preview = await appGet(
+        new NextRequest(`${APP_URL}?preview=1&style=panel&theme=light`),
+      );
+
+      const svg = await preview.text();
+
+      expect(svg).toContain("AI Coding Usage");
+      expect(svg).not.toContain("Ming Wei");
+    });
+
+    it("PUT rejects a non-string displayName with 400", async () => {
+      const { PUT } = unwrapSpecModule(
+        badgeAppRoute,
+        "app/api/app/badge/route",
+      );
+
+      auth.user = { id: USER_ID, user_metadata: { display_name: "Ming Wei" } };
+
+      const res = await PUT(jsonPostPut("PUT", { displayName: 42 }));
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: expect.any(String) });
+    });
+  },
+);

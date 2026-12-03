@@ -4,10 +4,21 @@
 // session-authenticated owner preview. Fabricated values only.
 
 import { NextRequest } from "next/server";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 const auth = vi.hoisted(() => ({
-  user: null as { id: string; user_metadata?: { display_name?: string } } | null,
+  user: null as {
+    id: string;
+    user_metadata?: { display_name?: string };
+  } | null,
 }));
 
 vi.mock("next/headers", () => ({
@@ -27,12 +38,13 @@ vi.mock("@/lib/auth/config", () => ({
   }),
 }));
 
+import { FakeSupabase, type Row } from "../helpers/fake-supabase";
+
+import { DEVICE_A, USER_ID, initContractEnv } from "./helpers";
+
 import { GET, POST, PUT } from "@/app/api/app/badge/route";
 import { DELETE, PATCH } from "@/app/api/app/badge/links/[id]/route";
 import { GET as publicBadgeGet } from "@/app/api/badge/route";
-
-import { FakeSupabase, type Row } from "../helpers/fake-supabase";
-import { DEVICE_A, USER_ID, initContractEnv } from "./helpers";
 
 const fake = new FakeSupabase();
 const APP_URL = "http://localhost/api/app/badge";
@@ -105,11 +117,7 @@ function settingsRow(over: Row = {}): Row {
   };
 }
 
-function request(
-  url: string,
-  method: string,
-  body?: unknown,
-): NextRequest {
+function request(url: string, method: string, body?: unknown): NextRequest {
   return new NextRequest(url, {
     method,
     headers:
@@ -134,12 +142,14 @@ function seed(): void {
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
   });
-  fake.table("token_sessions").push(
-    session("s1", "alpha", 100),
-    session("s2", "beta", 500),
-    session("s3", null, 900),
-    session("s4", "beta", 50),
-  );
+  fake
+    .table("token_sessions")
+    .push(
+      session("s1", "alpha", 100),
+      session("s2", "beta", 500),
+      session("s3", null, 900),
+      session("s4", "beta", 50),
+    );
 }
 
 beforeAll(async () => {
@@ -209,7 +219,9 @@ describe("/api/app/badge multi-badge config (docs/badge.md §7.1–7.3)", () => 
     );
 
     expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toBe("image/svg+xml; charset=utf-8");
+    expect(res.headers.get("content-type")).toBe(
+      "image/svg+xml; charset=utf-8",
+    );
     expect(res.headers.get("cache-control")).toBe("no-store");
     const svg = await res.text();
 
@@ -342,7 +354,9 @@ describe("/api/app/badge multi-badge config (docs/badge.md §7.1–7.3)", () => 
       }),
     );
 
-    const res = await PUT(request(APP_URL, "PUT", { allowedProjects: ["beta"] }));
+    const res = await PUT(
+      request(APP_URL, "PUT", { allowedProjects: ["beta"] }),
+    );
 
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -439,6 +453,15 @@ describe("/api/app/badge multi-badge config (docs/badge.md §7.1–7.3)", () => 
     expect(await res.json()).toEqual({ error: "Badge limit reached" });
   });
 
+  it("POST maps a concurrent label uniqueness violation to the stable 409", async () => {
+    fake.conflictInjection = { table: "token_public_badges", times: 1 };
+
+    const res = await POST(request(APP_URL, "POST", { label: "Concurrent" }));
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "Label already exists" });
+  });
+
   it("POST rejects a duplicate label, case-folded (2026-11-14)", async () => {
     const res = await POST(
       request(APP_URL, "POST", { label: "  README 徽章 " }),
@@ -451,12 +474,18 @@ describe("/api/app/badge multi-badge config (docs/badge.md §7.1–7.3)", () => 
   it("PATCH keeps the badge's own label and rejects another badge's (2026-11-14)", async () => {
     const keptId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc03";
 
-    fake
-      .table("token_public_badges")
-      .push(badgeRow({ id: keptId, token: `tu_badge_${"e".repeat(32)}`, label: "主页徽章" }));
+    fake.table("token_public_badges").push(
+      badgeRow({
+        id: keptId,
+        token: `tu_badge_${"e".repeat(32)}`,
+        label: "主页徽章",
+      }),
+    );
 
     const self = await PATCH(
-      request(`${APP_URL}/links/${BADGE_ID}`, "PATCH", { label: "README 徽章" }),
+      request(`${APP_URL}/links/${BADGE_ID}`, "PATCH", {
+        label: "README 徽章",
+      }),
       context(BADGE_ID),
     );
 
@@ -469,6 +498,18 @@ describe("/api/app/badge multi-badge config (docs/badge.md §7.1–7.3)", () => 
 
     expect(clash.status).toBe(409);
     expect(await clash.json()).toEqual({ error: "Label already exists" });
+  });
+
+  it("PATCH maps a concurrent label uniqueness violation to the stable 409", async () => {
+    fake.conflictInjection = { table: "token_public_badges", times: 1 };
+
+    const res = await PATCH(
+      request(`${APP_URL}/links/${BADGE_ID}`, "PATCH", { label: "Concurrent" }),
+      context(BADGE_ID),
+    );
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "Label already exists" });
   });
 
   it("PATCH rejects an empty label (2026-11-14 shared dialog)", async () => {

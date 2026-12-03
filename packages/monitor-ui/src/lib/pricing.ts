@@ -529,6 +529,7 @@ function computeRowCostUncached(
     source === "acode" ||
     source === "every-code" ||
     source === "omo" ||
+    source === "stepcode" ||
     source === "cline" ||
     source === "muse";
   const reasoningCost = reasoningIncludedInOutput

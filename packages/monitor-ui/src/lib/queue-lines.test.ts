@@ -6,10 +6,13 @@ import {
   aggregateMonthRows,
   aggregateQueue,
   aggregateQueueDays,
+  dedupeQueue,
   localDayKey,
   localDayStartMs,
   parseQueueLine,
   rowCostUsd,
+  rowStartMs,
+  type QueueBucketRow,
 } from "./queue-lines";
 
 const ROW_A = {
@@ -70,6 +73,8 @@ describe("parseQueueLine", () => {
       source: "codex",
       model: "deepseek-v4-flash",
       hourStart: "2026-11-08T01:00:00.000Z",
+      // 解析期一次性预计算（T3.14）：聚合的 ~20 个窗口/折叠趟次直接读数值。
+      hourStartMs: Date.parse("2026-11-08T01:00:00.000Z"),
       projectKey: "",
       inputTokens: 100,
       cachedInputTokens: 0,
@@ -139,6 +144,37 @@ describe("rowCostUsd (read-time pricing)", () => {
     )!;
 
     expect(rowCostUsd(row)).toBe(0);
+  });
+});
+
+describe("dedupeQueue (unchanged-file memo, T3.14)", () => {
+  it("returns the cached rows for identical text and reparses changed text", () => {
+    const textA = [ROW_A, ROW_B].map((row) => JSON.stringify(row)).join("\n");
+    const first = dedupeQueue(textA);
+    const second = dedupeQueue(textA);
+
+    // 同一文本两次调用复用同一数组：10s 轮询的无变更趟次跳过全量 JSONL
+    // 重解析，rows 上的 rowCostUsd WeakMap 备忘也随之保留。
+    expect(second).toBe(first);
+    expect(second).toHaveLength(2);
+
+    const appended = `${textA}\n${JSON.stringify(ROW_PROJECT)}`;
+    const third = dedupeQueue(appended);
+
+    expect(third).not.toBe(first);
+    expect(third).toHaveLength(3);
+  });
+
+  it("rowStartMs reads the precomputed field and falls back to Date.parse", () => {
+    const parsed = parseQueueLine(JSON.stringify(ROW_A))!;
+
+    expect(parsed.hourStartMs).toBe(Date.parse(ROW_A.hour_start));
+    expect(rowStartMs(parsed)).toBe(Date.parse(ROW_A.hour_start));
+
+    // 手工构造的行（测试夹具形态）没有预计算字段 → 回退解析 ISO 串。
+    const handBuilt = { hourStart: ROW_B.hour_start } as QueueBucketRow;
+
+    expect(rowStartMs(handBuilt)).toBe(Date.parse(ROW_B.hour_start));
   });
 });
 

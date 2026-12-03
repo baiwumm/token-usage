@@ -120,6 +120,7 @@ export function TrendChart({
   labels,
   onSelect,
   selectedKey,
+  domain,
 }: {
   data: TrendPoint[];
   metric: TrendMetric;
@@ -136,6 +137,8 @@ export function TrendChart({
   onSelect?: (key: string) => void;
   /** Drilled-in bucket to highlight; the rest of the bars dim. */
   selectedKey?: string;
+  /** Optional clipped Y domain (for example an IQR-fenced trend view). */
+  domain?: [number, number];
 }) {
   const { formatTokens, formatCost, formatNumber } = useFormat();
   const summaryId = `chart-summary-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
@@ -201,6 +204,8 @@ export function TrendChart({
             <CartesianGrid strokeDasharray="3 3" vertical={false} />
             <XAxis dataKey="label" minTickGap={24} tick={{ ...AXIS_STYLE }} />
             <YAxis
+              allowDataOverflow={domain ? true : undefined}
+              domain={domain}
               tick={{ ...AXIS_STYLE }}
               tickFormatter={(value: number) =>
                 metric === "cost" ? formatCost(value) : formatTokens(value)

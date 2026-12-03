@@ -193,7 +193,7 @@ export function ShareCardDialog({
                       return (
                         <ToggleButton
                           key={id}
-                          className="w-full rounded-[calc(var(--radius)*3)]"
+                          className="w-full rounded-3xl"
                           id={id}
                         >
                           <Icon aria-hidden="true" className="size-4" />

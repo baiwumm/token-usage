@@ -91,10 +91,13 @@ const {
 // bucket parser — billable:false rows carry un-billed "would-be" credits
 // (observed: 3718 of 4591 credits on this machine) and must not inflate the
 // session view. Bumped so existing sidecars rebuild once.
-const SIDECAR_VERSION = 26;
+// 27: adds StepCode desktop sessions (~/.stepcode/agent/sessions/**/*.jsonl),
+// scanning assistant usage, session_info titles, and edit_file/write_file turns.
+const SIDECAR_VERSION = 27;
 const EDIT_TOOLS = new Set([
   "apply_patch",
   "edit",
+  "edit_file",
   "write",
   "multiedit",
   "notebookedit",
@@ -2103,6 +2106,157 @@ function scanQoderSessionFile(filePath, source) {
   });
 }
 
+function stepCodeTimestampIso(obj) {
+  const direct = safeTimestamp(obj?.timestamp);
+  if (direct) return direct;
+  const msgMs = coerceEpochMs(obj?.message?.timestamp);
+  if (msgMs != null) return new Date(msgMs).toISOString();
+  return null;
+}
+
+function extractStepCodeUserPrompt(msg) {
+  if (!msg || typeof msg !== "object") return "";
+  if (typeof msg.content === "string") return msg.content.trim();
+  if (!Array.isArray(msg.content)) return "";
+  return msg.content
+    .filter((block) => block && block.type === "text" && typeof block.text === "string")
+    .map((block) => block.text.trim())
+    .filter(Boolean)
+    .join("\n")
+    .trim();
+}
+
+async function scanStepCodeSession(filePath) {
+  const tokens = emptyTotals();
+  const seenMessages = new Set();
+  const modelUsageByModel = new Map();
+  const editTurnsByModel = new Map();
+  const bounds = emptyBounds();
+  let rawSessionId = path.basename(filePath, ".jsonl");
+  let observedSessionId = null;
+  let cwd = null;
+  let model = "unknown";
+  let sessionTitle = null;
+  let turns = 0;
+  let editTurns = 0;
+  let retryTurns = 0;
+  let currentHadEdit = false;
+  let currentTurnModel = null;
+  let lastPromptFingerprint = null;
+  let hasUsage = false;
+
+  function closeTurn() {
+    if (currentHadEdit) {
+      editTurns += 1;
+      const key = currentTurnModel || "unknown";
+      editTurnsByModel.set(key, (editTurnsByModel.get(key) || 0) + 1);
+    }
+    currentHadEdit = false;
+  }
+
+  const input = fs.createReadStream(filePath, { encoding: "utf8" });
+  const lines = readline.createInterface({ input, crlfDelay: Infinity });
+  for await (const line of lines) {
+    if (!line.trim()) continue;
+    let obj;
+    try { obj = JSON.parse(line); } catch { continue; }
+    if (!obj || typeof obj !== "object") continue;
+
+    if (obj.type === "session") {
+      if (typeof obj.id === "string" && obj.id.trim()) {
+        rawSessionId = obj.id.trim();
+        observedSessionId = obj.id.trim();
+      }
+      if (typeof obj.cwd === "string" && obj.cwd.trim()) cwd = obj.cwd.trim();
+      updateBounds(bounds, stepCodeTimestampIso(obj));
+      continue;
+    }
+
+    if (obj.type === "session_info" && typeof obj.name === "string") {
+      const cleaned = cleanSessionTitle(obj.name);
+      if (cleaned) sessionTitle = cleaned;
+      continue;
+    }
+
+    if (obj.type !== "message" || !obj.message || typeof obj.message !== "object") continue;
+    updateBounds(bounds, stepCodeTimestampIso(obj));
+
+    const msg = obj.message;
+    if (msg.role === "user") {
+      const prompt = extractStepCodeUserPrompt(msg);
+      if (prompt) {
+        const fingerprint = promptFingerprint(prompt);
+        if (lastPromptFingerprint && fingerprint === lastPromptFingerprint) retryTurns += 1;
+        lastPromptFingerprint = fingerprint;
+      }
+      closeTurn();
+      turns += 1;
+      continue;
+    }
+
+    if (msg.role !== "assistant") continue;
+    const dedupKey = typeof obj.id === "string" && obj.id ? obj.id : null;
+    if (dedupKey && seenMessages.has(dedupKey)) continue;
+    if (dedupKey) seenMessages.add(dedupKey);
+
+    const candidateModel = normalizeSessionModel(msg.model);
+    if (candidateModel) model = candidateModel;
+    currentTurnModel = model;
+
+    if (msg.usage && typeof msg.usage === "object") {
+      const usage = tokenTotals({
+        input_tokens: msg.usage.input,
+        cached_input_tokens: msg.usage.cacheRead,
+        cache_creation_input_tokens: msg.usage.cacheWrite,
+        output_tokens: msg.usage.output,
+        reasoning_output_tokens: msg.usage.reasoning ?? msg.usage.reasoningTokens,
+      });
+      if (usage.total_tokens > 0) {
+        hasUsage = true;
+        addTotals(tokens, usage);
+        const modelUsage = modelUsageByModel.get(model) || { model, ...emptyTotals(), usage_events: 0 };
+        addTotals(modelUsage, usage);
+        modelUsage.usage_events += 1;
+        modelUsageByModel.set(model, modelUsage);
+      }
+    }
+
+    const content = Array.isArray(msg.content) ? msg.content : [];
+    for (const block of content) {
+      if (!block || (block.type !== "toolCall" && block.type !== "tool_use")) continue;
+      const name = canonicalToolName(block.name);
+      if (EDIT_TOOLS.has(name)) currentHadEdit = true;
+    }
+  }
+
+  closeTurn();
+  if (!hasUsage || !bounds.ended_at) return null;
+
+  return finalizeRecord({
+    version: SIDECAR_VERSION,
+    session_hash: sessionHash("stepcode", rawSessionId),
+    session_id: observedSessionId || null,
+    title: sessionTitle,
+    source: "stepcode",
+    ...sessionStorageUsage([filePath]),
+    project_key: projectKey(cwd, filePath),
+    project_ref: cwd || null,
+    model,
+    model_usage: [...modelUsageByModel.values()].map((row) => ({
+      ...row,
+      edit_turns: finite(editTurnsByModel.get(row.model)),
+    })),
+    ...bounds,
+    turns,
+    edit_turns: editTurns,
+    retry_turns: retryTurns,
+    subagent_calls: 0,
+    subagent_types: {},
+    tokens,
+    provenance: { source: "local-session-log", confidence: "observed", retry_confidence: "inferred", content_retained: false },
+  });
+}
+
 async function discoverSessionFiles(home, env = process.env, deps = {}) {
   const grokHome = resolveGrokHome(home);
   // config.scanRoots (#657): read from the tracker config unless the caller
@@ -2208,7 +2362,19 @@ async function discoverSessionFiles(home, env = process.env, deps = {}) {
         .map((filePath) => ({ filePath, source })),
     ),
   )).flat();
-  return { claude, codex: groupCodexFiles([...codex, ...archived]), grok, zcode, opencode, kimi, qoder, incomplete };
+  const stepcodeOverride = env.TOKENUSAGE_STEPCODE_AGENT_DIR || env.TOKENUSAGE_STEPCODE_HOME || env.STEPCODE_HOME;
+  const stepcodeSessionDirs = stepcodeOverride && path.resolve(home) === path.resolve((deps.homedir || os.homedir)())
+    ? [path.join(
+      env.TOKENUSAGE_STEPCODE_AGENT_DIR
+        ? expandHome(env.TOKENUSAGE_STEPCODE_AGENT_DIR, home)
+        : path.join(expandHome(stepcodeOverride, home), "agent"),
+      "sessions",
+    )]
+    : providerRoots(home, ".stepcode", env, deps).map((root) => path.join(root, "agent", "sessions"));
+  const stepcode = (await Promise.all(
+    dedupeDirsByRealpath(stepcodeSessionDirs).map((dir) => listQoderSessionFiles(dir)),
+  )).flat().sort((a, b) => a.localeCompare(b));
+  return { claude, codex: groupCodexFiles([...codex, ...archived]), grok, zcode, opencode, kimi, qoder, stepcode, incomplete };
 }
 
 // Qoder session files: `<projects>/<slug>/<sessionId>.jsonl` — any .jsonl is
@@ -2419,6 +2585,7 @@ async function buildSessionAnalyticsInternal({ home = os.homedir(), force = fals
     // db + its WAL sidecars: the trio is one logical file for change detection.
     ...[...(discovered.zcode || []), ...(discovered.opencode || [])].flatMap((dbPath) => [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]),
     ...discovered.qoder.map(({ filePath }) => filePath),
+    ...(discovered.stepcode || []),
   ]);
   if (!force && !retryZcodeScan && !retryOpencodeScan && !retryKimiScan && previousMeta?.version === SIDECAR_VERSION && previousMeta.signature === signature) {
     await writeAtomic(metaPath, `${JSON.stringify({ ...previousMeta, checked_at: new Date().toISOString() })}\n`);
@@ -2448,6 +2615,11 @@ async function buildSessionAnalyticsInternal({ home = os.homedir(), force = fals
       filePath,
       scan: (file) => scanQoderSessionFile(file, source),
     })),
+    ...(discovered.stepcode || []).map((filePath) => ({
+      source: "stepcode",
+      filePath,
+      scan: scanStepCodeSession,
+    })),
   ];
   // Files we could not turn into a row (permission denied, half-written line,
   // vanished mid-scan). Swallowing these silently made sessions disappear with
@@ -2457,6 +2629,7 @@ async function buildSessionAnalyticsInternal({ home = os.homedir(), force = fals
   let incompleteOpencodeScan = false;
   let incompleteKimiScan = false;
   let incompleteQoderScan = false;
+  let incompleteStepCodeScan = false;
   for (const entry of entries) {
     const cacheKey = sessionFileCacheKey(entry.source, entry.filePath);
     const statKey = analyticsEntryStatKey(entry.source, entry.filePath);
@@ -2466,6 +2639,7 @@ async function buildSessionAnalyticsInternal({ home = os.homedir(), force = fals
       if (entry.source === "opencode") incompleteOpencodeScan = true;
       if (entry.source === "kimi") incompleteKimiScan = true;
       if (entry.source === "qoder" || entry.source === "qoder-cn") incompleteQoderScan = true;
+      if (entry.source === "stepcode") incompleteStepCodeScan = true;
       continue;
     }
     let rows = null;
@@ -2492,6 +2666,7 @@ async function buildSessionAnalyticsInternal({ home = os.homedir(), force = fals
         if (entry.source === "opencode") incompleteOpencodeScan = true;
         if (entry.source === "kimi") incompleteKimiScan = true;
         if (entry.source === "qoder" || entry.source === "qoder-cn") incompleteQoderScan = true;
+        if (entry.source === "stepcode") incompleteStepCodeScan = true;
         if (!process.env.NODE_TEST_CONTEXT) {
           console.warn(`[session-analytics] skipped ${entry.source} session file: ${error?.message || error}`);
         }
@@ -2533,10 +2708,15 @@ async function buildSessionAnalyticsInternal({ home = os.homedir(), force = fals
     sessions.push(...readSidecar(sidecarPath).filter((row) =>
       (row.source === "qoder" || row.source === "qoder-cn") && row.version === SIDECAR_VERSION));
   }
+  if (incompleteStepCodeScan) {
+    const scannedHashes = new Set(sessions.filter((row) => row.source === "stepcode").map((row) => row.session_hash));
+    sessions.push(...readSidecar(sidecarPath).filter((row) =>
+      row.source === "stepcode" && row.version === SIDECAR_VERSION && !scannedHashes.has(row.session_hash)));
+  }
   sessions.sort((a, b) => String(b.ended_at || "").localeCompare(String(a.ended_at || "")));
   // A failed database scan is an incomplete inventory. Keep the last complete
   // snapshot and signature so an unchanged database is retried next build.
-  if (incompleteDirs.length === 0 && !incompleteZcodeScan && !incompleteOpencodeScan && !incompleteKimiScan && !incompleteQoderScan) {
+  if (incompleteDirs.length === 0 && !incompleteZcodeScan && !incompleteOpencodeScan && !incompleteKimiScan && !incompleteQoderScan && !incompleteStepCodeScan) {
     const content = sessions.map(serializeSessionRecord).join("\n") + (sessions.length ? "\n" : "");
     await writeAtomic(sidecarPath, content);
     const generatedAt = new Date().toISOString();
@@ -3177,6 +3357,7 @@ module.exports = {
   scanOpencodeSessions,
   scanKimiSessions,
   scanQoderSessionFile,
+  scanStepCodeSession,
   projectKey,
   buildSessionAnalytics,
   summarizeSessions,

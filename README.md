@@ -12,8 +12,8 @@
 <h1 align="center">Token Usage</h1>
 
 <p align="center">
-  Self-hosted AI token usage tracker for Claude Code, Codex, Cursor and 40+ other coding tools:<br />
-  one account, many machines, every token and every dollar stored in <strong>your own Supabase</strong>.
+  AI coding tool usage is scattered across clients and local logs, making tokens and costs hard to reconcile.<br />
+  Token Usage brings it into one self-hosted dashboard: one account, many machines, data in <strong>your own Supabase</strong>.
 </p>
 
 <p align="center">
@@ -50,12 +50,6 @@
   <sub>Live usage of the author's instance — rendered by this project's <a href="docs/badge.md">public badge</a>, click through to the public page</sub>
 </p>
 
-## 🎬 Promo video
-
-<p align="center">
-  <video src="https://github.com/user-attachments/assets/33e2a6f2-f98f-4cd5-8d2e-5052fd989b51" width="90%" autoplay loop muted playsinline controls></video>
-</p>
-
 ## ✨ Features
 
 - **One account, many machines** — every collector pairs and revokes independently; usage aggregates per account and drills down per device
@@ -66,6 +60,12 @@
 - **Data ownership** — each instance binds its own Supabase project; nothing is shared across instances, and browsers never read data tables directly (RLS denies everything + service-role)
 - **Contract first** — the collector-facing API is frozen, the dashboard API evolves with the UI ([`docs/cli-contract.md`](docs/cli-contract.md))
 - **Multiple surfaces** — web dashboard, collector CLI (npm `tokenusage-cli`), marketing site, and a Tauri 2 tray companion
+
+## 🎬 Promo video
+
+<p align="center">
+  <video src="https://github.com/user-attachments/assets/432af052-e8fd-4181-bd94-9b9d1f02c23e" width="90%" autoplay loop muted playsinline controls></video>
+</p>
 
 ## 🔍 How it compares
 
@@ -93,7 +93,7 @@ control.
 | Web | [`apps/web`](apps/web) | Next.js 16 App Router + React 19 + HeroUI 3 + Tailwind CSS 4 + recharts |
 | Collector CLI | [`packages/cli`](packages/cli) | Node.js ≥ 22.19, npm `tokenusage-cli` |
 | Monitor UI | [`packages/monitor-ui`](packages/monitor-ui) | React 19 monitor UI source shared by the desktop app and `tokenusage start` |
-| Site | [`apps/landing`](apps/landing) | Next.js 16 static export (single-page site) |
+| Site | [`apps/landing`](apps/landing) | Next.js 16 static export (marketing home + `/docs`) |
 | Desktop | [`apps/desktop`](apps/desktop) | Tauri 2 + React 19 + HeroUI 3 (tray companion) |
 | Data | `supabase/` | Supabase Auth + Postgres, migrations applied in filename order |
 
@@ -103,7 +103,7 @@ control.
 token-usage/
 ├── apps/
 │   ├── web/          # dashboard + collector contract endpoints
-│   ├── landing/      # token-usage.cc marketing site (static export)
+│   ├── landing/      # token-usage.cc marketing home + /docs (static export)
 │   └── desktop/      # Tauri 2 tray companion
 ├── packages/
 │   ├── cli/          # collector CLI (npm: tokenusage-cli)
@@ -187,8 +187,8 @@ never uploaded. The boundary is locked by a field whitelist in `packages/cli/tes
 
 ### Which AI coding tools are supported?
 
-46 local sources plus 5 account-level sources, including Claude Code, Codex, Cursor,
-GitHub Copilot, Gemini, Qoder, Kiro, Zed, TRAE and more. The authoritative list is
+49 local sources plus 3 account-level sources (52 total), including Claude Code, Codex, Cursor,
+GitHub Copilot, Gemini, Qoder, Kiro, Zed, TRAE, Qwen Code, Amp, Warp Agent and StepCode. The authoritative list is
 `tokenusage sync --help`; only tools you actually use are scanned.
 
 ### Do I need to change my tools or route requests through a proxy?

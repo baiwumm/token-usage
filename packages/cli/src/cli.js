@@ -21,6 +21,7 @@ const { cmdDoctor } = require("./commands/doctor");
 const { cmdUninstall } = require("./commands/uninstall");
 const { cmdDeviceLogin } = require("./commands/device-login");
 const { cmdSessions } = require("./commands/sessions");
+const { cmdWrapped } = require("./commands/wrapped");
 const { cmdProjectProfiles } = require("./commands/project-profiles");
 const { cmdPause, cmdResume } = require("./commands/pause");
 const { cmdStart } = require("./commands/start");
@@ -134,11 +135,16 @@ const COMMANDS = [
       "  --to <YYYY-MM-DD|ISO>       Window end; a bare date includes the whole day",
       "  --limit <n>                 Rows per page (1–2000, default 1000)",
       "  --json                      Machine-readable summary",
+      "  --fix                       Preview, then calibrate this device's drifted rows",
+      "  --yes                       Skip the --fix confirmation (review the preview first)",
     ],
     notes: [
-      "Read-only: the command never uploads, rewrites the queue or moves the",
-      "upload offset. Drift is reported per (hour_start, source, model) key as",
+      "Read-only by default: no uploads, queue rewrites or upload-offset changes.",
+      "Drift is reported per (hour_start, source, model, project_key) key as",
       "missing_on_server / server_only / mismatch, and exits 1 when any exists.",
+      "--fix re-uploads local rows, overwrites mismatches and zeroes server-only rows",
+      "through the existing device-scoped ingest endpoint after confirmation. It never",
+      "touches queue.jsonl/queue.state.json and does not change model attribution.",
       "The baseline is the same last-wins reading of queue.jsonl that `sync`/`upload`",
       "send, so a fully uploaded queue should report OK.",
     ],
@@ -253,6 +259,23 @@ const COMMANDS = [
     ],
   },
   {
+    name: "wrapped",
+    summary: "Print a terminal-style annual usage review from local session metadata",
+    run: (argv) => cmdWrapped(argv),
+    usage: [
+      "tokenusage wrapped [options]",
+      "",
+      "Options:",
+      "  --year <yyyy>              Review year (default: current local year)",
+      "  --format <text|json>       Output format (default text)",
+      "  --out <file>               Write to a file (atomic, mode 0600) instead of stdout",
+      "  --refresh                  Rebuild the local session analytics cache",
+    ],
+    notes: [
+      "Metadata-only: no prompts, message bodies, file contents or absolute paths.",
+    ],
+  },
+  {
     name: "project-profiles",
     summary: "Print the web-edited project profiles (display name, logo, repo)",
     run: (argv) => cmdProjectProfiles(argv),
@@ -260,7 +283,7 @@ const COMMANDS = [
       "tokenusage project-profiles",
       "",
       "Prints the account's project profiles as a single JSON line (contract",
-      "docs/cli-contract.md §2.13). No options.",
+      "docs/cli-contract.md §2.15). No options.",
     ],
   },
   {

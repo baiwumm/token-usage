@@ -449,6 +449,17 @@ test("队列截断小于持久化 offset 时重置游标并告警，不再静默
   assert.ok(warnings.join("").includes("resetting to 0"), "the truncation is loud");
 });
 
+test("raw malformed JSON lines are skipped and the cursor advances past them", async () => {
+  const good = JSON.stringify(validBucket({ hour_start: "2026-10-26T03:00:00.000Z" })) + "\n";
+  const queuePath = path.join(tmpDir, "queue-malformed.jsonl");
+  fs.writeFileSync(queuePath, "{not-json}\n" + good);
+
+  const result = await readQueueBatch(queuePath, 0, 500);
+  assert.equal(result.buckets.length, 1, "the healthy row after the bad line is admitted");
+  assert.equal(result.buckets[0].hour_start, "2026-10-26T03:00:00.000Z");
+  assert.equal(result.nextOffset, fs.statSync(queuePath).size, "the offset does not stall on malformed JSON");
+});
+
 test("单条超限巨行被整体跳过，游标越过整行而非停在行中", async () => {
   // T3.7（2026-12-01 审计）：iterateQueueLines 对无 LF 且超 8 MiB 上限的行
   // 走 skip-scan（截断前缀 + fullLength）。旧行为会把 readQueueBatch 的

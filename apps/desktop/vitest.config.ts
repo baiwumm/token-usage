@@ -6,8 +6,8 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     environment: "node",
-    // 壳层 node 环境可测 transport 契约与纯逻辑（T2.6 起）；React hook 级
-    // 测试需 jsdom + @testing-library/react（决策 D7，待批准后再入）。
+    // 壳层默认 node 环境测 transport 契约与纯逻辑；React hook 级测试通过
+    // 文件头 `// @vitest-environment jsdom` 显式切换（D7）。
   },
   resolve: {
     alias: {

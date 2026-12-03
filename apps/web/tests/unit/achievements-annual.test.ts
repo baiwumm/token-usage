@@ -2,14 +2,11 @@
 // achievement's tier at the end of the selected year, so earlier years lose
 // rows/tiers and the current year matches the all-time payload.
 
-import { describe, expect, it } from "vitest";
-
 import type { AchievementProgress } from "@/lib/achievements/types";
 
-import {
-  achievementsAsOfYear,
-  tierAsOfYear,
-} from "@/lib/achievements/annual";
+import { describe, expect, it } from "vitest";
+
+import { achievementsAsOfYear, tierAsOfYear } from "@/lib/achievements/annual";
 
 function row(
   id: string,

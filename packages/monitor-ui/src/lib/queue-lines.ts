@@ -22,6 +22,13 @@ export interface QueueBucketRow {
   source: string;
   model: string;
   hourStart: string;
+  /**
+   * `Date.parse(hourStart)` computed once at parse time (T3.14, audit
+   * 2026-12-01): one snapshot runs ~20 window/fold passes over the rows, so
+   * re-parsing the ISO string per pass was the hot loop. Read it through
+   * `rowStartMs` — hand-built rows (tests) may omit the field.
+   */
+  hourStartMs?: number;
   projectKey: string;
   inputTokens: number;
   cachedInputTokens: number;
@@ -179,11 +186,13 @@ export function parseQueueLine(line: string): QueueBucketRow | null {
     if (
       typeof row.source !== "string" ||
       typeof row.model !== "string" ||
-      typeof row.hour_start !== "string" ||
-      Number.isNaN(Date.parse(row.hour_start))
+      typeof row.hour_start !== "string"
     ) {
       return null;
     }
+    const startMs = Date.parse(row.hour_start);
+
+    if (Number.isNaN(startMs)) return null;
     const billable =
       typeof row.billable_total_tokens === "number" &&
       Number.isFinite(row.billable_total_tokens)
@@ -194,6 +203,7 @@ export function parseQueueLine(line: string): QueueBucketRow | null {
       source: row.source,
       model: row.model,
       hourStart: row.hour_start,
+      hourStartMs: startMs,
       projectKey: typeof row.project_key === "string" ? row.project_key : "",
       inputTokens: asNumber(row.input_tokens),
       cachedInputTokens: asNumber(row.cached_input_tokens),
@@ -232,8 +242,22 @@ export function parseQueueLine(line: string): QueueBucketRow | null {
  * deduplicated set). The upper bound is inclusive: the bucket landing on
  * `nowMs` itself is the current hour's in-progress baseline.
  */
+/**
+ * Single-entry (text → rows) memo for the unchanged-file polls (T3.14, audit
+ * 2026-12-01): the monitor re-reads queue.jsonl every 10 s and an idle
+ * machine keeps returning the exact same text, so the full JSONL re-parse is
+ * skipped and the cached rows also keep their rowCostUsd WeakMap memo.
+ * Content equality — not (mtime, size), which would need new transport
+ * surface on both shells — can never false-negative, and one retained text
+ * reference keeps the hit check a single memcmp. Rows are shared read-only
+ * across snapshots; every consumer folds, none mutates.
+ */
+let memoText: string | null = null;
+let memoRows: QueueBucketRow[] | null = null;
+
 /** Last-wins bucket rows for the whole file (the reconcile baseline). */
 export function dedupeQueue(text: string): QueueBucketRow[] {
+  if (memoRows !== null && memoText === text) return memoRows;
   const buckets = new Map<string, QueueBucketRow>();
 
   for (const line of text.split(/\r?\n/)) {
@@ -242,8 +266,23 @@ export function dedupeQueue(text: string): QueueBucketRow[] {
     if (!row) continue;
     buckets.set(rowKey(row), row); // Map.set overwrites → last line wins
   }
+  const rows = [...buckets.values()];
 
-  return [...buckets.values()];
+  memoText = text;
+  memoRows = rows;
+
+  return rows;
+}
+
+/**
+ * Bucket start in ms — the precomputed field when present, else the parse
+ * (hand-built rows in tests). The aggregators call this per row per pass;
+ * parsed rows make it a property read.
+ */
+export function rowStartMs(row: QueueBucketRow): number {
+  return typeof row.hourStartMs === "number"
+    ? row.hourStartMs
+    : Date.parse(row.hourStart);
 }
 
 export function aggregateQueue(
@@ -279,7 +318,7 @@ export function aggregateQueueRows(
   const byProject = new Map<string, ProjectEntry>();
 
   for (const row of rows) {
-    const startMs = Date.parse(row.hourStart);
+    const startMs = rowStartMs(row);
 
     if (
       !Number.isFinite(startMs) ||
@@ -394,7 +433,7 @@ function accumulateProject(
     lastActiveMs: null,
     sourceTokens: {},
   };
-  const startMs = Date.parse(row.hourStart);
+  const startMs = rowStartMs(row);
 
   entry.tokens += row.totalTokens;
   entry.conversations += row.conversationCount;
@@ -482,7 +521,7 @@ function foldRows(
   const buckets = new Map<string, BucketEntry>();
 
   for (const row of rows) {
-    const startMs = Date.parse(row.hourStart);
+    const startMs = rowStartMs(row);
 
     if (
       !Number.isFinite(startMs) ||

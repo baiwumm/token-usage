@@ -10,6 +10,7 @@ import { Ownership } from "@/components/landing/ownership";
 import { PromoVideo } from "@/components/landing/promo-video";
 import { SiteFooter } from "@/components/landing/site-footer";
 import { TerminalSteps } from "@/components/landing/terminal-steps";
+import { serializeJsonLd } from "@/lib/json-ld";
 import { NPM_CLI_URL, REPO_URL } from "@/lib/repo-links";
 import {
   SITE_DESCRIPTION,
@@ -43,7 +44,7 @@ const SOFTWARE_JSON_LD = {
     "Multi-device pairing with per-account aggregation",
     "Dashboard, sessions, projects, achievements and yearly wrapped",
     "Windows tray companion plus a cross-platform local viewer (tokenusage start)",
-    "48 capture sources with model-level cost attribution",
+    "52 capture sources with model-level cost attribution",
     "Public SVG badge and login-free public usage page",
     "Self-hosted: every instance keeps its own Supabase data",
   ],
@@ -57,7 +58,7 @@ export default function HomePage() {
   return (
     <div className="flex min-h-screen flex-col">
       <script
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(SOFTWARE_JSON_LD) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(SOFTWARE_JSON_LD) }}
         type="application/ld+json"
       />
       <NavBar />

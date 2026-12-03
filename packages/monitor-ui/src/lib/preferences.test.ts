@@ -99,14 +99,18 @@ describe("card visibility", () => {
     const prefs = normalizePreferences({
       showSources: false,
       showHeatmap: true,
-      // The recent-sessions card retired with D11; the stored key is gone
-      // from the shape and must normalize away, not wedge the panel.
+      // Retired cards keep their stored keys in old profiles, but they must
+      // normalize away instead of wedging the settings dialog.
       showRecentSessions: "yes",
+      showLimits: true,
+      showContextHealth: true,
     });
 
     expect(prefs.showSources).toBe(false);
     expect(prefs.showHeatmap).toBe(true);
     expect("showRecentSessions" in prefs).toBe(false);
+    expect("showLimits" in prefs).toBe(false);
+    expect("showContextHealth" in prefs).toBe(false);
   });
 });
 

@@ -8,6 +8,7 @@ import {
   preflightResponse,
   readJsonBody,
 } from "@/lib/api/http";
+import { cleanupExpiredDeviceCodes } from "@/lib/api/device-code-cleanup";
 import { assertConfigured, insert } from "@/lib/api/supabase-rest";
 import { randomHex, randomUserCode } from "@/lib/device-codes";
 
@@ -24,6 +25,7 @@ export async function OPTIONS() {
 export async function POST(request: Request) {
   try {
     assertConfigured();
+    await cleanupExpiredDeviceCodes().catch(() => false);
     const body = (await readJsonBody(request)) as Record<string, unknown>;
     const clientInfo =
       typeof body.client_info === "string"

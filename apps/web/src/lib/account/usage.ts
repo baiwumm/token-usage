@@ -11,6 +11,8 @@
 // Costs are computed at read time by the shared pricing engine; stored row
 // costs stay 0 for queue rows.
 
+import type { RowFilter } from "./series";
+
 import {
   ACCOUNT_LEVEL_SOURCES,
   numberOr0,
@@ -20,6 +22,7 @@ import {
 } from "./series";
 
 import { ModelDisplayName, modelGroupKey } from "@/lib/model-names";
+import { canonicalSource } from "@/lib/sources";
 
 const TOKEN_KEYS = [
   "input_tokens",
@@ -435,6 +438,7 @@ export function buildDashboardPayload({
   timeZone,
   offsetMinutes,
   rangeKey,
+  filter = { sources: new Set<string>(), models: new Set<string>() },
 }: {
   user: { id: string; email?: string | null } | null;
   usage: {
@@ -447,10 +451,21 @@ export function buildDashboardPayload({
   timeZone: string | null;
   offsetMinutes: number | null;
   rangeKey: string;
+  filter?: RowFilter;
 }) {
   const fromMs = from ? Date.parse(from) : null;
   const toMs = to ? Date.parse(to) : null;
-  const rows = usage.canonicalRows.filter((row) => {
+  const filteredRows = usage.canonicalRows.filter((row) => {
+    if (
+      filter.sources.size > 0 &&
+      !filter.sources.has(canonicalSource(String(row.source || "")))
+    )
+      return false;
+    if (
+      filter.models.size > 0 &&
+      !filter.models.has(modelGroupKey(String(row.model || "")))
+    )
+      return false;
     const start = Date.parse(String(row.hour_start || ""));
 
     if (!Number.isFinite(start)) return false;
@@ -460,11 +475,24 @@ export function buildDashboardPayload({
     return true;
   });
 
-  const selected = summarizeRows(rows, { timeZone, offsetMinutes });
-  const allTime = summarizeRows(usage.canonicalRows, {
-    timeZone,
-    offsetMinutes,
-  });
+  const selected = summarizeRows(filteredRows, { timeZone, offsetMinutes });
+  const allTime = summarizeRows(
+    usage.canonicalRows.filter((row) => {
+      if (
+        filter.sources.size > 0 &&
+        !filter.sources.has(canonicalSource(String(row.source || "")))
+      )
+        return false;
+      if (
+        filter.models.size > 0 &&
+        !filter.models.has(modelGroupKey(String(row.model || "")))
+      )
+        return false;
+
+      return true;
+    }),
+    { timeZone, offsetMinutes },
+  );
   const devices = buildDeviceList(
     usage.deviceRows,
     usage.tokenRows,

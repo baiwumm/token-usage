@@ -128,8 +128,15 @@ async function* physicalJsonlRecords(input, {
   }
 }
 
+async function* physicalJsonlLines(input, options = {}) {
+  for await (const record of physicalJsonlRecords(input, options)) {
+    if (record.line !== null) yield record.line;
+  }
+}
+
 module.exports = {
   PhysicalJsonlLimitError,
   decodePhysicalLine,
+  physicalJsonlLines,
   physicalJsonlRecords,
 };

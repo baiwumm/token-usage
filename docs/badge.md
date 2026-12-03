@@ -164,7 +164,7 @@ HTML、JSON）永不包含 session 明细、提示词、正文、绝对路径、
 | 情形 | 状态 | 响应体 |
 |---|---|---|
 | 缺 `token` / 格式非法 | `400` | `{"error":"bad request"}` |
-| 令牌查无 / 已吊销 / `enabled=false` | `404` | `{"error":"badge unavailable"}` |
+| 令牌查无 / 已吊销 / `page_enabled !== true` | `404` | `{"error":"badge unavailable"}` |
 | `POST`/`PUT`/`DELETE` | `405` | `{"error":"Method not allowed"}` |
 | 未预期异常 | `500` | `{"error":"Internal Server Error"}` |
 
@@ -239,6 +239,11 @@ alter table public.token_public_badges
   add constraint token_public_badges_label_check
   check (char_length(label) <= 20);
 
+-- 20261202000001_badge_label_unique.sql（幂等，审计 T4.2）
+create unique index if not exists token_public_badges_user_label_unique
+  on public.token_public_badges (user_id, lower(btrim(label)))
+  where btrim(label) <> '';
+
 -- 20261114000002_token_public_badge_settings_page_entry.sql（幂等，操作者拍板）
 alter table public.token_public_badge_settings
   add column if not exists page_token text
@@ -268,10 +273,11 @@ alter table public.token_public_badge_settings
   经设置页新增/编辑共用弹窗设置；`POST` 缺失或空 label → `400 {error:"Label required"}` /
   `{error:"Invalid label"}`，`PATCH` 空 label → `400 {error:"Invalid label"}`；
   历史空名行（服务端默认 `''`）在列表中显示「未命名徽章」兜底
-- **名称判重（2026-11-14）**：每个用户内唯一，trim 后大小写不敏感比较、排除自身、
-  已吊销行也计入；命中 → `409 {error:"Label already exists"}`。弹窗先用本地列表即时
-  判重，服务端同步镜像校验，409 回显为弹窗内联错误；不设 DB 唯一索引（写入路径唯一，
-  应用层校验足够，且避免卡死历史空名行）
+- **名称判重（2026-11-14；2026-12-02 加固）**：每个用户内唯一，trim 后大小写不敏感比较、
+  排除自身、已吊销行也计入；命中 → `409 {error:"Label already exists"}`。弹窗先用本地列表
+  即时判重，服务端同步镜像校验；`20261202000001_badge_label_unique.sql` 另建
+  `(user_id, lower(btrim(label)))` 部分唯一索引（`where btrim(label) <> ''`）封住并发写入
+  竞态，历史空名行不受影响。应用层捕获唯一冲突并返回同一稳定 409，不泄漏约束名。
 - `page_enabled`（默认 true，2026-11-14）是公开页自己的开关——关闭时
   `/u/` 404，开启时正常访问；徽章总开关 `enabled` 只影响徽章图片（§2.3），不触及页面；
   `page_token` 是每用户一份公开页的唯一钥匙（§3.2），settings 行创建时生成，迁移前的
@@ -551,7 +557,7 @@ export interface RenderOptions { style: BadgeStyle; theme: BadgeTheme }
 - 路由 `apps/web/src/app/u/[token]/page.tsx`（动态段独占整段）；无 AppShell
   （与 `/login` 同类）；metadata：标题 = `displayName + " · Token Usage"`，
   `robots: noindex`（**保持**，不做 SEO 收录）
-- 令牌查无、已吊销（`revoked_at` 非空）或 `enabled=false` → `notFound()`（404）；三者表现
+- 令牌查无或 `page_enabled !== true` → `notFound()`（404）；两者表现
   一致，不暴露链接是否曾经存在。`findBadgeOwner` 由 `/api/badge` 与本页共用，
   `generateMetadata` 与页面经 React `cache` 共享一次查找
 - 页面 SSR service-role 直出（`PublicPageData`，§4.7），不走 `/api/app`；正文不渲染令牌，
@@ -593,6 +599,9 @@ export interface RenderOptions { style: BadgeStyle; theme: BadgeTheme }
   构成）、时区脚注与图例全部沿用仪表盘实现，不再有公开页自有的纯 CSS grid。
 - **窗口**：近一年 52 周（`lib/public-page/data.ts` 的 `buildHeatmap` 按所有者时区取 52 周
   日桶，Mon-start），与仪表盘一致；不铺开全历史，也无年份切换器或任何范围控件。
+- **响应式**：`/u/<token>` 内容列宽 944px，公开页传 `minCellSize={12}`（944px 下实取
+  13px 格），保证 53 个 Mon-start 周列 / 364 个日桶全量显示；更窄视口仍按共享逻辑裁周。
+  月份标尺按 Mon-start 周列锚定，标签落在包含月初的那一列。
 - **交互**：不传 `onDaySelect`，格子不可点击、不下钻；不可点击格子同样有
   `hover:scale-110`；数字随访客偏好走 `HeatmapCard` 默认的 `useFormat`。
 - 原「编年式分年 / 全历史分位数分档 / 窄屏月格 / 原生 title tooltip」等公开页自有的热力图

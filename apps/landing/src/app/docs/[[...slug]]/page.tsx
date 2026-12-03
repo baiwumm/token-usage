@@ -9,6 +9,7 @@ import {
 import { notFound } from "next/navigation";
 
 import { getMDXComponents } from "@/mdx-components";
+import { serializeJsonLd } from "@/lib/json-ld";
 import {
   docsPageUrl,
   SITE_NAME,
@@ -94,7 +95,7 @@ export default async function Page(props: {
   return (
     <>
       <script
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
         type="application/ld+json"
       />
       <DocsPage toc={page.data.toc}>

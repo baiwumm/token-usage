@@ -4,15 +4,17 @@
 // against the hourly rows the cloud holds for THIS device.
 //
 // Baseline definition (AGENTS hard rule 8): the whole of queue.jsonl, last
-// write wins per (hour_start, source, model) — the same rows `sync`/`upload`
-// would send, read through the same normalize + sanitize pipeline
+// write wins per (hour_start, source, model, project_key) — the same rows
+// `sync`/`upload` would send, read through the same normalize + sanitize pipeline
 // (lib/queue-row-normalize.js, lib/ingest-sanitize.js). Server side is
 // docs/cli-contract.md §2.13: per-device, verbatim rows, no account-level
 // dedup and no derived cost.
 //
-// Read-only on both sides: nothing uploads, the queue is never rewritten and
-// queue.state.json (the upload offset) is not touched. Drift is reported per
-// key and exits 1 so a script can gate on it:
+// Read-only by default: nothing uploads, the queue is never rewritten and
+// queue.state.json (the upload offset) is not touched. `--fix` adds an explicit
+// preview → confirmation → last-wins upsert path for this device only; it uses
+// the existing ingest contract and still never rewrites the local queue.
+// Drift is reported per key and exits 1 so a script can gate on it:
 //
 //   missing_on_server  local bucket the cloud never stored (blocked upload)
 //   server_only        cloud row without a local counterpart (pruned queue, or
@@ -27,14 +29,17 @@
 // Known residual: ingest dedupes a REPLAYED duplicate inside one request by
 // taking the larger total_tokens, so a queue that carried the same key twice
 // with a shrinking total could keep a stale cloud value. Such keys surface as
-// `mismatch` for a human to judge — the command never writes.
+// `mismatch` for a human to judge — the default command never writes.
 
+const crypto = require("node:crypto");
 const os = require("node:os");
 const path = require("node:path");
 const fs = require("node:fs/promises");
+const readline = require("node:readline");
 
 const { resolveTrackerPaths } = require("../lib/tracker-paths");
-const { readJson } = require("../lib/fs");
+const { openLock, readJson } = require("../lib/fs");
+const { cloudUsageResetBlocksUpload } = require("../lib/cloud-usage-reset");
 const { resolveRuntimeConfig, assertInsforgeRuntime } = require("../lib/runtime-config");
 const { functionUrlFor, fetchFunctionResponse } = require("../lib/function-url");
 const { iterateQueueLines } = require("../lib/upload-queue");
@@ -46,6 +51,7 @@ const { UsageError, unknownOptionError } = require("../lib/cli-errors");
 const { buildDeviceIdentity } = require("../lib/device-identity");
 
 const RECONCILE_SLUG = "token-usage-reconcile";
+const INGEST_SLUG = "token-usage-ingest";
 const DAY_MS = 86_400_000;
 // Mirrors the server clamp (§2.13) so the local window can never be wider than
 // what the cloud is willing to return in one paged scan.
@@ -58,6 +64,8 @@ const MAX_LIMIT = 2000;
 // limit combination is wrong, not that the data is that big.
 const MAX_PAGES = 1000;
 const TEXT_DRIFT_LIMIT = 25;
+const MAX_FIX_BATCH_ROWS = 500;
+const MAX_FIX_BATCH_BYTES = 512 * 1024;
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -73,10 +81,12 @@ function readValue(argv, index, flag) {
 }
 
 function parseArgs(argv = []) {
-  const out = { days: null, from: null, to: null, limit: null, json: false };
+  const out = { days: null, from: null, to: null, limit: null, json: false, fix: false, yes: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--json") out.json = true;
+    else if (a === "--fix") out.fix = true;
+    else if (a === "--yes") out.yes = true;
     else if (a === "--days") {
       out.days = readValue(argv, i, "--days");
       i += 1;
@@ -90,6 +100,12 @@ function parseArgs(argv = []) {
       out.limit = readValue(argv, i, "--limit");
       i += 1;
     } else throw unknownOptionError(a, "reconcile");
+  }
+  if (out.yes && !out.fix) {
+    throw new UsageError("--yes requires --fix", {
+      code: "USAGE_ERROR",
+      hint: "Run `tokenusage reconcile --fix --yes` to apply the previewed calibration.",
+    });
   }
   return out;
 }
@@ -349,6 +365,22 @@ function describeRow(row) {
   return out;
 }
 
+function projectKeyFromBucketKey(key) {
+  try {
+    const value = JSON.parse(key);
+    return Array.isArray(value) && typeof value[3] === "string" ? value[3] : "";
+  } catch {
+    return "";
+  }
+}
+
+function isWithdrawnRow(row) {
+  return COMPARED_COLUMNS.every((column) => {
+    const value = columnValue(row, column);
+    return value == null || round6(Number(value)) === 0;
+  });
+}
+
 function compareBuckets({ local, server, pending = new Set() }) {
   const missingOnServer = [];
   const mismatches = [];
@@ -357,7 +389,12 @@ function compareBuckets({ local, server, pending = new Set() }) {
 
   for (const [key, localRow] of local) {
     const hourStart = new Date(Date.parse(localRow.hour_start)).toISOString();
-    const base = { hour_start: hourStart, source: localRow.source, model: localRow.model };
+    const base = {
+      hour_start: hourStart,
+      source: localRow.source,
+      model: localRow.model,
+      project_key: projectKeyFromBucketKey(key),
+    };
     const serverRow = server.get(key);
     if (pending.has(key)) {
       pendingUpload.push({
@@ -385,11 +422,12 @@ function compareBuckets({ local, server, pending = new Set() }) {
   }
 
   for (const [key, serverRow] of server) {
-    if (local.has(key)) continue;
+    if (local.has(key) || isWithdrawnRow(serverRow)) continue;
     serverOnly.push({
       hour_start: new Date(Date.parse(String(serverRow.hour_start))).toISOString(),
       source: String(serverRow.source),
       model: String(serverRow.model),
+      project_key: projectKeyFromBucketKey(key),
       local: null,
       server: describeRow(serverRow),
     });
@@ -400,7 +438,8 @@ function compareBuckets({ local, server, pending = new Set() }) {
       (a, b) =>
         a.hour_start.localeCompare(b.hour_start) ||
         a.source.localeCompare(b.source) ||
-        a.model.localeCompare(b.model),
+        a.model.localeCompare(b.model) ||
+        (a.project_key || "").localeCompare(b.project_key || ""),
     );
 
   return {
@@ -419,7 +458,8 @@ function compareBuckets({ local, server, pending = new Set() }) {
 }
 
 function describeEntry(entry, isMismatch = false) {
-  const head = `${entry.hour_start}  ${entry.source}  ${entry.model}`;
+  const project = entry.project_key ? `  [${entry.project_key}]` : "";
+  const head = `${entry.hour_start}  ${entry.source}  ${entry.model}${project}`;
   if (isMismatch) {
     const parts = entry.fields.map((field) =>
       `${field} local ${entry.local[field] === null ? "null" : entry.local[field]} → cloud ${entry.server[field] === null ? "null" : entry.server[field]}`,
@@ -444,6 +484,17 @@ function renderText(summary) {
     `Local device:  ${summary.device_name || "unknown machine"}${summary.machine_id ? ` (machine ${summary.machine_id.slice(0, 8)})` : ""}`,
     `Cloud device:   ${summary.device_id || "unknown"} — ${summary.cloud_buckets.toLocaleString("en-US")} row(s) in ${summary.pages} page(s)`,
   ].filter(Boolean);
+
+  if (summary.fix?.status === "not_needed") {
+    lines.push("Fix: not needed — no drifted rows to calibrate.");
+  } else if (summary.fix?.status === "cancelled") {
+    lines.push("Fix cancelled — no rows were uploaded.");
+  } else if (summary.fix?.status === "applied" || summary.fix?.status === "partial") {
+    lines.push(
+      `Fix ${summary.fix.status}: ${summary.fix.uploaded.rows} row(s) sent in ${summary.fix.uploaded.batches} batch(s); ` +
+        `${summary.drifted} drifted key(s) remain.`,
+    );
+  }
 
   if (summary.drifted === 0) {
     lines.push(
@@ -485,11 +536,249 @@ function renderText(summary) {
       `Note: ${pendingCount.toLocaleString("en-US")} local key(s) are still pending upload and were left out of the drift count.`,
     );
   }
-  lines.push(
-    "Hint: `tokenusage upload` pushes pending local buckets; `server_only` keys mean the",
-    "cloud holds rows this queue no longer contains. This command never writes.",
-  );
+  if (summary.fix?.status === "preview") {
+    lines.push(
+      `Fix preview: ${summary.fix.planned.total} row(s) — ` +
+        `${summary.fix.planned.missing_on_server} upload, ${summary.fix.planned.mismatch} overwrite, ` +
+        `${summary.fix.planned.server_only} zero-row withdrawal.`,
+      "Only this device's rows in the window are affected; queue.jsonl and queue.state.json stay untouched.",
+    );
+  } else if (!summary.fix?.status) {
+    lines.push(
+      "Hint: `tokenusage upload` pushes pending local buckets; `server_only` keys mean the",
+      "cloud holds rows this queue no longer contains. This command never writes.",
+    );
+  }
   return `${lines.join("\n")}\n`;
+}
+
+function entryKey(entry) {
+  return bucketKey(
+    Date.parse(entry.hour_start),
+    entry.source,
+    entry.model,
+    entry.project_key || "",
+  );
+}
+
+function zeroBucketForEntry(entry) {
+  const row = {
+    hour_start: entry.hour_start,
+    source: entry.source,
+    model: entry.model,
+    ...Object.fromEntries(TOKEN_COLUMNS.map((column) => [column, 0])),
+    billable_total_tokens: 0,
+    conversations: 0,
+    credits: 0,
+    total_cost_usd: 0,
+  };
+  if (entry.project_key) row.project_key = entry.project_key;
+  return sanitizeBucketForUpload(row);
+}
+
+function buildFixPlan({ local, compared }) {
+  const plan = [];
+  const addLocalRow = (entry, reason) => {
+    const key = entryKey(entry);
+    const row = local.get(key);
+    const sanitized = row ? sanitizeBucketForUpload(row) : null;
+    if (!sanitized) {
+      throw new UsageError("The local baseline changed while preparing the fix.", {
+        code: "RECONCILE_CHANGED",
+        hint: "Re-run `tokenusage reconcile --fix` to preview the current drift.",
+      });
+    }
+    if (entry.project_key) sanitized.project_key = entry.project_key;
+    else delete sanitized.project_key;
+    plan.push({ action: "upsert", reason, key, row: sanitized });
+  };
+
+  for (const entry of compared.missing_on_server) addLocalRow(entry, "missing_on_server");
+  for (const entry of compared.mismatch) addLocalRow(entry, "mismatch");
+  for (const entry of compared.server_only) {
+    const key = entryKey(entry);
+    const row = zeroBucketForEntry(entry);
+    if (!row) {
+      throw new UsageError("A server-only row could not be converted to a zero withdrawal.", {
+        code: "RECONCILE_INVALID_PLAN",
+      });
+    }
+    plan.push({ action: "withdraw", key, row });
+  }
+  plan.sort((a, b) => a.key.localeCompare(b.key));
+  return plan;
+}
+
+function fixPlanCounts(plan) {
+  return {
+    missing_on_server: plan.filter((item) => item.reason === "missing_on_server").length,
+    mismatch: plan.filter((item) => item.reason === "mismatch").length,
+    server_only: plan.filter((item) => item.action === "withdraw").length,
+    total: plan.length,
+  };
+}
+
+function fixFingerprint(compared, plan) {
+  return JSON.stringify({
+    missing_on_server: compared.missing_on_server,
+    mismatch: compared.mismatch,
+    server_only: compared.server_only,
+    pending: compared.pending,
+    plan: plan.map(({ action, reason, key, row }) => ({ action, reason, key, row })),
+  });
+}
+
+function isConfirmedIngestResponse(data) {
+  const isCount = (value) =>
+    (typeof value === "number" || typeof value === "string") &&
+    value !== "" &&
+    Number.isFinite(Number(value));
+  return Boolean(data) && typeof data === "object" && !Array.isArray(data) &&
+    isCount(data.inserted) && isCount(data.skipped);
+}
+
+async function uploadFixPlan({ plan, baseUrl, anonKey, deviceToken, timeoutMs, fetchImpl }) {
+  if (plan.length === 0) return { rows: 0, batches: 0, inserted: 0, skipped: 0, upload_id: null };
+  const uploadId = crypto.randomUUID();
+  let inserted = 0;
+  let skipped = 0;
+  let batches = 0;
+  let batch = [];
+  let batchBytes = 0;
+
+  const flush = async () => {
+    if (batch.length === 0) return;
+    const headers = {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      Authorization: `Bearer ${deviceToken}`,
+    };
+    if (anonKey) headers.apikey = anonKey;
+    const res = await fetchFunctionResponse(
+      functionUrlFor(baseUrl, INGEST_SLUG),
+      {
+        method: "POST",
+        headers,
+        ...(timeoutMs > 0 ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
+        body: JSON.stringify({ upload_id: uploadId, hourly: batch }),
+      },
+      fetchImpl,
+    );
+    const text = await res.text();
+    let data = {};
+    try { data = JSON.parse(text); } catch { data = {}; }
+    if (res.status === 401) {
+      throw new UsageError("The backend rejected this device token.", {
+        code: "CLOUD_DEVICE_TOKEN_REJECTED",
+        hint: "Re-pair this machine with `tokenusage device-login`, then retry.",
+      });
+    }
+    if (res.status === 403) {
+      throw new UsageError("The backend refused this calibration upload.", {
+        code: "CLOUD_UPLOAD_FORBIDDEN",
+        hint: "The device may be revoked or the instance may be read-only.",
+      });
+    }
+    if (!res.ok) {
+      throw Object.assign(new Error(`reconcile fix failed (HTTP ${res.status}): ${text.slice(0, 300)}`), {
+        status: res.status,
+        code: "CLOUD_UPLOAD_FAILED",
+      });
+    }
+    if (!isConfirmedIngestResponse(data)) {
+      throw Object.assign(new Error(`Unconfirmed reconcile fix response (HTTP ${res.status})`), {
+        status: res.status,
+        code: "CLOUD_UPLOAD_UNCONFIRMED",
+      });
+    }
+    inserted += Number(data.inserted) || 0;
+    skipped += Number(data.skipped) || 0;
+    batches += 1;
+    batch = [];
+    batchBytes = 0;
+  };
+
+  for (const item of plan) {
+    const rowBytes = Buffer.byteLength(JSON.stringify(item.row), "utf8");
+    if (rowBytes > MAX_FIX_BATCH_BYTES) {
+      throw new UsageError("A reconciliation row exceeds the safe upload batch size.", {
+        code: "RECONCILE_ROW_TOO_LARGE",
+      });
+    }
+    if (batch.length > 0 && (batch.length >= MAX_FIX_BATCH_ROWS || batchBytes + rowBytes > MAX_FIX_BATCH_BYTES)) {
+      await flush();
+    }
+    batch.push(item.row);
+    batchBytes += rowBytes;
+  }
+  await flush();
+  return { rows: plan.length, batches, inserted, skipped, upload_id: uploadId };
+}
+
+async function confirmFix(message, { isInteractive = process.stdin.isTTY } = {}) {
+  if (!isInteractive) {
+    throw new UsageError("Reconciliation fixes require interactive confirmation.", {
+      code: "CONFIRMATION_REQUIRED",
+      hint: "Re-run with `--yes` only after reviewing the preview.",
+    });
+  }
+  const rl = readline.createInterface({ input: process.stdin, output: process.stderr, terminal: true });
+  try {
+    return await new Promise((resolve) => {
+      rl.question(`${message} [y/N] `, (answer) => resolve(/^(y|yes)$/i.test(String(answer).trim())));
+    });
+  } finally {
+    rl.close();
+  }
+}
+
+async function readReconcileState({ trackerDir, queuePath, window, from, to, limit, runtime, fetchImpl }) {
+  const local = await readLocalBaseline({ queuePath, fromMs: window.fromMs, toMs: window.toMs });
+  const queueState = (await readJson(path.join(trackerDir, "queue.state.json"))) || {};
+  const uploadOffset = Number.isFinite(Number(queueState.offset)) ? Math.max(0, Number(queueState.offset)) : 0;
+  const pending = await readPendingBuckets({
+    queuePath,
+    offset: uploadOffset,
+    fromMs: window.fromMs,
+    toMs: window.toMs,
+  });
+  const { buckets: server, deviceId, pages } = await fetchServerBuckets({
+    baseUrl: runtime.baseUrl,
+    anonKey: runtime.anonKey,
+    deviceToken: runtime.deviceToken,
+    from,
+    to,
+    limit,
+    timeoutMs: runtime.httpTimeoutMs,
+    fetchImpl,
+  });
+  const compared = compareBuckets({ local, server, pending: new Set(pending.keys()) });
+  return { local, pending, server, deviceId, pages, uploadOffset, compared };
+}
+
+function buildSummary({ state, from, to, window, deviceIdentity }) {
+  const { local, server, deviceId, pages, uploadOffset, compared } = state;
+  return {
+    status: compared.drifted === 0 ? "ok" : "drift",
+    from,
+    to,
+    clamped: window.clamped,
+    device_id: deviceId,
+    device_name: deviceIdentity.name,
+    machine_id: deviceIdentity.machine_id,
+    local_buckets: local.size,
+    cloud_buckets: server.size,
+    pages,
+    upload_offset: uploadOffset,
+    counts: compared.counts,
+    drifted: compared.drifted,
+    drift: {
+      missing_on_server: compared.missing_on_server,
+      server_only: compared.server_only,
+      mismatch: compared.mismatch,
+    },
+    pending: compared.pending,
+  };
 }
 
 async function cmdReconcile(argv = [], options = {}) {
@@ -516,59 +805,132 @@ async function cmdReconcile(argv = [], options = {}) {
     });
   }
 
-  const local = await readLocalBaseline({ queuePath, fromMs: window.fromMs, toMs: window.toMs });
-  // Rows past queue.state.json's offset have not been uploaded: their keys are
-  // pending (not drift), because the cloud can only hold the previous value.
-  const queueState = (await readJson(path.join(trackerDir, "queue.state.json"))) || {};
-  const uploadOffset = Number.isFinite(Number(queueState.offset)) ? Math.max(0, Number(queueState.offset)) : 0;
-  const pending = await readPendingBuckets({
+  const state = await readReconcileState({
+    trackerDir,
     queuePath,
-    offset: uploadOffset,
-    fromMs: window.fromMs,
-    toMs: window.toMs,
-  });
-  const { buckets: server, deviceId, pages } = await fetchServerBuckets({
-    baseUrl: runtime.baseUrl,
-    anonKey: runtime.anonKey,
-    deviceToken: runtime.deviceToken,
+    window,
     from,
     to,
     limit,
-    timeoutMs: runtime.httpTimeoutMs,
+    runtime,
     fetchImpl,
   });
-  const compared = compareBuckets({ local, server, pending: new Set(pending.keys()) });
+  const summary = buildSummary({ state, from, to, window, deviceIdentity });
 
-  const summary = {
-    status: compared.drifted === 0 ? "ok" : "drift",
-    from,
-    to,
-    clamped: window.clamped,
-    device_id: deviceId,
-    device_name: deviceIdentity.name,
-    machine_id: deviceIdentity.machine_id,
-    local_buckets: local.size,
-    cloud_buckets: server.size,
-    pages,
-    upload_offset: uploadOffset,
-    counts: compared.counts,
-    drifted: compared.drifted,
-    drift: {
-      missing_on_server: compared.missing_on_server,
-      server_only: compared.server_only,
-      mismatch: compared.mismatch,
-    },
-    pending: compared.pending,
+  // Output seams: tests render without hijacking process.stdout (which would
+  // swallow the node test runner's own protocol writes). JSON previews go to
+  // stderr so stdout remains a single machine-readable final document.
+  const write = options.output || ((text) => process.stdout.write(text));
+  const errorWrite = options.errorOutput || ((text) => process.stderr.write(text));
+  const emit = (value) => {
+    if (opts.json) write(`${JSON.stringify(value, null, 2)}\n`);
+    else write(renderText(value));
   };
 
-  // Output seam: tests render without hijacking process.stdout (which would
-  // swallow the node test runner's own protocol writes).
-  const write = options.output || ((text) => process.stdout.write(text));
-  if (opts.json) write(`${JSON.stringify(summary, null, 2)}\n`);
+  if (!opts.fix) {
+    emit(summary);
+    if (summary.drifted > 0) process.exitCode = 1;
+    return summary;
+  }
+
+  if (state.compared.drifted === 0) {
+    summary.fix = {
+      status: "not_needed",
+      planned: fixPlanCounts([]),
+      uploaded: { rows: 0, batches: 0, inserted: 0, skipped: 0, upload_id: null },
+    };
+    emit(summary);
+    return summary;
+  }
+
+  const plan = buildFixPlan({ local: state.local, compared: state.compared });
+  summary.fix = { status: "preview", planned: fixPlanCounts(plan) };
+  if (opts.json) errorWrite(`${JSON.stringify({ fix_preview: summary }, null, 2)}\n`);
   else write(renderText(summary));
 
-  if (compared.drifted > 0) process.exitCode = 1;
-  return summary;
+  const confirm = options.confirm || ((message) => confirmFix(message, {
+    isInteractive: options.isInteractive ?? process.stdin.isTTY,
+  }));
+  const approved = opts.yes || Boolean(await confirm(
+    `Apply ${plan.length} reconciliation row(s) to cloud device ${summary.device_id || "unknown"}?`,
+  ));
+  if (!approved) {
+    summary.fix = { status: "cancelled", planned: fixPlanCounts(plan) };
+    emit(summary);
+    process.exitCode = 1;
+    return summary;
+  }
+
+  if (cloudUsageResetBlocksUpload(trackerDir, {
+    ownerId: process.env.TOKENUSAGE_CLOUD_OWNER_ID,
+    baseUrl: runtime.baseUrl || process.env.TOKENUSAGE_INSFORGE_BASE_URL,
+    deviceId: process.env.TOKENUSAGE_CLOUD_DEVICE_ID,
+  })) {
+    throw new UsageError("Uploads are blocked by a pending cloud usage reset.", {
+      code: "CLOUD_USAGE_RESET_PENDING",
+      hint: "Finish the reset from the dashboard, then retry.",
+    });
+  }
+
+  const lock = await openLock(path.join(trackerDir, "sync.lock"), { quietIfLocked: true });
+  if (!lock) {
+    throw new UsageError("Another sync is still running; no reconciliation rows were uploaded.", {
+      code: "SYNC_BUSY",
+    });
+  }
+
+  let finalSummary;
+  try {
+    const freshState = await readReconcileState({
+      trackerDir,
+      queuePath,
+      window,
+      from,
+      to,
+      limit,
+      runtime,
+      fetchImpl,
+    });
+    const freshPlan = buildFixPlan({ local: freshState.local, compared: freshState.compared });
+    if (fixFingerprint(state.compared, plan) !== fixFingerprint(freshState.compared, freshPlan)) {
+      throw new UsageError("The local queue or cloud rows changed after the preview; nothing was uploaded.", {
+        code: "RECONCILE_CHANGED",
+        hint: "Re-run `tokenusage reconcile --fix` to preview the current drift.",
+      });
+    }
+
+    const uploaded = await uploadFixPlan({
+      plan: freshPlan,
+      baseUrl: runtime.baseUrl,
+      anonKey: runtime.anonKey,
+      deviceToken: runtime.deviceToken,
+      timeoutMs: runtime.httpTimeoutMs,
+      fetchImpl,
+    });
+    const finalState = await readReconcileState({
+      trackerDir,
+      queuePath,
+      window,
+      from,
+      to,
+      limit,
+      runtime,
+      fetchImpl,
+    });
+    finalSummary = buildSummary({ state: finalState, from, to, window, deviceIdentity });
+    finalSummary.fix = {
+      status: finalSummary.drifted === 0 ? "applied" : "partial",
+      planned: fixPlanCounts(freshPlan),
+      uploaded,
+    };
+  } finally {
+    await lock.release();
+  }
+
+  emit(finalSummary);
+  if (finalSummary.drifted > 0) process.exitCode = 1;
+  else process.exitCode = 0;
+  return finalSummary;
 }
 
 module.exports = {

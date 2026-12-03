@@ -74,4 +74,30 @@ describe("computeRowCost overlay invalidation", () => {
     expect(pricey).toHaveBeenCalledTimes(1);
     expect(cheap).toHaveBeenCalledTimes(1);
   });
+
+  it("prices step-5 without double-billing reasoning for stepcode", () => {
+    const withReasoning = computeRowCost({
+      source: "stepcode",
+      model: "step-5",
+      input_tokens: 1_000_000,
+      cached_input_tokens: 2_000_000,
+      cache_creation_input_tokens: 0,
+      output_tokens: 100_000,
+      reasoning_output_tokens: 80_000,
+      total_tokens: 3_100_000,
+    });
+    const withoutReasoning = computeRowCost({
+      source: "stepcode",
+      model: "step-5",
+      input_tokens: 1_000_000,
+      cached_input_tokens: 2_000_000,
+      cache_creation_input_tokens: 0,
+      output_tokens: 100_000,
+      reasoning_output_tokens: 0,
+      total_tokens: 3_100_000,
+    });
+
+    expect(withReasoning).toBeCloseTo(1 + 0.2 + 0.27, 10);
+    expect(withReasoning).toBe(withoutReasoning);
+  });
 });

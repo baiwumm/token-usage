@@ -13,6 +13,7 @@ import { resolvePrincipal } from "@/lib/api/principal";
 import { withNegotiationCache } from "@/lib/api/account-series-router";
 import { loadAccountUsage } from "@/lib/api/account-data";
 import { buildDashboardPayload } from "@/lib/account/usage";
+import { parseRowFilter } from "@/lib/account/series";
 
 export const dynamic = "force-dynamic";
 
@@ -82,6 +83,7 @@ export async function GET(request: Request) {
         timeZone,
         offsetMinutes,
         rangeKey,
+        filter: parseRowFilter(url.searchParams),
       });
 
       return jsonResponse(200, payload);

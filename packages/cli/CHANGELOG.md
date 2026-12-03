@@ -6,6 +6,69 @@
 > 0.4.x 之前的条目为压缩摘要；细节与当时的验收记录见 `docs/cli-release.md`
 > 与 `docs/archive/`。
 
+## 0.10.0
+
+2026-12-02。新来源 + 本机诊断 + 一轮安全稳定收口，来源总数 52。零契约变更
+（`docs/cli-contract.md` 的路径、字段与错误码未动），服务端无需同步升级。
+
+- **新来源 4 个（来源总数 52 = 49 本地 + 3 账户级）**：
+  - `qwen`：读 `~/.qwen/projects/**/chats/*.jsonl`，cached input 按子集口径、thoughts
+    单独结算；
+  - `amp`：按 thread JSON 采集，优先 `usageLedger.events`、缺失时回退 assistant
+    message usage，支持 `AMP_DATA_DIR` / `TOKENUSAGE_AMP_HOME`；
+  - `warp`：只读 Warp Agent SQLite（`WARP_DB_PATH` 或 macOS / Windows / Linux 常见
+    路径），按 conversation id 做累计差值修正；
+  - `stepcode`：读 `~/.stepcode/agent/sessions/**/*.jsonl`，复用 omp-like 增量解析与
+    项目归因，reasoning 归入 output 不双计，无模型的 compaction 行跳过；三端同步
+    step-5 定价（$1.00 / $2.70 / $0.10 per MTok，cache_write = input）。
+
+  四个来源均已接入 sync / init / status、Web 与 monitor-ui 的 label / logo 与品牌资产。
+- **`tokenusage wrapped`**：终端版年度用量回顾，复用本地会话分析 sidecar 输出年度总量、
+  来源 / 模型榜单、月度趋势与最忙日；支持 text / json、年份选择与原子文件导出，只含
+  元数据（不返回提示词、正文、文件内容或绝对路径）。
+- **`reconcile --fix`**：安全校准路径——先预览漂移，`--yes` 二次确认后按设备令牌补传 /
+  覆盖 / 零行撤回；写入前持 `sync.lock` 重读两端，写入后重新对账；队列与上传 offset
+  不变，`--fix` 缺失时行为与旧版逐字一致。
+- **`doctor --context-health`**：opt-in 只读诊断，测量 `CLAUDE.md` / `AGENTS.md` /
+  `SKILL.md` / MCP 配置的固定 token 开销；只返回路径、字节数与估算值，不返回正文、
+  不写队列、不上传，扫描有文件数与字节预算并报告截断。
+- **解析器拆分（无行为变化）**：Command Code 解析器迁入 `src/parsers/command-code.js`，
+  JSONL 读取统一走 `physicalJsonlLines` / `physicalJsonlRecords`（`maxRecordBytes`
+  32 MiB，坏行跳过语义一致），移除残留 readline 与 Kiro JSONL 同步整读。
+- **安全**：
+  - zstd 解压上限前置到解码器（超限在分配前拒绝）：Zed BLOB 32 MiB、DSH 逐帧按剩余
+    预算、Codex `.zst` 归档补 64 MiB 输入侧封顶；缺省 content-size 的损坏帧不再打穿
+    sync 进程。
+  - 本地查看器 `/api/cli` 逐命令限定 flag 形态（与桌面端 Rust 表同源），控制字符检查
+    扩到 C0/C1 全段，子进程并发上限 2（超限 429 busy）。
+  - tracker 桥接读取收紧为精确文件白名单（`queue.jsonl` / `session.queue.jsonl` /
+    `queue.state.json` / `pause.flag.json` / `project.repos.state.json` / `logs/sync.log`），
+    `config.json`、设备令牌等机密文件不再可经 webview 或查看器读走。
+  - `config.json` 新建即 0600；machine-id 新铸写入接入 `config.json.lock` 完整串行化，
+    锁内发现并发新铸 id 时收编而非覆盖。
+  - 定价 overlay：`{overlay: null}` 合法缓存命中（无覆盖表实例不再每次 sync 外联）、
+    两处缓存写盘改原子写、`__proto__` 键加固、LiteLLM 负价不入缓存且空表不覆盖磁盘缓存。
+  - 调度器转义：systemd `ExecStart` 路径加单引号（`$HOME` 含空格不再被切碎），Windows
+    VBS 模板双引号翻倍、含换行路径直接拒绝。
+  - 查看器 409/退出/安全头：并发 `device-login start` 回 409、Ctrl+C 取消配对子进程并
+    `closeAllConnections`、补 `Referrer-Policy: no-referrer` / `nosniff` / `X-Frame-Options`、
+    跨源 POST 一律 403。
+- **稳定**：
+  - 队列排空四项——8 MiB 单行上限走 skip-scan（无 LF 巨行不再 O(N²) 撑爆内存）、
+    批次去重键改 JSON（model / project 含 `|` 不再碰撞丢行）、`queue.state.json` 的
+    NaN / 垃圾 offset 归零且队列截断时重置游标（不再永久卡死）、HTTP 413 先折半 limit
+    重试同一 offset 再进隔离路径。
+  - `sqlite-reader` 命中自身安全边界（30s 超时 / 50 MiB stdout）不再回退进程内
+    `node:sqlite`，并补 `PRAGMA busy_timeout = 5000`。
+  - 解析器时间戳统一走 `safeIsoString`，单条越界值不再让整源扫描中止、游标不落盘；
+    `parseClaudeFile` 补齐尾行提交纪律，无尾换行文件不再每次全量重扫。
+  - `prepublishOnly` 前置 `scripts/check-publish-vendor.js`：缺 `vendor/monitor-ui` 入口的
+    残包不再可发布（`tokenusage start` 不会装上就报 assets missing）。
+
+升级说明：`npm i -g tokenusage-cli@0.10.0`（Volta 机器用 `volta install`）后跑一次
+`tokenusage init --yes --no-integrations --no-open` 刷新运行时副本，再 `tokenusage doctor`
+应全 OK。新来源（qwen / amp / warp / stepcode）在升级前不会被采集。
+
 ## 0.9.1
 
 2026-11-30。0.9.0 同日补丁：查看器观感与语义对齐桌面端。实装 0.9.0 的用户建议升级。

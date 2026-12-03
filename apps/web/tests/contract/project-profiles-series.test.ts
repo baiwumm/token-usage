@@ -6,8 +6,8 @@
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { handleFunctionsGet as seriesGet } from "@/lib/api/account-series-router";
 import { FakeSupabase } from "../helpers/fake-supabase";
+
 import {
   TOKEN_A,
   TOKEN_ON_REVOKED_DEVICE,
@@ -16,6 +16,8 @@ import {
   initContractEnv,
   seedScenario,
 } from "./helpers";
+
+import { handleFunctionsGet as seriesGet } from "@/lib/api/account-series-router";
 
 const fake = new FakeSupabase();
 
@@ -73,7 +75,11 @@ function get(token: string | null = TOKEN_A): Promise<Response> {
     new Request(base("account-project-profiles"), {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     }),
-    { params: Promise.resolve({ slug: ["token-usage-account-project-profiles"] }) },
+    {
+      params: Promise.resolve({
+        slug: ["token-usage-account-project-profiles"],
+      }),
+    },
   );
 }
 
@@ -126,6 +132,7 @@ describe("GET /api/functions/token-usage-project-profiles (§2.13)", () => {
 
   it("is read-only: the fake tables are unchanged after a call", async () => {
     const before = JSON.stringify(fake.tables);
+
     await get();
 
     expect(JSON.stringify(fake.tables)).toBe(before);
@@ -136,7 +143,9 @@ describe("GET /api/functions/token-usage-project-profiles (§2.13)", () => {
       new Request(base("account-nonexistent"), {
         headers: { Authorization: `Bearer ${TOKEN_A}` },
       }),
-      { params: Promise.resolve({ slug: ["token-usage-account-nonexistent"] }) },
+      {
+        params: Promise.resolve({ slug: ["token-usage-account-nonexistent"] }),
+      },
     );
 
     expect(res.status).toBe(404);

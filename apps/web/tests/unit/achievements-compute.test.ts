@@ -111,9 +111,9 @@ describe("computeAchievements — catalog wiring", () => {
         "diamond",
         "king",
       ]);
-      expect(Object.values(entry.achieved_at).every((day) => day === null)).toBe(
-        true,
-      );
+      expect(
+        Object.values(entry.achieved_at).every((day) => day === null),
+      ).toBe(true);
     }
     expect(payload.generated_at).toBe(new Date(NOW).toISOString());
   });
@@ -222,7 +222,7 @@ describe("computeAchievements — local day boundaries", () => {
     ];
     const entry = progress(compute({ hourly }), "marathoner");
 
-    expect(progress(compute({ hourly }), "marathoner").value).toBe(2);
+    expect(entry.value).toBe(2);
     // One bucket per local day, so the best single day stays at 1000 tokens.
     expect(progress(compute({ hourly }), "big_day").value).toBe(1000);
   });
@@ -316,14 +316,10 @@ describe("computeAchievements — distinct counts", () => {
     const hourly = [
       ...models
         .slice(0, 3)
-        .map((model) =>
-          row({ hour_start: "2026-10-01T02:00:00.000Z", model }),
-        ),
+        .map((model) => row({ hour_start: "2026-10-01T02:00:00.000Z", model })),
       ...models
         .slice(3)
-        .map((model) =>
-          row({ hour_start: "2026-10-02T02:00:00.000Z", model }),
-        ),
+        .map((model) => row({ hour_start: "2026-10-02T02:00:00.000Z", model })),
     ];
     const payload = compute({ hourly });
 
@@ -545,8 +541,14 @@ describe("computeAchievements — injected clock and monotonicity", () => {
   it("never lowers a tier or moves an achieved date when history is appended", () => {
     const base: Partial<AchievementsInput> = {
       hourly: [
-        row({ hour_start: "2026-01-01T02:00:00.000Z", total_tokens: 5_000_000 }),
-        row({ hour_start: "2026-01-02T02:00:00.000Z", total_tokens: 5_000_000 }),
+        row({
+          hour_start: "2026-01-01T02:00:00.000Z",
+          total_tokens: 5_000_000,
+        }),
+        row({
+          hour_start: "2026-01-02T02:00:00.000Z",
+          total_tokens: 5_000_000,
+        }),
         row({
           hour_start: "2026-01-03T02:00:00.000Z",
           total_tokens: 5_000_000,
@@ -568,7 +570,10 @@ describe("computeAchievements — injected clock and monotonicity", () => {
       ...base,
       hourly: [
         ...(base.hourly ?? []),
-        row({ hour_start: "2026-02-01T02:00:00.000Z", total_tokens: 50_000_000 }),
+        row({
+          hour_start: "2026-02-01T02:00:00.000Z",
+          total_tokens: 50_000_000,
+        }),
       ],
       sessions: [
         ...(base.sessions ?? []),

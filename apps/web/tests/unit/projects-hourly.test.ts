@@ -4,6 +4,9 @@
 // "" residual), the pinned unattributed group, revoked-device exclusion and
 // the absolute window, while the session caliber route stays untouched.
 
+import type { NextRequest } from "next/server";
+import type { ProjectsPayload } from "@/lib/dashboard/api";
+
 import {
   afterAll,
   beforeAll,
@@ -36,16 +39,11 @@ vi.mock("@/lib/auth/config", () => ({
       : null,
 }));
 
-import type { NextRequest } from "next/server";
-
-import { GET } from "@/app/api/app/projects-hourly/route";
-import {
-  projectsHourlyPayloadForUser,
-} from "@/lib/api/projects-hourly";
-import type { ProjectsPayload } from "@/lib/dashboard/api";
-
 import { USER_ID, initContractEnv } from "../contract/helpers";
 import { FakeSupabase, type Row } from "../helpers/fake-supabase";
+
+import { projectsHourlyPayloadForUser } from "@/lib/api/projects-hourly";
+import { GET } from "@/app/api/app/projects-hourly/route";
 
 const fake = new FakeSupabase();
 const DEVICE_A = "55555555-5555-4555-8555-555555555555";
@@ -150,9 +148,9 @@ describe("GET /api/app/projects-hourly — auth gate", () => {
   });
 
   it("serves the bucket payload to a signed-in browser session", async () => {
-    fake.table("token_usage_hourly").push(
-      hourly({ project_key: "alpha", total_tokens: 100 }),
-    );
+    fake
+      .table("token_usage_hourly")
+      .push(hourly({ project_key: "alpha", total_tokens: 100 }));
     const response = await GET(request("?from=2026-10-19&to=2026-10-25"));
 
     expect(response.status).toBe(200);
@@ -200,9 +198,21 @@ describe("projectsHourlyPayloadForUser — grouping and double-count guard", () 
     fake.table("token_usage_hourly").push(
       // Same (hour, source, model): one project row plus the residual row the
       // CLI already writes under project_key "". They must never be merged.
-      hourly({ project_key: "alpha", total_tokens: 100, hour_start: "2026-10-20T01:00:00.000Z" }),
-      hourly({ project_key: "", total_tokens: 200, hour_start: "2026-10-20T01:00:00.000Z" }),
-      hourly({ project_key: "beta", total_tokens: 50, hour_start: "2026-10-21T02:00:00.000Z" }),
+      hourly({
+        project_key: "alpha",
+        total_tokens: 100,
+        hour_start: "2026-10-20T01:00:00.000Z",
+      }),
+      hourly({
+        project_key: "",
+        total_tokens: 200,
+        hour_start: "2026-10-20T01:00:00.000Z",
+      }),
+      hourly({
+        project_key: "beta",
+        total_tokens: 50,
+        hour_start: "2026-10-21T02:00:00.000Z",
+      }),
     );
     const body = await payload("from=2026-10-19&to=2026-10-25");
 
@@ -232,13 +242,27 @@ describe("projectsHourlyPayloadForUser — grouping and double-count guard", () 
   it("drops rows from revoked devices and rows outside the absolute window", async () => {
     fake.table("token_usage_hourly").push(
       hourly({ project_key: "alpha", total_tokens: 100 }),
-      hourly({ device_id: DEVICE_REVOKED, project_key: "ghost", total_tokens: 999 }),
+      hourly({
+        device_id: DEVICE_REVOKED,
+        project_key: "ghost",
+        total_tokens: 999,
+      }),
       // 2026-10-25T16:00Z is the exclusive upper bound for Shanghai 10-26.
-      hourly({ hour_start: "2026-10-25T16:00:00.000Z", project_key: "late", total_tokens: 888 }),
+      hourly({
+        hour_start: "2026-10-25T16:00:00.000Z",
+        project_key: "late",
+        total_tokens: 888,
+      }),
       // One minute before the window opens (2026-10-19 00:00 Shanghai).
-      hourly({ hour_start: "2026-10-18T15:59:00.000Z", project_key: "early", total_tokens: 777 }),
+      hourly({
+        hour_start: "2026-10-18T15:59:00.000Z",
+        project_key: "early",
+        total_tokens: 777,
+      }),
     );
-    const body = await payload("from=2026-10-19&to=2026-10-25&tz=Asia/Shanghai");
+    const body = await payload(
+      "from=2026-10-19&to=2026-10-25&tz=Asia/Shanghai",
+    );
 
     expect(keys(body)).toEqual(["alpha"]);
     expect(body.totals.attributed_tokens).toBe(100);
@@ -284,9 +308,24 @@ describe("projectsHourlyPayloadForUser — grouping and double-count guard", () 
   it("sorts by read-time cost numerically and keeps unattributed last", async () => {
     fake.table("token_usage_hourly").push(
       // Grok carries an authoritative provider-reported cost.
-      hourly({ source: "grok", project_key: "alpha", total_tokens: 100, total_cost_usd: 2 }),
-      hourly({ source: "grok", project_key: "beta", total_tokens: 50, total_cost_usd: 10 }),
-      hourly({ source: "grok", project_key: "", total_tokens: 999, total_cost_usd: 5 }),
+      hourly({
+        source: "grok",
+        project_key: "alpha",
+        total_tokens: 100,
+        total_cost_usd: 2,
+      }),
+      hourly({
+        source: "grok",
+        project_key: "beta",
+        total_tokens: 50,
+        total_cost_usd: 10,
+      }),
+      hourly({
+        source: "grok",
+        project_key: "",
+        total_tokens: 999,
+        total_cost_usd: 5,
+      }),
     );
     const body = await payload("from=2026-10-19&to=2026-10-25&sort=cost");
 
@@ -324,7 +363,11 @@ describe("projectsHourlyPayloadForUser — grouping and double-count guard", () 
       hourly({ project_key: "alpha", total_tokens: 100 }),
       // Fully attributed hour (residual is 0) plus an empty scratch bucket.
       hourly({ project_key: "beta", total_tokens: 0, conversations: 2 }),
-      hourly({ project_key: "https-openai-com", total_tokens: 0, conversations: 0 }),
+      hourly({
+        project_key: "https-openai-com",
+        total_tokens: 0,
+        conversations: 0,
+      }),
     );
     const body = await payload("from=2026-10-19&to=2026-10-25");
 

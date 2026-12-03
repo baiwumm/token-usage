@@ -43,6 +43,7 @@ function HeatmapCardImpl({
   onDaySelect,
   hideFilter = false,
   bare = false,
+  minCellSize,
   formatTokens: tokensFormatter,
   formatPercent: percentFormatter,
   emptyLabel,
@@ -56,6 +57,8 @@ function HeatmapCardImpl({
   /** Public page: no source filter, no card chrome / background. */
   hideFilter?: boolean;
   bare?: boolean;
+  /** Lower floor than the dashboard's 15px keeps the full window (public page). */
+  minCellSize?: number;
   formatTokens?: (value: number) => string;
   formatPercent?: (ratio: number) => string;
   emptyLabel?: string;
@@ -154,6 +157,7 @@ function HeatmapCardImpl({
   const [cells] = grid;
   const { containerRef, cellSize, visibleWeeks } = useResponsiveWeeks(
     cells.length || TARGET_WEEKS,
+    minCellSize,
   );
   const visible = useMemo(
     () => cells.slice(-visibleWeeks),

@@ -23,6 +23,11 @@ const CANONICAL_RULES: Array<[test: string, id: string]> = [
   ["gemini", "gemini"],
   ["command_code", "command-code"],
   ["command-code", "command-code"],
+  ["qwen", "qwen"],
+  ["amp", "amp"],
+  ["warp", "warp"],
+  ["step-code", "stepcode"],
+  ["stepcode", "stepcode"],
   ["deepseek", "deepseek"],
   // Kilo Code ships as a VS Code extension (kilocode) and a CLI (kilo-cli);
   // both collect the same product, so both fold into the existing "kilo"
@@ -61,6 +66,10 @@ const SOURCE_LABELS: Record<string, string> = {
   workbuddy: "WorkBuddy",
   codebuddy: "CodeBuddy",
   "command-code": "Command Code",
+  qwen: "Qwen Code",
+  amp: "Amp",
+  warp: "Warp Agent",
+  stepcode: "StepCode",
   "workbuddy-ai": "WorkBuddy AI",
   craft: "Craft Agents",
   roocode: "Roo Code",
@@ -114,6 +123,9 @@ const SOURCE_LOGOS: Record<string, string> = {
   workbuddy: "workbuddy.svg",
   codebuddy: "codebuddy.svg",
   "command-code": "commandcode.svg",
+  qwen: "qwen.svg",
+  amp: "amp.svg",
+  warp: "warp.svg",
   kiro: "kiro.svg",
   devin: "devin.svg",
   lmstudio: "lmstudio.svg",
@@ -127,6 +139,7 @@ const SOURCE_LOGOS: Record<string, string> = {
   unsloth: "unsloth.svg",
   zed: "zed.svg",
   stepfun: "stepfun.png",
+  stepcode: "stepfun.png",
   minimax: "minimax.svg",
 };
 

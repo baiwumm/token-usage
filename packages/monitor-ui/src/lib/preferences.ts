@@ -42,8 +42,8 @@ export interface Preferences {
   quietEndHour: number;
   /** Mirrors the OS autostart registration (plugin is the source of truth). */
   autostart: boolean;
-  /** Card visibility (D7); the first three are on by default. The recent-
-   *  sessions card retired with D11 (the sessions view replaces it). */
+  /** Card visibility (D7); trend and the three mix cards are on by default,
+   *  while the heatmap is opt-in. The recent-sessions card retired with D11. */
   showTrend: boolean;
   showSources: boolean;
   showModels: boolean;

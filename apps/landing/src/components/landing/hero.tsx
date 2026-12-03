@@ -100,14 +100,14 @@ export function Hero() {
                   onPress 编程导航——SEO 不发现、中键/新标签页/无 JS 全废。
                   buttonVariants 保留按钮视觉，Link 回归语义锚点。 */}
               <Link
-                className={`${buttonVariants({ size: "lg", variant: "primary" })} landing-reveal`}
+                className={`${buttonVariants({ variant: "primary" })} landing-reveal`}
                 href={DEPLOY_GUIDE_URL}
                 style={{ animationDelay: "240ms" }}
               >
                 {copy.hero.startCta}
               </Link>
               <Link
-                className={`${buttonVariants({ size: "lg", variant: "outline" })} landing-reveal`}
+                className={`${buttonVariants({ variant: "outline" })} landing-reveal`}
                 href={DEMO_URL}
                 rel="noopener noreferrer"
                 style={{ animationDelay: "320ms" }}
@@ -117,7 +117,7 @@ export function Hero() {
                 <ChartLineArrowUp className="size-4" />
               </Link>
               <Link
-                className={`${buttonVariants({ size: "lg", variant: "tertiary" })} landing-reveal`}
+                className={`${buttonVariants({ variant: "tertiary" })} landing-reveal`}
                 href={REPO_URL}
                 rel="noopener noreferrer"
                 style={{ animationDelay: "400ms" }}
@@ -135,10 +135,35 @@ export function Hero() {
           </div>
         </div>
 
-        <div className="mt-14 border-t border-default/50 pt-8">
+        <ul
+          className="landing-reveal mt-14 grid gap-6 border-y border-default/50 py-6 sm:grid-cols-2 lg:grid-cols-5"
+          style={{ animationDelay: "480ms" }}
+        >
+          {copy.hero.highlights.map((item) => (
+            <li key={item.title} className="flex min-w-0 flex-col gap-1.5">
+              <Typography
+                className="flex items-center gap-2"
+                type="body-xs"
+                weight="medium"
+              >
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 shrink-0 rounded-full"
+                  style={{ background: "var(--accent)" }}
+                />
+                {item.title}
+              </Typography>
+              <Typography color="muted" type="body-xs">
+                {item.body}
+              </Typography>
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-8">
           <div
             className="landing-reveal grid grid-cols-2 gap-8 sm:grid-cols-4"
-            style={{ animationDelay: "400ms" }}
+            style={{ animationDelay: "560ms" }}
           >
             {counters.map((counter) => (
               <div key={counter.label} className="flex min-w-0 flex-col gap-1">
@@ -160,7 +185,7 @@ export function Hero() {
 
           <div
             className="landing-reveal mt-8 flex flex-wrap items-center gap-2.5"
-            style={{ animationDelay: "480ms" }}
+            style={{ animationDelay: "640ms" }}
           >
             {facts.map((fact) => (
               <span
@@ -207,7 +232,7 @@ function HeroMotif() {
       {cells.map(([day, , level], index) => (
         <span
           key={day}
-          className="landing-heat-cell aspect-square rounded-[2px]"
+          className="landing-heat-cell aspect-square rounded-xs"
           style={{
             animationDelay: `${Math.min(index * 2.5, 900)}ms`,
             background:

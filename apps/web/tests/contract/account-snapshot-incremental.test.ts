@@ -7,11 +7,19 @@
 // incremental probe (the "other instance wrote" case), and equivalence with
 // the uncached whole pull.
 
-import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-
-import { loadAccountUsage, __resetLiveSnapshotsForTests } from "@/lib/api/account-data";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  afterEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { FakeSupabase } from "../helpers/fake-supabase";
+
 import {
   DEVICE_A,
   TOKEN_A,
@@ -21,6 +29,11 @@ import {
   jsonRequest,
   seedScenario,
 } from "./helpers";
+
+import {
+  loadAccountUsage,
+  __resetLiveSnapshotsForTests,
+} from "@/lib/api/account-data";
 import { POST as ingestPost } from "@/app/api/functions/token-usage-ingest/route";
 
 const fake = new FakeSupabase();
@@ -76,7 +89,9 @@ async function ingestAt(iso: string, totalTokens: number): Promise<void> {
   expect(response.status).toBe(200);
 }
 
-function totalOf(usage: { canonicalRows: Array<Record<string, unknown>> }): number {
+function totalOf(usage: {
+  canonicalRows: Array<Record<string, unknown>>;
+}): number {
   return usage.canonicalRows.reduce(
     (sum, row) => sum + (Number(row.total_tokens) || 0),
     0,
@@ -87,17 +102,20 @@ describe("account snapshot incremental watermark", () => {
   it("pulls the whole tables cold, merges ingest immediately (dirty), and probes incrementally after the TTL", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const T0 = Date.parse("2026-11-15T10:00:00.000Z");
+
     vi.setSystemTime(new Date(T0));
 
     // Cold load: full read of the seeded tables (they already carry the
     // seed scenario's queue baseline).
     const baseline = totalOf(await loadAccountUsage(USER_ID));
+
     expect(baseline).toBeGreaterThan(0);
 
     // Ingest writes two buckets and marks the snapshot dirty; the next load
     // must reflect them without waiting out the TTL.
     await ingestAt("2026-11-15T10:00:05.000Z", 100);
     const afterIngest = await loadAccountUsage(USER_ID);
+
     expect(totalOf(afterIngest)).toBe(baseline + 100);
 
     // Inside the TTL with no write, the cached snapshot is reused as-is.
@@ -109,6 +127,7 @@ describe("account snapshot incremental watermark", () => {
     // the new row up.
     vi.setSystemTime(new Date(T0 + 16_000));
     const laterIso = "2026-11-15T10:00:16.000Z";
+
     fake.table("token_usage_hourly").push({
       user_id: USER_ID,
       device_id: DEVICE_A,
@@ -131,11 +150,13 @@ describe("account snapshot incremental watermark", () => {
     });
 
     const afterExpiry = await loadAccountUsage(USER_ID);
+
     expect(totalOf(afterExpiry)).toBe(baseline + 150);
 
     // An upsert to an existing bucket (last-wins) merges over the old row.
     vi.setSystemTime(new Date(T0 + 26_000));
     const upsertIso = "2026-11-15T10:00:26.000Z";
+
     fake.table("token_usage_hourly").push({
       user_id: USER_ID,
       device_id: DEVICE_A,
@@ -158,6 +179,7 @@ describe("account snapshot incremental watermark", () => {
     });
 
     const afterUpsert = await loadAccountUsage(USER_ID);
+
     expect(totalOf(afterUpsert)).toBe(baseline + 100 + 999);
   });
 

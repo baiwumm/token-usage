@@ -23,18 +23,7 @@ export interface BadgeSource {
 
 let cached: BadgeSource | null | undefined;
 
-function parse(): BadgeSource | null {
-  // next dev / next build 的 cwd 都是本 app 目录，仓库根在两级之上。
-  const readmePath = join(process.cwd(), "..", "..", "README.md");
-
-  let readme: string;
-
-  try {
-    readme = readFileSync(readmePath, "utf8");
-  } catch {
-    return null;
-  }
-
+export function parseBadgeSource(readme: string): BadgeSource | null {
   // 第一处 badge img URL 即徽章直链（README 徽章区首个 <img>）；
   // 第一处 /u/tu_page_… 链接即公开页入口（徽章块的 <a href>）。
   const badgeMatch = readme.match(
@@ -53,6 +42,17 @@ function parse(): BadgeSource | null {
     pageToken: pageMatch?.[1] ?? null,
     publicPageUrl: pageMatch ? `${origin}/u/${pageMatch[1]}` : null,
   };
+}
+
+function parse(): BadgeSource | null {
+  // next dev / next build 的 cwd 都是本 app 目录，仓库根在两级之上。
+  const readmePath = join(process.cwd(), "..", "..", "README.md");
+
+  try {
+    return parseBadgeSource(readFileSync(readmePath, "utf8"));
+  } catch {
+    return null;
+  }
 }
 
 /** 读不到 README 或没有徽章链接时为 null。 */

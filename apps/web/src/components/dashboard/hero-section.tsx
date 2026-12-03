@@ -19,6 +19,7 @@ export function HeroSection({
   fromDay,
   locale,
   peakDay,
+  previousSummary,
   refreshing,
   summary,
   toDay,
@@ -30,6 +31,7 @@ export function HeroSection({
   fromDay: string;
   locale: "zh" | "en";
   peakDay: SeriesPoint | null;
+  previousSummary: AccountSummary | null;
   refreshing: boolean;
   summary: AccountSummary;
   toDay: string;
@@ -45,6 +47,7 @@ export function HeroSection({
         fromDay={fromDay}
         locale={locale}
         peakDay={peakDay}
+        previousSummary={previousSummary}
         summary={summary}
         toDay={toDay}
       />

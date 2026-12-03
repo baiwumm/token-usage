@@ -5,7 +5,7 @@
 // every PNG and fails when the table drifts — a regenerated or re-encoded
 // asset cannot change size without the UI compensating for it.
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { join } from "node:path";
 
@@ -27,10 +27,15 @@ const ARTWORK_DIR = join(
 );
 
 /** Minimal PNG reader: enough for the palette/RGBA art the pipeline writes. */
-function alphaDisc(file: string): { radius: number; centerX: number; centerY: number } {
+function alphaDisc(file: string): {
+  radius: number;
+  centerX: number;
+  centerY: number;
+} {
   const buffer = readFileSync(file);
   let offset = 8;
-  let header: { width: number; height: number; colorType: number } | null = null;
+  let header: { width: number; height: number; colorType: number } | null =
+    null;
   let transparency: Buffer | null = null;
   const data: Buffer[] = [];
 
@@ -65,11 +70,15 @@ function alphaDisc(file: string): { radius: number; centerX: number; centerY: nu
 
   for (let y = 0; y < height; y += 1) {
     const filter = raw[cursor];
+
     cursor += 1;
     const line = raw.subarray(cursor, cursor + rowBytes);
+
     cursor += rowBytes;
     const previous =
-      y > 0 ? pixels.subarray((y - 1) * rowBytes, y * rowBytes) : Buffer.alloc(rowBytes);
+      y > 0
+        ? pixels.subarray((y - 1) * rowBytes, y * rowBytes)
+        : Buffer.alloc(rowBytes);
     const current = pixels.subarray(y * rowBytes, (y + 1) * rowBytes);
 
     for (let x = 0; x < rowBytes; x += 1) {
@@ -157,12 +166,14 @@ describe("artwork fit table", () => {
 
   it("keeps every coin centered in its canvas", () => {
     for (const achievement of ACHIEVEMENTS) {
-      const measured = alphaDisc(
-        join(ARTWORK_DIR, `${achievement.id}.png`),
-      );
+      const measured = alphaDisc(join(ARTWORK_DIR, `${achievement.id}.png`));
 
-      expect(Math.abs(measured.centerX - 0.5), achievement.id).toBeLessThan(0.03);
-      expect(Math.abs(measured.centerY - 0.5), achievement.id).toBeLessThan(0.03);
+      expect(Math.abs(measured.centerX - 0.5), achievement.id).toBeLessThan(
+        0.03,
+      );
+      expect(Math.abs(measured.centerY - 0.5), achievement.id).toBeLessThan(
+        0.03,
+      );
     }
   });
 
@@ -179,7 +190,8 @@ describe("artwork fit table", () => {
 
     // Scaled up, every coin covers the frame plus the same crop.
     for (const achievement of ACHIEVEMENTS) {
-      const onScreen = ARTWORK_RADIUS[achievement.id] * artworkScale(achievement.id);
+      const onScreen =
+        ARTWORK_RADIUS[achievement.id] * artworkScale(achievement.id);
 
       expect(onScreen, achievement.id).toBeCloseTo(1 + ARTWORK_CROP, 6);
     }

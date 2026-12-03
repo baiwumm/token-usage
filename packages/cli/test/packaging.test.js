@@ -38,7 +38,6 @@ test("the retired local API stays deleted", () => {
     "cloud-account.js",
     "wrapped-aggregator.js",
     "outcomes-engine.js",
-    "context-health.js",
     "skills-manager.js",
     "skill-usage.js",
     "pet-packages.js",

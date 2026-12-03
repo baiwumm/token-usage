@@ -106,10 +106,13 @@ export function buildMonthMarkers(
 ): Array<{ index: number; label: string }> {
   if (columns <= 0) return [];
   const end = new Date(`${lastDay}T00:00:00Z`);
-  // Anchor: the Sunday that starts the week containing `lastDay`.
+  // Columns are Mon-start weeks (alignWeeks), so anchor on the Monday that
+  // opens the week containing `lastDay`. Anchoring on the Sunday of that week
+  // (getUTCDay) pushed labels one column right for months starting on a
+  // Sunday — Feb/Mar/Nov in the 2026 grid.
   const endWeekStart = new Date(end);
 
-  endWeekStart.setUTCDate(end.getUTCDate() - end.getUTCDay());
+  endWeekStart.setUTCDate(end.getUTCDate() - ((end.getUTCDay() + 6) % 7));
   const start = new Date(endWeekStart);
 
   start.setUTCDate(endWeekStart.getUTCDate() - (columns - 1) * 7);

@@ -24,6 +24,7 @@ import {
   unlockedAchievements,
   type PublicPageInput,
 } from "../../src/lib/public-page/project";
+import { latestUpdatedAt } from "../../src/lib/public-page/data";
 
 const account = {
   scope: "user",
@@ -46,10 +47,7 @@ const heatmap = {
   total_cost_usd: 1,
 } as HeatmapPayload;
 
-function progress(
-  id: string,
-  tier: number,
-): AchievementProgress {
+function progress(id: string, tier: number): AchievementProgress {
   return {
     id,
     tier,
@@ -145,10 +143,14 @@ describe("public heatmap projections (docs/badge.md §6.4)", () => {
 
   it("grades by full-history quantiles, not per-year maxima", () => {
     const days = normalizeDayTotals(
-      Array.from({ length: 20 }, (_, index) => [
-        `2025-01-${String(index + 1).padStart(2, "0")}`,
-        (index + 1) * 10,
-      ] as const),
+      Array.from(
+        { length: 20 },
+        (_, index) =>
+          [
+            `2025-01-${String(index + 1).padStart(2, "0")}`,
+            (index + 1) * 10,
+          ] as const,
+      ),
     );
     const stops = quantileStops(days);
 
@@ -171,6 +173,23 @@ describe("public heatmap projections (docs/badge.md §6.4)", () => {
     expect(longestStreakDays(days)).toBe(2);
     expect(peakDay(days)).toEqual({ day: "2025-01-02", tokens: 30 });
     expect(peakDay([])).toBeNull();
+  });
+});
+
+describe("latestUpdatedAt", () => {
+  it("compares instants numerically instead of timestamp strings", () => {
+    expect(
+      latestUpdatedAt([
+        { updated_at: "2026-01-01T00:30:00+02:00" },
+        { updated_at: "2025-12-31T23:00:00.000Z" },
+        { updated_at: "not-a-date" },
+      ]),
+    ).toBe("2025-12-31T23:00:00.000Z");
+  });
+
+  it("ignores invalid values and returns null for an empty set", () => {
+    expect(latestUpdatedAt([])).toBeNull();
+    expect(latestUpdatedAt([{ updated_at: "bad" }, {}])).toBeNull();
   });
 });
 
@@ -210,9 +229,7 @@ describe("assemblePublicPageData (docs/badge.md §4.7)", () => {
   });
 
   it("keeps an empty account in a defined empty state", () => {
-    const data = assemblePublicPageData(
-      baseInput({ dayTotals: new Map() }),
-    );
+    const data = assemblePublicPageData(baseInput({ dayTotals: new Map() }));
 
     expect(data.achievements).toEqual([]);
     expect(data.meta.firstDay).toBeNull();

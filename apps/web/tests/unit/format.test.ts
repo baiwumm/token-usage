@@ -39,7 +39,9 @@ describe("date order preference", () => {
   });
 
   it("falls back to locale for unknown persisted values", () => {
-    expect(sanitizePreferences({ dateFormat: "wat" }).dateFormat).toBe("locale");
+    expect(sanitizePreferences({ dateFormat: "wat" }).dateFormat).toBe(
+      "locale",
+    );
     expect(sanitizePreferences({ dateFormat: "dmy" }).dateFormat).toBe("dmy");
   });
 });

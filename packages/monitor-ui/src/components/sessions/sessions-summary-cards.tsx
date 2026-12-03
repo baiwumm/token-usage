@@ -1,6 +1,6 @@
 import type { SessionsTotals } from "../../lib/sessions";
 
-import { Card, Typography } from "@heroui/react";
+import { Card, Skeleton, Typography } from "@heroui/react";
 
 import {
   formatCost,
@@ -62,17 +62,17 @@ export function SessionsSummaryCards({
             </Card.Title>
           </Card.Header>
           <Card.Content className="gap-0.5">
-            <Typography
-              className="text-foreground tabular-nums"
-              type="h6"
-              weight="semibold"
-            >
-              {loading ? (
-                <span className="inline-block h-5 w-16 animate-pulse rounded bg-default" />
-              ) : (
-                card.value
-              )}
-            </Typography>
+            {loading ? (
+              <Skeleton className="h-5 w-16 rounded" />
+            ) : (
+              <Typography
+                className="text-foreground tabular-nums"
+                type="h6"
+                weight="semibold"
+              >
+                {card.value}
+              </Typography>
+            )}
           </Card.Content>
         </Card>
       ))}

@@ -40,7 +40,9 @@ describe("projects copy per caliber", () => {
   it("explains credits-only sources on both calibers and on sessions", () => {
     for (const locale of ["zh", "en"] as const) {
       for (const caliber of ["sessions", "hourly"] as const) {
-        expect(PROJECTS_COPY[locale].scopeNote[caliber]).toMatch(/credits-only/i);
+        expect(PROJECTS_COPY[locale].scopeNote[caliber]).toMatch(
+          /credits-only/i,
+        );
         expect(PROJECTS_COPY[locale].scopeNote[caliber]).toContain("qoder-cn");
       }
       expect(SESSIONS_COPY[locale].list.hint).toMatch(/credits-only/i);

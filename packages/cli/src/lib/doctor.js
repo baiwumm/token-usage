@@ -43,7 +43,6 @@ async function buildDoctorReport({
   if (diagnostics) {
     checks.push(...buildDiagnosticsChecks(diagnostics));
   }
-
   const summary = summarizeChecks(checks);
 
   return {

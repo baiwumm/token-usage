@@ -28,7 +28,6 @@ export default defineConfig([globalIgnores([
     "**/dist",
     "esm/*",
     "public/*",
-    "tests/*",
     "scripts/*",
     "**/*.config.js",
     "**/.DS_Store",
@@ -142,15 +141,25 @@ export default defineConfig([globalIgnores([
         "padding-line-between-statements": ["warn", {
             blankLine: "always",
             prev: "*",
-            next: "return",
+            next: "return"
         }, {
             blankLine: "always",
             prev: ["const", "let", "var"],
-            next: "*",
+            next: "*"
         }, {
             blankLine: "any",
             prev: ["const", "let", "var"],
-            next: ["const", "let", "var"],
+            next: ["const", "let", "var"]
         }],
+    },
+}, {
+    // ImageResponse (satori) renders <img> directly — next/image cannot apply,
+    // so the rule is a false positive here. Newer @next/eslint-plugin-next
+    // exempts app-route og files on Linux CI but not on Windows local paths
+    // (separator-dependent), which used to surface as an "unused directive"
+    // only in CI; disabling at config level converges both.
+    files: ["src/app/opengraph-image.tsx"],
+    rules: {
+        "@next/next/no-img-element": "off",
     },
 }]);

@@ -37,6 +37,13 @@ export interface SessionRow {
   projectKey: string;
   startedAt: string;
   endedAt: string;
+  /**
+   * `Date.parse(endedAt)` computed once at parse time (T3.14, audit
+   * 2026-12-01): the dedupe guard, the sort comparator and every filter pass
+   * re-read it. Optional — hand-built rows (tests) may omit it; read through
+   * `sessionEndedMs`.
+   */
+  endedAtMs?: number;
   /** `ended_at − started_at` wall clock (web sessions 口径, not the
    *  collector's active-ms figure). */
   durationMs: number;
@@ -291,6 +298,7 @@ export function parseSessionRows(text: string | null): SessionRow[] {
         projectKey: basenameKey(row.project_key ?? row.project_ref),
         startedAt: new Date(startedMs).toISOString(),
         endedAt: new Date(endedMs).toISOString(),
+        endedAtMs: endedMs,
         durationMs: endedMs - startedMs,
         ...tokens,
         credits,
@@ -299,7 +307,7 @@ export function parseSessionRows(text: string | null): SessionRow[] {
       };
       const current = byId.get(sessionId);
 
-      if (current && Date.parse(current.endedAt) >= endedMs) continue;
+      if (current && sessionEndedMs(current) >= endedMs) continue;
       byId.set(sessionId, next);
     } catch {
       // Torn tail write or foreign content — the view stays best-effort.
@@ -311,10 +319,17 @@ export function parseSessionRows(text: string | null): SessionRow[] {
   // ascending (contract §2.11); the local list mirrors that order.
   return [...byId.values()].sort(
     (first, second) =>
-      Date.parse(second.endedAt) - Date.parse(first.endedAt) ||
+      sessionEndedMs(second) - sessionEndedMs(first) ||
       first.source.localeCompare(second.source) ||
       first.id.localeCompare(second.id),
   );
+}
+
+/** Row end in ms — the precomputed field when present, else the parse. */
+function sessionEndedMs(row: SessionRow): number {
+  return typeof row.endedAtMs === "number"
+    ? row.endedAtMs
+    : Date.parse(row.endedAt);
 }
 
 export interface SessionsTotals {
@@ -344,7 +359,7 @@ export function filterSessions(
   const model = filters.model ?? "";
 
   return rows.filter((row) => {
-    const endedMs = Date.parse(row.endedAt);
+    const endedMs = sessionEndedMs(row);
 
     if (endedMs < fromMs || endedMs >= toMs) return false;
     if (source !== "" && row.source !== source) return false;

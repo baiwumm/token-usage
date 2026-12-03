@@ -3,12 +3,27 @@ const fs = require("node:fs/promises");
 const fssync = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const readline = require("node:readline");
 const { isDeepStrictEqual } = require("node:util");
 
 const crypto = require("node:crypto");
 const { ensureDir, writeJson, chmod600IfPossible } = require("./fs");
-const { physicalJsonlRecords } = require("./jsonl-lines");
+const { physicalJsonlLines, physicalJsonlRecords } = require("./jsonl-lines");
+const {
+  safeIsoString,
+  toUtcHalfHourStart,
+  toNonNegativeInt,
+  toNonNegativeNumber,
+} = require("../parsers/shared");
+const {
+  findDshJsonProperty,
+  parseDshJsonString,
+  parseDshJsonNumber,
+  parseDshUsageSlice,
+} = require("../parsers/dsh-json");
+const commandCode = require("../parsers/command-code");
+const qwen = require("../parsers/qwen");
+const amp = require("../parsers/amp");
+const warp = require("../parsers/warp");
 const { readSqliteJsonRows, readSqliteJsonRowsAsync } = require("./sqlite-reader");
 const wsl = require("./wsl-probe");
 const { resolveInstallPaths } = require("./install-resolver");
@@ -69,6 +84,7 @@ const DEFAULT_CODEX_COLD_SKIP_RECENT_DAYS = 2;
 // thousands of rollouts.
 const DEFAULT_CODEX_COLD_GROWTH_STAT_DAYS = 30;
 const FILE_METADATA_CONCURRENCY = 32;
+const MAX_JSONL_RECORD_BYTES = 32 * 1024 * 1024;
 
 async function mapConcurrent(items, concurrency, mapper) {
   if (!Array.isArray(items) || items.length === 0) return [];
@@ -2148,11 +2164,13 @@ async function parseOpenclawSessionFile({
   const stream = lines ? null : fssync.createReadStream(filePath, {
     fd: fileHandle?.fd,
     autoClose: !fileHandle,
-    encoding: "utf8",
     start: startOffset,
     end: endOffset - 1,
   });
-  const rl = lines || readline.createInterface({ input: stream, crlfDelay: Infinity });
+  const rl = lines || physicalJsonlLines(stream, {
+    invalidUtf8: "record",
+    maxRecordBytes: MAX_JSONL_RECORD_BYTES,
+  });
 
   let eventsAggregated = 0;
   const scanCounts = appendOnly ? { ...priorCounts } : {};
@@ -2524,7 +2542,7 @@ async function parseRolloutFile({
   // meaningful for append-only uncompressed logs.
   const records = (async function* streamRecords() {
     const invalidUtf8 = invalidRecordPolicy === "throw" ? "throw" : "record";
-    for await (const record of physicalJsonlRecords(stream, { invalidUtf8 })) {
+    for await (const record of physicalJsonlRecords(stream, { invalidUtf8, maxRecordBytes: MAX_JSONL_RECORD_BYTES })) {
       yield record;
     }
   })();
@@ -3060,7 +3078,7 @@ async function scanRolloutProjectFileContexts({
   let committedEndOffset = 0;
 
   const invalidUtf8 = invalidRecordPolicy === "throw" ? "throw" : "record";
-  for await (const record of physicalJsonlRecords(stream, { invalidUtf8 })) {
+  for await (const record of physicalJsonlRecords(stream, { invalidUtf8, maxRecordBytes: MAX_JSONL_RECORD_BYTES })) {
     scannedEndOffset += record.physicalBytes;
     if (record.terminated) committedEndOffset = scannedEndOffset;
     if (!record.utf8Valid) {
@@ -3164,7 +3182,7 @@ async function parseClaudeFile({
   // path.join produces backslashes, and a forward-slash-only check would
   // misclassify subagent transcripts as main sessions (#307).
   const isMainSession = !/[\\/]subagents[\\/]/.test(filePath);
-  for await (const record of physicalJsonlRecords(stream, { invalidUtf8: "record" })) {
+  for await (const record of physicalJsonlRecords(stream, { invalidUtf8: "record", maxRecordBytes: MAX_JSONL_RECORD_BYTES })) {
     scannedEndOffset += record.physicalBytes;
     if (record.terminated) committedEndOffset = scannedEndOffset;
     if (!record.utf8Valid) {
@@ -4798,38 +4816,6 @@ function totalsKey(totals) {
   return credits > 0 ? `${key}|c:${credits}` : key;
 }
 
-// new Date(n).toISOString() throws RangeError "Invalid time value" for any
-// finite-but-out-of-range number (beyond ±8.64e15 ms): a single corrupt or
-// unit-mismatched timestamp in one log line used to abort that provider's
-// whole incremental pass before cursors were saved (T3.6, audit 2026-12-01).
-// Returns undefined for invalid input — new Date(undefined) is Invalid Date,
-// so toUtcHalfHourStart(undefined) correctly maps to null (new Date(null)
-// would be epoch 0, a 1970 bucket).
-function safeIsoString(ms) {
-  const date = new Date(ms);
-
-  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
-}
-
-function toUtcHalfHourStart(ts) {
-  const dt = new Date(ts);
-  if (!Number.isFinite(dt.getTime())) return null;
-  const minutes = dt.getUTCMinutes();
-  const halfMinute = minutes >= 30 ? 30 : 0;
-  const bucketStart = new Date(
-    Date.UTC(
-      dt.getUTCFullYear(),
-      dt.getUTCMonth(),
-      dt.getUTCDate(),
-      dt.getUTCHours(),
-      halfMinute,
-      0,
-      0,
-    ),
-  );
-  return bucketStart.toISOString();
-}
-
 function rolloutDateFromPath(filePath) {
   const match = path.basename(String(filePath || "")).match(/^rollout-(\d{4}-\d{2}-\d{2})T/);
   return match ? match[1] : null;
@@ -5262,11 +5248,13 @@ const CLAUDE_CWD_SCAN_MAX_BYTES = 65536;
 
 async function resolveClaudeFileCwd(filePath) {
   const stream = fssync.createReadStream(filePath, {
-    encoding: "utf8",
     start: 0,
     end: CLAUDE_CWD_SCAN_MAX_BYTES,
   });
-  const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+  const rl = physicalJsonlLines(stream, {
+    invalidUtf8: "record",
+    maxRecordBytes: MAX_JSONL_RECORD_BYTES,
+  });
   try {
     for await (const line of rl) {
       if (!line || !line.includes('"cwd"')) continue;
@@ -5279,7 +5267,6 @@ async function resolveClaudeFileCwd(filePath) {
       if (typeof obj?.cwd === "string" && obj.cwd.trim()) return obj.cwd.trim();
     }
   } finally {
-    rl.close();
     stream.close?.();
   }
   return null;
@@ -5613,20 +5600,6 @@ function isAllZeroUsage(u) {
 
 function isFiniteNumber(v) {
   return typeof v === "number" && Number.isFinite(v);
-}
-
-function toNonNegativeInt(v) {
-  const n = Number(v);
-  if (!Number.isFinite(n) || n < 0) return 0;
-  return Math.floor(n);
-}
-
-// Cost values are fractional dollars, so unlike toNonNegativeInt this keeps
-// the decimals instead of flooring to whole units.
-function toNonNegativeNumber(v) {
-  const n = Number(v);
-  if (!Number.isFinite(n) || n < 0) return 0;
-  return n;
 }
 
 function firstPresentNonNegativeInt(values) {
@@ -8038,32 +8011,28 @@ function readKiroDbTokens(dbPath, sinceId, sqliteOptions = {}) {
 // The fallback file does not include per-row timestamps, so newly appended rows are
 // bucketed using the file mtime observed during this sync. We track a separate JSONL
 // cursor so it never shares state with the SQLite path.
-function countKiroJsonlLines(jsonlPath) {
+async function countKiroJsonlLines(jsonlPath) {
   if (!jsonlPath || !fssync.existsSync(jsonlPath)) return 0;
   try {
-    const raw = fssync.readFileSync(jsonlPath, "utf8");
-    return raw.split("\n").filter((l) => l.trim()).length;
+    const stream = fssync.createReadStream(jsonlPath);
+    let count = 0;
+    for await (const line of physicalJsonlLines(stream, {
+      invalidUtf8: "record",
+      maxRecordBytes: MAX_JSONL_RECORD_BYTES,
+    })) {
+      if (line.trim()) count += 1;
+    }
+    return count;
   } catch (_e) {
     return 0;
   }
 }
 
-function readKiroJsonlTokens(jsonlPath, sinceLineIndex) {
+async function readKiroJsonlTokens(jsonlPath, sinceLineIndex) {
   if (!jsonlPath || !fssync.existsSync(jsonlPath)) {
     return { rows: [], lineCount: 0, reset: false };
   }
   const startLine = Number.isFinite(sinceLineIndex) && sinceLineIndex > 0 ? sinceLineIndex : 0;
-  let raw;
-  try {
-    raw = fssync.readFileSync(jsonlPath, "utf8");
-  } catch (_e) {
-    return { rows: [], lineCount: 0, reset: false };
-  }
-  const lines = raw.split("\n").filter((l) => l.trim());
-  const lineCount = lines.length;
-  if (startLine > lineCount) {
-    return { rows: [], lineCount, reset: true };
-  }
   let mtime;
   try {
     mtime = fssync.statSync(jsonlPath).mtime.toISOString();
@@ -8072,20 +8041,36 @@ function readKiroJsonlTokens(jsonlPath, sinceLineIndex) {
   }
   const timestamp = mtime.replace("T", " ").replace("Z", "").slice(0, 19);
   const rows = [];
-  for (let i = startLine; i < lines.length; i++) {
-    try {
-      const obj = JSON.parse(lines[i]);
-      rows.push({
-        id: i + 1,
-        model: obj.model || "agent",
-        provider: obj.provider || "kiro",
-        tokens_prompt: obj.promptTokens || 0,
-        tokens_generated: obj.generatedTokens || 0,
-        timestamp,
-      });
-    } catch (_e) {
-      // skip malformed lines
+  let lineCount = 0;
+  try {
+    const stream = fssync.createReadStream(jsonlPath);
+    for await (const line of physicalJsonlLines(stream, {
+      invalidUtf8: "record",
+      maxRecordBytes: MAX_JSONL_RECORD_BYTES,
+    })) {
+      if (!line.trim()) continue;
+      const index = lineCount;
+      lineCount += 1;
+      if (index < startLine) continue;
+      try {
+        const obj = JSON.parse(line);
+        rows.push({
+          id: index + 1,
+          model: obj.model || "agent",
+          provider: obj.provider || "kiro",
+          tokens_prompt: obj.promptTokens || 0,
+          tokens_generated: obj.generatedTokens || 0,
+          timestamp,
+        });
+      } catch (_e) {
+        // skip malformed lines
+      }
     }
+  } catch (_e) {
+    return { rows: [], lineCount: 0, reset: false };
+  }
+  if (startLine > lineCount) {
+    return { rows: [], lineCount, reset: true };
   }
   return { rows, lineCount, reset: false };
 }
@@ -8197,11 +8182,11 @@ async function parseKiroIncremental({ basePath, dbPath, jsonlPath, cursors, queu
     // run, we must not re-read lines that the DB path already consumed.
     // Advance the JSONL line cursor to the current file tail.
     if (fssync.existsSync(resolvedJsonlPath)) {
-      const tailLineCount = countKiroJsonlLines(resolvedJsonlPath);
+      const tailLineCount = await countKiroJsonlLines(resolvedJsonlPath);
       if (tailLineCount > nextJsonlLine) nextJsonlLine = tailLineCount;
     }
   } else if (fssync.existsSync(resolvedJsonlPath)) {
-    const jsonlResult = readKiroJsonlTokens(resolvedJsonlPath, lastJsonlLine);
+    const jsonlResult = await readKiroJsonlTokens(resolvedJsonlPath, lastJsonlLine);
     rows = jsonlResult.rows;
     nextJsonlLine = jsonlResult.lineCount;
     if (jsonlResult.reset) {
@@ -8946,15 +8931,18 @@ async function readKiroCliMessageChars(jsonlPath, turnMessageIds) {
     turnPromptChars: new Map(),
   };
   if (!jsonlPath || !fssync.existsSync(jsonlPath)) return result;
-  // TASK-005: stream via readline so multi-MB .jsonl files (heavy tool-use
-  // sessions) don't block the sync event loop by buffering whole-file.
+  // Stream physical JSONL records so multi-MB .jsonl files (heavy tool-use
+  // sessions) do not block the sync event loop by buffering the whole file.
   let stream;
   try {
-    stream = fssync.createReadStream(jsonlPath, { encoding: "utf8" });
+    stream = fssync.createReadStream(jsonlPath);
   } catch {
     return result;
   }
-  const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+  const rl = physicalJsonlLines(stream, {
+    invalidUtf8: "record",
+    maxRecordBytes: MAX_JSONL_RECORD_BYTES,
+  });
   const midToTurn =
     turnMessageIds instanceof Map ? turnMessageIds : new Map();
   const attributedTurns = new Set();
@@ -9221,14 +9209,17 @@ async function readKiroCliV2SessionTurns(messagesPath) {
   const flat = [];
   let stream;
   try {
-    stream = fssync.createReadStream(messagesPath, { encoding: "utf8" });
+    stream = fssync.createReadStream(messagesPath);
   } catch {
     return {
       turns: flat,
       credits: { totalCredits: 0, recordCount: 0, latestAt: null },
     };
   }
-  const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+  const rl = physicalJsonlLines(stream, {
+    invalidUtf8: "record",
+    maxRecordBytes: MAX_JSONL_RECORD_BYTES,
+  });
 
   let pendingUserChars = 0;
   let pendingUserTimestampMs = NaN;
@@ -10297,7 +10288,7 @@ async function parseKimiIncremental({ wireFiles, cursors, queuePath, onProgress,
     // producer finishes the line).
     let scannedBytes = startOffset;
     let committedBytes = startOffset;
-    for await (const record of physicalJsonlRecords(stream, { invalidUtf8: "record" })) {
+    for await (const record of physicalJsonlRecords(stream, { invalidUtf8: "record", maxRecordBytes: MAX_JSONL_RECORD_BYTES })) {
       scannedBytes += record.physicalBytes;
       if (record.terminated) committedBytes = scannedBytes;
       if (!record.utf8Valid) {
@@ -10507,7 +10498,7 @@ async function parseKimiCodeIncremental({ wireFiles, cursors, queuePath, onProgr
     // the kimi wire reader above: incomplete trailing JSON re-reads next sync.
     let scannedBytes = startOffset;
     let committedBytes = startOffset;
-    for await (const record of physicalJsonlRecords(stream, { invalidUtf8: "record" })) {
+    for await (const record of physicalJsonlRecords(stream, { invalidUtf8: "record", maxRecordBytes: MAX_JSONL_RECORD_BYTES })) {
       scannedBytes += record.physicalBytes;
       if (record.terminated) committedBytes = scannedBytes;
       if (!record.utf8Valid) {
@@ -11000,7 +10991,7 @@ async function parseCodebuddyIncremental({
     // half-written model-attribution line cannot strand its model.
     let scannedBytes = startOffset;
     let committedBytes = startOffset;
-    for await (const record of physicalJsonlRecords(stream, { invalidUtf8: "record" })) {
+    for await (const record of physicalJsonlRecords(stream, { invalidUtf8: "record", maxRecordBytes: MAX_JSONL_RECORD_BYTES })) {
       scannedBytes += record.physicalBytes;
       if (record.terminated) committedBytes = scannedBytes;
       if (!record.utf8Valid) {
@@ -11846,7 +11837,7 @@ async function parseWorkbuddyIncremental({
     // model on the bytes before it.
     let scannedBytes = startOffset;
     let committedBytes = startOffset;
-    for await (const record of physicalJsonlRecords(stream, { invalidUtf8: "record" })) {
+    for await (const record of physicalJsonlRecords(stream, { invalidUtf8: "record", maxRecordBytes: MAX_JSONL_RECORD_BYTES })) {
       scannedBytes += record.physicalBytes;
       if (record.terminated) committedBytes = scannedBytes;
       if (!record.utf8Valid) {
@@ -12636,14 +12627,16 @@ async function readPiStyleSessionCwd(filePath) {
   let stream;
   try {
     stream = fssync.createReadStream(filePath, {
-      encoding: "utf8",
       start: 0,
       end: PI_STYLE_HEADER_SCAN_MAX_BYTES,
     });
   } catch {
     return null;
   }
-  const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+  const rl = physicalJsonlLines(stream, {
+    invalidUtf8: "record",
+    maxRecordBytes: MAX_JSONL_RECORD_BYTES,
+  });
   try {
     for await (const line of rl) {
       if (!line || !line.includes('"session"')) continue;
@@ -12653,7 +12646,6 @@ async function readPiStyleSessionCwd(filePath) {
       return typeof entry.cwd === "string" && entry.cwd.trim() ? entry.cwd.trim() : null;
     }
   } finally {
-    rl.close();
     stream.close?.();
   }
   return null;
@@ -12745,6 +12737,78 @@ function resolveOmoDefaultModel() {
 }
 
 async function resolveOmoFileCwd(filePath) {
+  return readPiStyleSessionCwd(filePath);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// StepCode (stepcode) — passive JSONL reader (~/.stepcode/agent/sessions/**/*.jsonl)
+//
+// StepCode Desktop shares oh-my-pi/OmO's session persistence format, so it
+// reuses the same collectors and parser. Layout:
+//   ~/.stepcode/agent/sessions/--<cwd-encoded>--/<timestamp>_<sessionId>.jsonl
+//
+// First line is the type:"session" header (carries the real, unencoded cwd).
+// Only type:"message" lines with message.role=="assistant" carry billable
+// model-attributed usage (top-level type:"compaction" records carry no model
+// and are skipped):
+//
+//   {
+//     "type": "message",
+//     "id": "a1b2c3d4",
+//     "timestamp": "2026-12-02T01:02:17.598Z",
+//     "message": {
+//       "role": "assistant",
+//       "provider": "step",
+//       "model": "step-5",
+//       "usage": {
+//         "input": 22571, "output": 677, "cacheRead": 0, "cacheWrite": 0,
+//         "reasoning": 521, "totalTokens": 23248,
+//         "cost": { ... }
+//       }
+//     }
+//   }
+//
+// Just like OmO/Codex, `reasoning` is a SUBSET of `output` and
+// `input + output + cacheRead + cacheWrite === totalTokens` (verified across
+// 1,160 live messages), so `reasoningIncludedInOutput: true` prevents double
+// billing in computeRowCost.
+// ─────────────────────────────────────────────────────────────────────────────
+
+function resolveStepCodeHome(env = process.env) {
+  if (env.TOKENUSAGE_STEPCODE_HOME) return expandHomePath(env.TOKENUSAGE_STEPCODE_HOME, env);
+  if (env.STEPCODE_HOME) return expandHomePath(env.STEPCODE_HOME, env);
+  const home = env.HOME || require("node:os").homedir();
+  if (process.platform === "win32") {
+    return pickWin32ProviderPath({
+      env,
+      nativeValue: path.join(home, ".stepcode"),
+      wslProviderDir: ".stepcode",
+    });
+  }
+  return path.join(home, ".stepcode");
+}
+
+function resolveStepCodeAgentDir(env = process.env) {
+  if (env.TOKENUSAGE_STEPCODE_AGENT_DIR) {
+    return expandHomePath(env.TOKENUSAGE_STEPCODE_AGENT_DIR, env);
+  }
+  const stepcodeHome = resolveStepCodeHome(env);
+  return stepcodeHome ? path.join(stepcodeHome, "agent") : null;
+}
+
+function resolveStepCodeSessionFiles(env = process.env) {
+  return collectPiStyleSessionFiles(resolveStepCodeAgentDir(env));
+}
+
+function resolveStepCodeSubagentFiles(env = process.env) {
+  return collectPiStyleSubagentFiles(resolveStepCodeAgentDir(env));
+}
+
+function resolveStepCodeDefaultModel() {
+  return "stepcode-unknown";
+}
+
+async function resolveStepCodeFileCwd(filePath) {
   return readPiStyleSessionCwd(filePath);
 }
 
@@ -16153,14 +16217,16 @@ async function resolveDroidFileCwd(settingsPath) {
   let stream;
   try {
     stream = fssync.createReadStream(sidecarPath, {
-      encoding: "utf8",
       start: 0,
       end: DROID_CWD_SCAN_MAX_BYTES,
     });
   } catch {
     return null;
   }
-  const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+  const rl = physicalJsonlLines(stream, {
+    invalidUtf8: "record",
+    maxRecordBytes: MAX_JSONL_RECORD_BYTES,
+  });
   try {
     for await (const line of rl) {
       if (!line || !line.includes('"cwd"')) continue;
@@ -16181,7 +16247,6 @@ async function resolveDroidFileCwd(settingsPath) {
   } catch {
     return null;
   } finally {
-    rl.close();
     stream.close?.();
   }
   return null;
@@ -17266,6 +17331,20 @@ async function parseOmoIncremental(options = {}) {
   });
 }
 
+async function parseStepCodeIncremental(options = {}) {
+  return parseOmpLikeIncremental({
+    ...options,
+    stateKey: "stepcode",
+    source: "stepcode",
+    resolveSessionFiles: resolveStepCodeSessionFiles,
+    resolveSubagentFiles: resolveStepCodeSubagentFiles,
+    resolveDefaultModel: resolveStepCodeDefaultModel,
+    resolveFileCwd: resolveStepCodeFileCwd,
+    reasoningFields: ["reasoningTokens", "reasoning"],
+    reasoningIncludedInOutput: true,
+  });
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // pi (@mariozechner/pi-coding-agent) — passive JSONL reader
 // (~/.pi/agent/sessions/**/*.jsonl)
@@ -17556,32 +17635,21 @@ async function parsePiLikeIncremental({
     if (stat.size <= startOffset) continue;
 
     let stream;
-    let streamedBytes = 0;
+    let scannedBytes = 0;
     let lastCompleteOffset = startOffset;
     try {
-      stream = fssync.createReadStream(filePath, {
-        encoding: "utf8",
-        start: startOffset,
-      });
+      stream = fssync.createReadStream(filePath, { start: startOffset });
     } catch { continue; }
-    // readline emits an unterminated final fragment as if it were a line. If
-    // the producer is still writing that JSON object, parsing fails; advancing
-    // to stat.size here would then lose the completed record forever. Track the
-    // last physical newline and commit only through that byte boundary.
-    stream.on("data", (chunk) => {
-      let searchFrom = 0;
-      let newlineIndex;
-      while ((newlineIndex = chunk.indexOf("\n", searchFrom)) !== -1) {
-        lastCompleteOffset = startOffset
-          + streamedBytes
-          + Buffer.byteLength(chunk.slice(0, newlineIndex + 1), "utf8");
-        searchFrom = newlineIndex + 1;
-      }
-      streamedBytes += Buffer.byteLength(chunk, "utf8");
-    });
-    const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
-
-    for await (const line of rl) {
+    // Byte-exact records keep the cursor on the last terminated row while still
+    // allowing a complete unterminated final JSON value to contribute once.
+    for await (const record of physicalJsonlRecords(stream, {
+      invalidUtf8: "record",
+      maxRecordBytes: MAX_JSONL_RECORD_BYTES,
+    })) {
+      scannedBytes += record.physicalBytes;
+      if (record.terminated) lastCompleteOffset = startOffset + scannedBytes;
+      if (!record.utf8Valid || record.oversized) continue;
+      const line = record.line;
       if (!line || !line.trim()) continue;
       let entry;
       try { entry = JSON.parse(line); } catch { continue; }
@@ -17712,24 +17780,19 @@ async function parsePiLikeIncremental({
       if (projectKey && projectRef) {
         let stream;
         try {
-          stream = fssync.createReadStream(filePath, {
-            encoding: "utf8",
-            start: startOffset,
-          });
+          stream = fssync.createReadStream(filePath, { start: startOffset });
         } catch {
           continue;
         }
-        let streamedBytes = 0;
-        stream.on("data", (chunk) => {
-          const newlineIndex = chunk.lastIndexOf("\n");
-          if (newlineIndex !== -1) {
-            lastCompleteOffset = startOffset + streamedBytes
-              + Buffer.byteLength(chunk.slice(0, newlineIndex + 1), "utf8");
-          }
-          streamedBytes += Buffer.byteLength(chunk, "utf8");
-        });
-        const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
-        for await (const line of rl) {
+        let scannedBytes = 0;
+        for await (const record of physicalJsonlRecords(stream, {
+          invalidUtf8: "record",
+          maxRecordBytes: MAX_JSONL_RECORD_BYTES,
+        })) {
+          scannedBytes += record.physicalBytes;
+          if (record.terminated) lastCompleteOffset = startOffset + scannedBytes;
+          if (!record.utf8Valid || record.oversized) continue;
+          const line = record.line;
           if (!line || !line.trim()) continue;
           let entry;
           try { entry = JSON.parse(line); } catch { continue; }
@@ -18690,11 +18753,13 @@ async function parseCraftIncremental({
     let stream;
     try {
       stream = fssync.createReadStream(filePath, {
-        encoding: "utf8",
         end: 1024 * 1024 - 1,
       });
     } catch { continue; }
-    const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+    const rl = physicalJsonlLines(stream, {
+      invalidUtf8: "record",
+      maxRecordBytes: MAX_JSONL_RECORD_BYTES,
+    });
     for await (const line of rl) {
       if (!line || !line.trim()) continue;
       try {
@@ -18705,7 +18770,6 @@ async function parseCraftIncremental({
       }
       break;
     }
-    rl.close();
     try { stream.destroy(); } catch {}
 
     if (!header || typeof header !== "object") {
@@ -19264,11 +19328,13 @@ async function migrateCopilotChatLogRecordDedup({
     let stream;
     try {
       stream = fssync.createReadStream(filePath, {
-        encoding: "utf8",
         start: 0,
         end: prevSize - 1,
       });
-      const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+      const rl = physicalJsonlLines(stream, {
+        invalidUtf8: "record",
+        maxRecordBytes: MAX_JSONL_RECORD_BYTES,
+      });
       try {
         for await (const line of rl) {
           if (!line || !line.trim()) continue;
@@ -19306,7 +19372,7 @@ async function migrateCopilotChatLogRecordDedup({
           }
         }
       } finally {
-        rl.close();
+        stream?.destroy();
       }
     } catch (_e) {
       return { applied: false, reason: "an OTEL file could not be scanned" };
@@ -19363,11 +19429,13 @@ async function scanCopilotV1MigrationFile(filePath, maxBytes) {
   if (!maxBytes || maxBytes <= 0) return result;
   try {
     const stream = fssync.createReadStream(filePath, {
-      encoding: "utf8",
       start: 0,
       end: maxBytes - 1,
     });
-    const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+    const rl = physicalJsonlLines(stream, {
+      invalidUtf8: "record",
+      maxRecordBytes: MAX_JSONL_RECORD_BYTES,
+    });
     try {
       for await (const line of rl) {
         if (!line || !line.trim()) continue;
@@ -19389,7 +19457,6 @@ async function scanCopilotV1MigrationFile(filePath, maxBytes) {
         }
       }
     } finally {
-      rl.close();
       stream.destroy();
     }
   } catch (_e) {}
@@ -19567,7 +19634,7 @@ async function parseCopilotIncremental({
     }
     let scannedBytes = startOffset;
     let committedBytes = startOffset;
-    for await (const record of physicalJsonlRecords(stream, { invalidUtf8: "record" })) {
+    for await (const record of physicalJsonlRecords(stream, { invalidUtf8: "record", maxRecordBytes: MAX_JSONL_RECORD_BYTES })) {
       scannedBytes += record.physicalBytes;
       if (record.terminated) committedBytes = scannedBytes;
       if (!record.utf8Valid) {
@@ -21470,15 +21537,18 @@ async function readGrokUpdateTokenEvents(updatesPath, fallbackTimestamp, prevOff
   let lineIndex = 0;
   let lastLine = "";
   const input = fssync.createReadStream(updatesPath, {
-    encoding: "utf8",
     start: startOffset,
     end: stat.size - 1, // inclusive; bound the read to the stat'd size
   });
-  const rl = readline.createInterface({ input, crlfDelay: Infinity });
   try {
-    for await (const line of rl) {
+    for await (const record of physicalJsonlRecords(input, {
+      invalidUtf8: "record",
+      maxRecordBytes: MAX_JSONL_RECORD_BYTES,
+    })) {
+      if (!record.utf8Valid || record.oversized) continue;
+      const line = record.line;
       lineIndex++;
-      lastLine = line;
+      lastLine = line || "";
       if (!line || !line.trim()) continue;
       let record;
       try {
@@ -25013,119 +25083,6 @@ function dshUsageToTotals(usage) {
   };
 }
 
-// Return one top-level JSON object property's raw value slice without parsing
-// sibling values. In particular this lets the Harness reader skip message
-// content byte-for-byte and materialize only routing metadata plus token
-// counters. It is intentionally small and JSON-syntax aware (strings, escapes,
-// nested arrays/objects), not a regex over potentially nested content.
-function findDshJsonProperty(raw, wantedKey) {
-  const text = String(raw || "");
-  const skipWhitespace = (index) => {
-    while (index < text.length && /\s/.test(text[index])) index += 1;
-    return index;
-  };
-  const stringEnd = (start) => {
-    if (text[start] !== '"') return -1;
-    for (let index = start + 1; index < text.length; index++) {
-      if (text[index] === "\\") {
-        index += 1;
-      } else if (text[index] === '"') {
-        return index + 1;
-      }
-    }
-    return -1;
-  };
-  const valueEnd = (start) => {
-    const first = text[start];
-    if (first === '"') return stringEnd(start);
-    if (first === "{" || first === "[") {
-      const stack = [first === "{" ? "}" : "]"];
-      let inString = false;
-      for (let index = start + 1; index < text.length; index++) {
-        const char = text[index];
-        if (inString) {
-          if (char === "\\") index += 1;
-          else if (char === '"') inString = false;
-          continue;
-        }
-        if (char === '"') {
-          inString = true;
-        } else if (char === "{") {
-          stack.push("}");
-        } else if (char === "[") {
-          stack.push("]");
-        } else if (char === stack.at(-1)) {
-          stack.pop();
-          if (stack.length === 0) return index + 1;
-        }
-      }
-      return -1;
-    }
-    let index = start;
-    while (index < text.length && !/[\s,}\]]/.test(text[index])) index += 1;
-    return index > start ? index : -1;
-  };
-
-  let index = skipWhitespace(0);
-  if (text[index] !== "{") return null;
-  index += 1;
-  while (index < text.length) {
-    index = skipWhitespace(index);
-    if (text[index] === "}") return null;
-    const keyStart = index;
-    const keyEnd = stringEnd(keyStart);
-    if (keyEnd < 0) return null;
-    let key;
-    try {
-      key = JSON.parse(text.slice(keyStart, keyEnd));
-    } catch {
-      return null;
-    }
-    index = skipWhitespace(keyEnd);
-    if (text[index] !== ":") return null;
-    index = skipWhitespace(index + 1);
-    const start = index;
-    const end = valueEnd(start);
-    if (end < 0) return null;
-    if (key === wantedKey) return text.slice(start, end);
-    index = skipWhitespace(end);
-    if (text[index] === ",") {
-      index += 1;
-      continue;
-    }
-    if (text[index] === "}") return null;
-    return null;
-  }
-  return null;
-}
-
-function parseDshJsonString(raw) {
-  if (typeof raw !== "string" || raw[0] !== '"') return null;
-  try {
-    const value = JSON.parse(raw);
-    return typeof value === "string" ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-function parseDshJsonNumber(raw) {
-  if (typeof raw !== "string") return NaN;
-  const value = Number(raw);
-  return Number.isFinite(value) ? value : NaN;
-}
-
-function parseDshUsageSlice(raw) {
-  if (typeof raw !== "string") return null;
-  return {
-    inputTokens: parseDshJsonNumber(findDshJsonProperty(raw, "inputTokens")),
-    outputTokens: parseDshJsonNumber(findDshJsonProperty(raw, "outputTokens")),
-    cacheReadTokens: parseDshJsonNumber(findDshJsonProperty(raw, "cacheReadTokens")),
-    cacheWriteTokens: parseDshJsonNumber(findDshJsonProperty(raw, "cacheWriteTokens")),
-    reasoningTokens: parseDshJsonNumber(findDshJsonProperty(raw, "reasoningTokens")),
-  };
-}
-
 function isCompleteDshJsonLine(raw) {
   const text = String(raw || "").trim();
   if (!text || text[0] !== "{") return false;
@@ -25683,642 +25640,77 @@ async function parseDshIncremental({ sessionFiles, cursors, queuePath, onProgres
 }
 
 
-// ── Command Code (`cmd`, commandcode.ai) — passive session-log reader (issue #630) ──
-//
-// Command Code keeps one JSONL transcript per conversation under
-// `~/.commandcode/projects/<cwd-slug>/<session-id>.jsonl`. The first line is a
-// session header carrying the launch `cwd`; every completed assistant turn
-// appends a record whose TOP-LEVEL `model` and `usage` are Command Code's own
-// accounting for that request:
-//
-//   {"type":"message","id":"…","parentId":"…","timestamp":"…","effort":"…",
-//    "model":"deepseek/deepseek-v4.1-flash",
-//    "usage":{"inputTokens":…,"outputTokens":…,"cacheReadTokens":…,
-//             "cacheWriteTokens":…,"costUsd":…},"message":{…}}
-//
-// Two accounting conventions are load-bearing:
-//
-//  1. AI SDK-normalized `inputTokens` ALREADY INCLUDES cache reads and writes.
-//     `uncached = inputTokens - cacheReadTokens - cacheWriteTokens`; keeping
-//     either cache category in input double counts it in `total_tokens`.
-//  2. `costUsd` is Command Code's display-rate estimate, not a billed amount.
-//     Ignore it and emit the zero cost sentinel; local readers and cloud
-//     endpoints estimate cost from the shared model price table.
-//
-// Transcripts are append-only in practice, but a resume/compaction REWRITES the
-// file, so byte offsets are the wrong cursor shape here. This reader rebuilds a
-// per-file snapshot and reconciles it against a durable observation ledger keyed
-// by `recordId|timestamp`. Forks and clones copy those fields into transcripts
-// with new session headers, so the header cannot be part of the key. Files whose
-// (size, mtime) pair is unchanged can reuse their owned ledger records. A
-// non-owning duplicate is re-read rather than storing a second full ledger.
-const COMMAND_CODE_SOURCE = "command-code";
-const COMMAND_CODE_STATE_VERSION = 3;
-const COMMAND_CODE_FILE_CACHE_VERSION = 3;
-const COMMAND_CODE_HEADER_MAX_BYTES = 65536;
-const COMMAND_CODE_HOME_DIR = ".commandcode";
-const COMMAND_CODE_PROJECTS_DIR = "projects";
+const {
+  resolveCommandCodeHome,
+  resolveCommandCodeHomes,
+  resolveCommandCodeSessionFiles,
+  isCommandCodeSessionLogName,
+  normalizeCommandCodeModelName,
+  commandCodeUsageToTotals,
+  extractCommandCodeSessionUsage,
+} = commandCode;
 
-function isCommandCodeSessionLogName(name) {
-  return (
-    typeof name === "string" &&
-    name.endsWith(".jsonl") &&
-    !name.includes(".prompts.") &&
-    !name.endsWith(".checkpoints.jsonl")
-  );
-}
+const parseCommandCodeIncremental = commandCode.createCommandCodeParser({
+  ensureDir,
+  normalizeHourlyState,
+  normalizeProjectState,
+  resolveProjectContextForPath,
+  getHourlyBucket,
+  getProjectBucket,
+  bucketKey,
+  projectBucketKey,
+  addTotals,
+  subtractTotals,
+  totalsKey,
+  enqueueTouchedBuckets,
+  enqueueTouchedProjectBuckets,
+});
 
-// Precedence mirrors the other passive readers: an explicit Token Usage
-// override first, then the CLI's own `~/.commandcode`.
-function resolveCommandCodeHome(env = process.env) {
-  const explicit = env?.TOKENUSAGE_COMMANDCODE_HOME;
-  if (typeof explicit === "string" && explicit.trim()) return path.resolve(explicit.trim());
-  return path.join(os.homedir(), COMMAND_CODE_HOME_DIR);
-}
+const {
+  resolveQwenRoots,
+  resolveQwenSessionFiles,
+  extractQwenRecord,
+  qwenUsageToTotals,
+} = qwen;
+const {
+  resolveAmpRoots,
+  resolveAmpThreadFiles,
+  extractAmpThread,
+  ampUsageToTotals,
+} = amp;
+const {
+  resolveWarpDbPaths,
+  readWarpUsageRows,
+  normalizeWarpRow,
+  warpUsageToTotals,
+} = warp;
 
-// Windows users commonly run the `cmd` CLI inside WSL while Token Usage itself
-// runs natively. Respect the repository-wide WSL mode contract and keep explicit
-// home overrides authoritative: an override is a complete user choice, not one
-// half of an automatic native/WSL discovery pair.
-function resolveCommandCodeHomes(env = process.env, deps = {}) {
-  const override = env?.TOKENUSAGE_COMMANDCODE_HOME;
-  const overridden = typeof override === "string" && override.trim().length > 0;
-  const nativeHome = deps.nativeHome || resolveCommandCodeHome(env);
-  const platform = deps.platform || process.platform;
-  if (overridden || platform !== "win32") return [nativeHome];
-
-  const probePath = deps.existsSync || ((candidate) => fssync.statSync(candidate).isDirectory());
-  const existsSync = (candidate) => {
-    try { return probePath(candidate); }
-    catch (error) {
-      if (isCommandCodePathMissing(error)) return false;
-      throw error;
-    }
-  };
-  // Native errors remain visible. WSL is optional and must not suppress native
-  // observations when its executable, identity or UNC existence probes fail.
-  const nativeValue = wsl.shouldProbeNative(env) && existsSync(nativeHome) ? nativeHome : null;
-  const discoverWslHome = deps.discoverWslHome || wsl.discoverWslHome;
-  let wslValue = null;
-  if (wsl.shouldProbeWsl(env)) {
-    try {
-      wslValue = discoverWslHome(COMMAND_CODE_HOME_DIR, { ...deps, env, existsSync, strict: true });
-    } catch (_error) { }
-  }
-  const resolved = wsl.resolveAllWin32Paths({
-    nativeValue,
-    wslValue,
-    env,
-    platform,
-  });
-  return [...new Set([resolved.native, resolved.wsl].filter(Boolean))];
-}
-
-// Walk `<home>/projects/<cwd-slug>/` for `<session-id>.jsonl` transcripts. The
-// sibling checkpoint snapshots and `.prompts.` sidecars are not transcripts
-// and must not inflate discovery or status session counts.
-async function resolveCommandCodeSessionFiles(env = process.env, deps = {}) {
-  const out = new Set();
-  const homes = resolveCommandCodeHomes(env, deps);
-  const nativeHome = deps.nativeHome || resolveCommandCodeHome(env);
-  const overridden = typeof env?.TOKENUSAGE_COMMANDCODE_HOME === "string" && env.TOKENUSAGE_COMMANDCODE_HOME.trim();
-  for (const home of homes) {
-    const rootFiles = [];
-    try {
-      const projectsRoot = path.join(home, COMMAND_CODE_PROJECTS_DIR);
-      for (const project of await readCommandCodeDirectory(projectsRoot)) {
-        if (!project.isDirectory()) continue;
-        const projectDir = path.join(projectsRoot, project.name);
-        for (const entry of await readCommandCodeDirectory(projectDir)) {
-          if (!entry.isFile() || !isCommandCodeSessionLogName(entry.name)) continue;
-          rootFiles.push(path.join(projectDir, entry.name));
-        }
-      }
-    } catch (error) {
-      const optionalWsl = !overridden && (deps.platform || process.platform) === "win32" && home !== nativeHome;
-      if (!optionalWsl) throw error;
-      // A selected wsl-first root may become inaccessible after discovery.
-      // Fall back to native without changing shared WSL callers' mode rules.
-      if (wsl.shouldProbeNative(env) && !homes.includes(nativeHome)) homes.push(nativeHome);
-      continue;
-    }
-    for (const file of rootFiles) out.add(file);
-  }
-  return [...out].sort((a, b) => a.localeCompare(b));
-}
-
-function isCommandCodePathMissing(error) {
-  return error?.code === "ENOENT" || error?.code === "ENOTDIR" || error?.code === "EISDIR";
-}
-
-async function readCommandCodeDirectory(directory) {
-  try {
-    return await fs.readdir(directory, { withFileTypes: true });
-  } catch (error) {
-    if (isCommandCodePathMissing(error)) return [];
-    // Native errors stay visible; optional WSL errors are isolated by the caller.
-    throw error;
-  }
-}
-
-// Row models are provider-qualified ("deepseek/deepseek-v4.1-flash"); the
-// pricing tables and bucket keys use the bare id, matching the dsh reader.
-function normalizeCommandCodeModelName(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  const slash = trimmed.lastIndexOf("/");
-  const name = slash >= 0 ? trimmed.slice(slash + 1) : trimmed;
-  return name || null;
-}
-
-// Map Command Code's usage object onto disjoint queue columns. `inputTokens`
-// already includes cache reads and writes (see the section comment), so subtract
-// both back out first. Explicit numeric zero usage can correct an existing
-// observation; empty placeholders are not usage. Cost uses model-table pricing.
-function commandCodeUsageToTotals(usage) {
-  if (!usage || typeof usage !== "object") return null;
-  const inclusiveInput = toNonNegativeInt(usage.inputTokens);
-  const cachedInput = toNonNegativeInt(usage.cacheReadTokens);
-  const cacheWrite = toNonNegativeInt(usage.cacheWriteTokens);
-  const output = toNonNegativeInt(usage.outputTokens);
-  const input = Math.max(0, inclusiveInput - cachedInput - cacheWrite);
-  const total = input + cachedInput + cacheWrite + output;
-  const explicitZero = ["inputTokens", "outputTokens"].every((field) =>
-    typeof usage[field] === "number" && Number.isFinite(usage[field]) && usage[field] === 0,
-  ) && ["cacheReadTokens", "cacheWriteTokens"].every((field) =>
-    usage[field] === undefined || (typeof usage[field] === "number" && usage[field] === 0),
-  );
-  if (total === 0 && !explicitZero) return null;
-  return {
-    input_tokens: input,
-    cached_input_tokens: cachedInput,
-    cache_creation_input_tokens: cacheWrite,
-    output_tokens: output,
-    reasoning_output_tokens: 0,
-    total_tokens: total,
-    billable_total_tokens: total,
-    total_cost_usd: 0,
-    conversation_count: total > 0 ? 1 : 0,
-  };
-}
-
-// Check record framing without JSON-decoding its body. Finding an early usage
-// field is not proof that an interrupted append completed the enclosing object.
-function isCompleteCommandCodeRecord(raw) {
-  const text = raw.trim();
-  if (text[0] !== "{") return false;
-  const closers = [];
-  let inString = false;
-  for (let index = 0; index < text.length; index++) {
-    const char = text[index];
-    if (inString) {
-      if (char === "\\") index += 1;
-      else if (char === '"') inString = false;
-      continue;
-    }
-    if (char === '"') inString = true;
-    else if (char === "{") closers.push("}");
-    else if (char === "[") closers.push("]");
-    else if (char === "}" || char === "]") {
-      if (char !== closers.pop()) return false;
-      if (closers.length === 0) return index === text.length - 1;
-    }
-  }
-  return false;
-}
-
-// Extract selected top-level metadata from transcript text scanned locally.
-// findDshJsonProperty slices the needed fields; JSON decoding is limited to
-// selected metadata rather than whole message records or their bodies.
-// Raw transcript text is present in memory while scanning; prompt, reply and
-// code bodies are not persisted or uploaded by this reader. The parser test's
-// JSON.parse guard checks that body content is not JSON-decoded.
-function extractCommandCodeLine(line) {
-  const raw = String(line || "");
-  if (!isCompleteCommandCodeRecord(raw)) return null;
-  const type = parseDshJsonString(findDshJsonProperty(raw, "type"));
-  if (type === "session") {
-    return {
-      kind: "session",
-      sessionId: parseDshJsonString(findDshJsonProperty(raw, "id")),
-      cwd: parseDshJsonString(findDshJsonProperty(raw, "cwd")),
-    };
-  }
-  if (type !== "message") return null;
-  const id = parseDshJsonString(findDshJsonProperty(raw, "id"));
-  const timestamp = parseDshJsonString(findDshJsonProperty(raw, "timestamp"));
-  if (!id || !timestamp) return null;
-  const usageRaw = findDshJsonProperty(raw, "usage");
-  if (!usageRaw) return null;
-  let usage = null;
-  try {
-    usage = JSON.parse(usageRaw);
-  } catch (_error) {
-    return null;
-  }
-  const totals = commandCodeUsageToTotals(usage);
-  if (!totals) return null;
-  const bucketStart = toUtcHalfHourStart(timestamp);
-  if (!bucketStart) return null;
-  const model = normalizeCommandCodeModelName(
-    parseDshJsonString(findDshJsonProperty(raw, "model")),
-  );
-  return {
-    kind: "message",
-    id,
-    timestamp,
-    model: model || DEFAULT_MODEL,
-    totals,
-    bucketStart,
-  };
-}
-
-// Parse one transcript. A torn tail simply contributes nothing — the rebuild
-// reconciliation picks it up on the next sync once the record is complete.
-function extractCommandCodeSessionUsage(text) {
-  const records = [];
-  const headerRanges = [];
-  let sessionId = null;
-  let cwd = null;
-  let byteOffset = 0;
-  for (const line of String(text || "").split("\n")) {
-    const length = Buffer.byteLength(line);
-    const start = byteOffset;
-    byteOffset += length + 1;
-    const parsed = extractCommandCodeLine(line);
-    if (!parsed) continue;
-    if (parsed.kind === "session") {
-      const headerLength = Buffer.byteLength(line.trimStart());
-      headerRanges.push({ start: start + length - headerLength, length: headerLength });
-      if (!sessionId && parsed.sessionId) sessionId = parsed.sessionId;
-      if (!cwd && parsed.cwd) cwd = parsed.cwd;
-      continue;
-    }
-    records.push(parsed);
-  }
-  return { sessionId, cwd, records, headerRanges };
-}
-
-// Four independent counters are sufficient for current observations. Keep
-// legacy totals verbatim until a surviving session/id proves their replacement.
-function compactCommandCodeMessage(value, legacy = false) {
-  const totals = legacy ? { ...value.totals } : {
-    input_tokens: value.totals.input_tokens || 0,
-    cached_input_tokens: value.totals.cached_input_tokens || 0,
-    cache_creation_input_tokens: value.totals.cache_creation_input_tokens || 0,
-    output_tokens: value.totals.output_tokens || 0,
-  };
-  return {
-    totals, bucketStart: value.bucketStart, model: value.model,
-    projectKey: value.projectKey || null, projectRef: value.projectRef || null,
-    ...(legacy ? { legacy: true } : {}),
-  };
-}
-
-function expandCommandCodeTotals(totals) {
-  const total = totals.input_tokens + totals.cached_input_tokens + totals.cache_creation_input_tokens + totals.output_tokens;
-  return {
-    ...totals,
-    reasoning_output_tokens: totals.reasoning_output_tokens || 0,
-    total_tokens: totals.total_tokens ?? total,
-    billable_total_tokens: totals.billable_total_tokens ?? totals.total_tokens ?? total,
-    total_cost_usd: 0,
-    conversation_count: totals.conversation_count ?? (total > 0 ? 1 : 0),
-  };
-}
-
-function normalizeCommandCodeState(raw) {
-  const messages = {};
-  if (raw?.messages && typeof raw.messages === "object") {
-    for (const [key, value] of Object.entries(raw.messages)) {
-      if (!value?.totals || !value.bucketStart || !value.model) continue;
-      messages[key] = compactCommandCodeMessage(value, !raw.version || raw.version < 2 || value.legacy === true);
-    }
-  }
-  const files = {};
-  // v2 already uses exact id|timestamp accounting. Legacy session/id caches
-  // must be reread once, but absent legacy ledger rows are never discarded.
-  if (raw?.version >= 2 && raw.files && typeof raw.files === "object") {
-    for (const [key, value] of Object.entries(raw.files)) {
-      if (!value || typeof value !== "object") continue;
-      const size = Number(value.size);
-      const mtimeMs = Number(value.mtimeMs);
-      if (!Number.isFinite(size) || !Number.isFinite(mtimeMs)) continue;
-      files[key] = { size, mtimeMs };
-    }
-  }
-  const fileIndex = {};
-  // Older caches omitted uncounted zero identities and accepted torn records.
-  // Re-read them once while retaining the durable ledger above.
-  if (raw?.fileCacheVersion === COMMAND_CODE_FILE_CACHE_VERSION && raw.fileIndex) {
-    for (const [key, value] of Object.entries(raw.fileIndex)) {
-      if (!files[key] || !Array.isArray(value?.messageKeys) || !Array.isArray(value.headerRanges)) continue;
-      if (value.messageKeys.some((entry) => typeof entry !== "string")) continue;
-      if (value.zeroKeys && (!Array.isArray(value.zeroKeys) || value.zeroKeys.some((entry) => typeof entry !== "string"))) continue;
-      let end = 0;
-      const validRanges = value.headerRanges.every((range) => {
-        if (!Number.isSafeInteger(range?.start) || !Number.isSafeInteger(range.length)) return false;
-        if (range.start < end || range.length < 0 || range.start + range.length > files[key].size) return false;
-        end = range.start + range.length;
-        return true;
-      });
-      if (!validRanges) continue;
-      fileIndex[key] = {
-        messageKeys: [...new Set(value.messageKeys)],
-        headerRanges: value.headerRanges.map(({ start, length }) => ({ start, length })),
-        completeOwnedSnapshot: value.completeOwnedSnapshot === true,
-        ...(value.zeroKeys?.length ? { zeroKeys: [...new Set(value.zeroKeys)] } : {}),
-      };
-    }
-  }
-  return { version: COMMAND_CODE_STATE_VERSION, fileCacheVersion: COMMAND_CODE_FILE_CACHE_VERSION, messages, files, fileIndex };
-}
-
-// Snapshot one transcript through a single descriptor: the change check and the
-// read share one handle, so a writer cannot swap the file between them (the
-// TOCTOU shape CodeQL reports as js/file-system-race). Returns null for a
-// missing or non-file path while preserving durable history. Other observation
-// failures propagate before any queues or cursors are published.
-async function readCommandCodeSessionSnapshot(filePath, previous = null, headerRanges = null) {
-  let handle;
-  try {
-    handle = await fs.open(filePath, "r");
-    let stat = await handle.stat();
-    if (!stat.isFile()) return null;
-    const metadata = { size: stat.size, mtimeMs: stat.mtimeMs };
-    if (
-      previous &&
-      previous.size === metadata.size &&
-      previous.mtimeMs === metadata.mtimeMs &&
-      (!headerRanges || headerRanges.reduce((sum, range) => sum + range.length, 0) <= COMMAND_CODE_HEADER_MAX_BYTES)
-    ) {
-      if (!headerRanges) return { ...metadata, unchanged: true, text: null };
-      // Store byte ranges, never cwd. Positional reads through this same handle
-      // refresh only header lines, preserving Unicode and leading whitespace
-      // without materializing any of the cached message bodies.
-      const headers = [];
-      let complete = true;
-      for (const { start, length } of headerRanges) {
-        const data = Buffer.alloc(length);
-        let offset = 0;
-        while (offset < length) {
-          const { bytesRead } = await handle.read(data, offset, length - offset, start + offset);
-          if (!bytesRead) { complete = false; break; }
-          offset += bytesRead;
-        }
-        if (!complete) break;
-        headers.push(data.toString("utf8"));
-      }
-      const finalStat = await handle.stat();
-      if (complete && finalStat.size === stat.size && finalStat.mtimeMs === stat.mtimeMs) {
-        return { ...metadata, unchanged: true, text: headers.join("\n") };
-      }
-      // The file changed during the header read. Rebuild through this handle;
-      // positional reads above did not advance its full-read file position.
-      stat = finalStat;
-    }
-    const data = await handle.readFile();
-    const finalStat = await handle.stat();
-    const finalMetadata = { size: finalStat.size, mtimeMs: finalStat.mtimeMs };
-    // Appends and equal-size rewrites during a full read both need a retry:
-    // old bytes must not be acknowledged under the rewritten file's metadata.
-    if (
-      finalMetadata.size !== data.length ||
-      finalMetadata.size !== stat.size ||
-      finalMetadata.mtimeMs !== stat.mtimeMs
-    ) finalMetadata.mtimeMs = -1;
-    return { ...finalMetadata, unchanged: false, text: data.toString("utf8") };
-  } catch (error) {
-    if (isCommandCodePathMissing(error)) return null;
-    throw error;
-  } finally {
-    if (handle) await handle.close().catch(() => {});
-  }
-}
-
-// Rebuild-and-diff sync for `~/.commandcode/projects/**/*.jsonl`. A record's
-// identity is `recordId|timestamp`, so a rewritten or forked transcript
-// reconciles instead of double counting. Missing records retain their history;
-// only surviving observations can correct it. Cursor state is committed after
-// both queue appends succeed, so a failed write retries without losing or
-// inflating usage.
-async function parseCommandCodeIncremental({
-  sessionFiles,
-  cursors,
-  queuePath,
-  projectQueuePath,
-  onProgress,
-  publicRepoResolver,
-} = {}) {
-  await ensureDir(path.dirname(queuePath));
-  const files = Array.isArray(sessionFiles) ? sessionFiles : [];
-  // Normalizers retain nested bucket objects. Isolate this provider's working
-  // state so an append failure cannot publish totals or queuedKey changes
-  // through the original cursors before both queues have succeeded.
-  const hourlyState = normalizeHourlyState(structuredClone(cursors?.hourly));
-  const state = normalizeCommandCodeState(cursors?.commandCode);
-  const schemaMigrated = Boolean(cursors?.commandCode &&
-    (cursors.commandCode.version !== COMMAND_CODE_STATE_VERSION ||
-      cursors.commandCode.fileCacheVersion !== COMMAND_CODE_FILE_CACHE_VERSION));
-  const projectEnabled = typeof projectQueuePath === "string" && projectQueuePath.length > 0;
-  const projectState = projectEnabled
-    ? normalizeProjectState(structuredClone(cursors?.projectHourly))
-    : null;
-  const projectTouchedBuckets = projectEnabled ? new Set() : null;
-  const projectMetaCache = projectEnabled ? new Map() : null;
-  const publicRepoCache = projectEnabled ? new Map() : null;
-  const touchedBuckets = new Set();
-  const cb = typeof onProgress === "function" ? onProgress : null;
-
-  const currentByKey = new Map();
-  const currentOwners = new Map();
-  const observedLegacyKeys = new Set();
-  const nextFiles = {};
-  const nextFileIndex = {};
-  let recordsProcessed = 0;
-
-  for (let fileIdx = 0; fileIdx < files.length; fileIdx++) {
-    const filePath = files[fileIdx];
-    const index = state.fileIndex[filePath];
-    const ownsSnapshot = index?.completeOwnedSnapshot &&
-      index.messageKeys.every((key) => state.messages[key] && !state.messages[key].legacy) &&
-      // A previously uncounted zero can become a correction when another copy
-      // introduces the same identity. Re-read its actual model and counters.
-      !(index.zeroKeys || []).some((key) => state.messages[key] || currentByKey.has(key));
-    const snapshot = await readCommandCodeSessionSnapshot(
-      filePath,
-      ownsSnapshot ? state.files[filePath] : null,
-      projectEnabled && ownsSnapshot ? index.headerRanges : null,
-    );
-    if (!snapshot) continue;
-    nextFiles[filePath] = { size: snapshot.size, mtimeMs: snapshot.mtimeMs };
-
-    const parsed = extractCommandCodeSessionUsage(snapshot.text);
-
-    let projectKey = null;
-    let projectRef = null;
-    if (projectEnabled) {
-      const rawCwd = typeof parsed.cwd === "string" ? parsed.cwd.trim() : "";
-      if (rawCwd) {
-        const startDir = wsl.mapWslCwdToUnc(rawCwd, filePath);
-        const context = await resolveProjectContextForPath({
-          startDir,
-          projectMetaCache,
-          publicRepoCache,
-          publicRepoResolver,
-          projectState,
-        });
-        projectKey = context?.projectKey || null;
-        projectRef = context?.projectRef || null;
-      }
-    }
-
-    if (snapshot.unchanged) {
-      nextFileIndex[filePath] = { ...index };
-      for (const key of index.messageKeys) {
-        const value = state.messages[key];
-        currentByKey.set(key, projectEnabled ? { ...value, projectKey, projectRef } : value);
-        currentOwners.set(key, filePath);
-      }
-      continue;
-    }
-
-    const messageKeys = new Set();
-    for (const record of parsed.records) {
-      recordsProcessed += 1;
-      const key = `${COMMAND_CODE_SOURCE}:${record.id}|${record.timestamp}`;
-      messageKeys.add(key);
-      if (parsed.sessionId) observedLegacyKeys.add(`${COMMAND_CODE_SOURCE}:${parsed.sessionId}|${record.id}`);
-      currentOwners.set(key, filePath);
-      currentByKey.set(key, compactCommandCodeMessage({
-        totals: record.totals,
-        bucketStart: record.bucketStart,
-        model: record.model,
-        projectKey,
-        projectRef,
-      }));
-    }
-    nextFileIndex[filePath] = { messageKeys: [...messageKeys], headerRanges: parsed.headerRanges };
-
-    if (cb && (fileIdx % 25 === 0 || fileIdx === files.length - 1)) {
-      cb({
-        index: fileIdx + 1,
-        total: files.length,
-        messagesProcessed: currentByKey.size,
-        eventsAggregated: 0,
-        bucketsQueued: 0,
-      });
-    }
-  }
-
-  let eventsAggregated = 0;
-
-  function applyObservation(value, subtract = false) {
-    const totals = expandCommandCodeTotals(value.totals);
-    const apply = subtract ? subtractTotals : addTotals;
-    apply(getHourlyBucket(hourlyState, COMMAND_CODE_SOURCE, value.model, value.bucketStart).totals, totals);
-    touchedBuckets.add(bucketKey(COMMAND_CODE_SOURCE, value.model, value.bucketStart));
-    if (projectEnabled && value.projectKey) {
-      apply(getProjectBucket(projectState, value.projectKey, COMMAND_CODE_SOURCE, value.model, value.bucketStart, value.projectRef).totals, totals);
-      projectTouchedBuckets.add(projectBucketKey(value.projectKey, COMMAND_CODE_SOURCE, value.model, value.bucketStart));
-    }
-  }
-
-  // Legacy session-based identities can only be removed when that session/id
-  // actually survives. An empty or partially compacted source proves nothing.
-  for (const [key, prev] of Object.entries(state.messages)) {
-    if (!prev.legacy || !observedLegacyKeys.has(key)) continue;
-    applyObservation(prev, true);
-    delete state.messages[key];
-    eventsAggregated += 1;
-  }
-
-  for (const [key, prev] of Object.entries(state.messages)) {
-    if (!currentByKey.has(key)) continue;
-    const cur = currentByKey.get(key);
-    const unchanged =
-      totalsKey(expandCommandCodeTotals(prev.totals)) === totalsKey(expandCommandCodeTotals(cur.totals)) &&
-      prev.bucketStart === cur.bucketStart && prev.model === cur.model &&
-      prev.projectKey === cur.projectKey;
-    if (!unchanged) {
-      applyObservation(prev, true);
-      applyObservation(cur);
-      eventsAggregated += 1;
-    }
-    state.messages[key] = cur;
-  }
-
-  for (const [key, cur] of currentByKey) {
-    if (state.messages[key]) continue;
-    // A standalone zero is an empty turn, not a new accounting event. Retain
-    // zeros only as corrections to a previously counted exact-key record.
-    if (expandCommandCodeTotals(cur.totals).total_tokens === 0) continue;
-    applyObservation(cur);
-    state.messages[key] = cur;
-    eventsAggregated += 1;
-  }
-
-  for (const [filePath, index] of Object.entries(nextFileIndex)) {
-    // Check ownership before dropping uncounted keys: a positive record that
-    // lost to a zero in another file is still a non-owning snapshot.
-    const ownsAllRecords = index.messageKeys.every((key) => currentOwners.get(key) === filePath);
-    index.completeOwnedSnapshot = ownsAllRecords;
-    // Retain the identities of uncounted zeros without full message metadata.
-    // They need no body reread until a conflicting observation appears.
-    const zeroKeys = [...new Set([
-      ...(index.zeroKeys || []),
-      ...index.messageKeys.filter((key) => !state.messages[key]),
-    ])];
-    if (zeroKeys.length) index.zeroKeys = zeroKeys;
-    index.messageKeys = index.messageKeys.filter((key) => state.messages[key]);
-  }
-
-  // Ignore cost-only changes (including old display estimates). The zero
-  // sentinel is written only when actual accounting otherwise queues a bucket.
-  function prepareBuckets(touched, next, previous) {
-    for (const key of touched) {
-      const totals = next.buckets[key].totals;
-      const old = previous?.buckets?.[key]?.totals;
-      if (old && totalsKey({ ...old, total_cost_usd: 0 }) === totalsKey({ ...totals, total_cost_usd: 0 })) {
-        touched.delete(key);
-        continue;
-      }
-      totals.total_cost_usd = 0;
-    }
-  }
-  prepareBuckets(touchedBuckets, hourlyState, cursors?.hourly);
-  if (projectEnabled) prepareBuckets(projectTouchedBuckets, projectState, cursors?.projectHourly);
-
-  const bucketsQueued = await enqueueTouchedBuckets({ queuePath, hourlyState, touchedBuckets, projectState, projectTouchedBuckets });
-  const projectBucketsQueued = projectEnabled
-    ? await enqueueTouchedProjectBuckets({ projectQueuePath, projectState, projectTouchedBuckets })
-    : 0;
-
-  const updatedAt = new Date().toISOString();
-  if (bucketsQueued > 0) hourlyState.updatedAt = updatedAt;
-  state.files = nextFiles;
-  state.fileIndex = nextFileIndex;
-  // Non-owning fork copies are reread to resolve conflicts, but those reads
-  // alone need not rewrite an identical persistent ledger and file index.
-  const cursorUnchanged = isDeepStrictEqual(state, cursors.commandCode);
-  cursors.hourly = hourlyState;
-  cursors.commandCode = state;
-  if (projectState) {
-    if (projectBucketsQueued > 0) projectState.updatedAt = updatedAt;
-    cursors.projectHourly = projectState;
-  }
-
-  return {
-    recordsProcessed,
-    messagesProcessed: currentByKey.size,
-    eventsAggregated,
-    bucketsQueued,
-    projectBucketsQueued,
-    schemaMigrated,
-    cursorUnchanged,
-  };
-}
+const parseQwenIncremental = qwen.createQwenParser({
+  ensureDir,
+  normalizeHourlyState,
+  getHourlyBucket,
+  addTotals,
+  bucketKey,
+  enqueueTouchedBuckets,
+});
+const parseAmpIncremental = amp.createAmpParser({
+  ensureDir,
+  normalizeHourlyState,
+  getHourlyBucket,
+  addTotals,
+  bucketKey,
+  enqueueTouchedBuckets,
+});
+const parseWarpIncremental = warp.createWarpParser({
+  ensureDir,
+  normalizeHourlyState,
+  getHourlyBucket,
+  addTotals,
+  subtractTotals,
+  bucketKey,
+  totalsKey,
+  enqueueTouchedBuckets,
+});
 
 module.exports = {
   enqueueTouchedBuckets,
@@ -26445,6 +25837,13 @@ module.exports = {
   resolveOmoSubagentFiles,
   resolveOmoDefaultModel,
   parseOmoIncremental,
+  resolveStepCodeHome,
+  resolveStepCodeAgentDir,
+  resolveStepCodeSessionFiles,
+  resolveStepCodeSubagentFiles,
+  resolveStepCodeDefaultModel,
+  resolveStepCodeFileCwd,
+  parseStepCodeIncremental,
   resolveKilocodeRoots,
   resolveKilocodeTaskFiles,
   normalizeKilocodeProviderToModel,
@@ -26594,6 +25993,23 @@ module.exports = {
   commandCodeUsageToTotals,
   extractCommandCodeSessionUsage,
   parseCommandCodeIncremental,
+
+  // Qwen Code / Amp / Warp Agent
+  resolveQwenRoots,
+  resolveQwenSessionFiles,
+  extractQwenRecord,
+  qwenUsageToTotals,
+  parseQwenIncremental,
+  resolveAmpRoots,
+  resolveAmpThreadFiles,
+  extractAmpThread,
+  ampUsageToTotals,
+  parseAmpIncremental,
+  resolveWarpDbPaths,
+  readWarpUsageRows,
+  normalizeWarpRow,
+  warpUsageToTotals,
+  parseWarpIncremental,
 
   // WorkBuddy project attribution (v2: project buckets carry the hourly model)
   WORKBUDDY_PROJECT_ATTRIBUTION_VERSION,

@@ -2,37 +2,42 @@
 //
 // Implements exactly the surface the route handlers use — select filters
 // (eq/is/gt), order/limit/offset, insert with unique-constraint 409s, upsert
-// (resolution=merge-duplicates), update with returning, and /auth/v1/user —
+// (merge/ignore-duplicates), update with returning, and /auth/v1/user —
 // so golden tests exercise the real handlers against realistic DB semantics
 // (including last-wins upserts) without a live Supabase project.
 
-import { createServer, type Server, type IncomingMessage, type ServerResponse } from "node:http";
+import {
+  createServer,
+  type Server,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
 import { createHash, randomUUID } from "node:crypto";
 
 export type Row = Record<string, unknown>;
 
 /** Forced /auth/v1/user rejection, so tests can cover 400-style verdicts. */
 export interface AuthUserError {
-	status: number;
-	message: string;
+  status: number;
+  message: string;
 }
 
 export interface AuthUserRecord {
-	id: string;
-	email: string;
+  id: string;
+  email: string;
 }
 
 export interface IssuedSession {
-	accessToken: string;
-	refreshToken: string;
-	userId: string;
-	grant: string;
+  accessToken: string;
+  refreshToken: string;
+  userId: string;
+  grant: string;
 }
 
 export interface OtpChallenge {
-	authCode: string;
-	email: string;
-	challenge: string;
+  authCode: string;
+  email: string;
+  challenge: string;
 }
 
 type UniqueConstraint = {
@@ -56,7 +61,11 @@ function defaultTables(): Record<string, TableDef> {
       rows: [],
       generate: ["id", "created_at", "updated_at"],
       unique: [
-        { name: "token_devices_machine_unique", columns: ["user_id", "machine_id"], partial: (r) => r.revoked_at == null },
+        {
+          name: "token_devices_machine_unique",
+          columns: ["user_id", "machine_id"],
+          partial: (r) => r.revoked_at == null,
+        },
         {
           name: "token_devices_active_unique",
           columns: ["user_id", "platform", "device_name"],
@@ -67,7 +76,9 @@ function defaultTables(): Record<string, TableDef> {
     token_device_tokens: {
       rows: [],
       generate: ["id", "created_at"],
-      unique: [{ name: "token_device_tokens_token_hash_key", columns: ["token_hash"] }],
+      unique: [
+        { name: "token_device_tokens_token_hash_key", columns: ["token_hash"] },
+      ],
     },
     token_device_codes: {
       rows: [],
@@ -86,14 +97,26 @@ function defaultTables(): Record<string, TableDef> {
       unique: [
         {
           name: "token_usage_hourly_pkey",
-          columns: ["user_id", "device_id", "hour_start", "source", "model", "project_key"],
+          columns: [
+            "user_id",
+            "device_id",
+            "hour_start",
+            "source",
+            "model",
+            "project_key",
+          ],
         },
       ],
     },
     token_account_session_states: {
       rows: [],
       generate: ["created_at", "updated_at"],
-      unique: [{ name: "token_account_session_states_pkey", columns: ["user_id", "source", "session_id"] }],
+      unique: [
+        {
+          name: "token_account_session_states_pkey",
+          columns: ["user_id", "source", "session_id"],
+        },
+      ],
     },
     token_sessions: {
       rows: [],
@@ -123,7 +146,9 @@ function defaultTables(): Record<string, TableDef> {
     token_public_badge_settings: {
       rows: [],
       generate: ["created_at", "updated_at"],
-      unique: [{ name: "token_public_badge_settings_pkey", columns: ["user_id"] }],
+      unique: [
+        { name: "token_public_badge_settings_pkey", columns: ["user_id"] },
+      ],
     },
     // Public badge model v2 (2026-11-13): one row per badge, token stored in
     // plaintext, display defaults on the row, revocation as a timestamp.
@@ -135,19 +160,33 @@ function defaultTables(): Record<string, TableDef> {
         { name: "token_public_badges_token_key", columns: ["token"] },
       ],
     },
-    token_allowed_emails: { rows: [], generate: ["created_at"], unique: [{ name: "token_allowed_emails_email_key", columns: ["email"] }] },
+    token_allowed_emails: {
+      rows: [],
+      generate: ["created_at"],
+      unique: [{ name: "token_allowed_emails_email_key", columns: ["email"] }],
+    },
     // contract v3 (2026-11-06): ingest `projects` keeps one repo detection
     // per device; the dashboard's manual project profile lives in its own
     // table, which ingest never writes.
     token_project_repos: {
       rows: [],
       generate: ["created_at", "updated_at"],
-      unique: [{ name: "token_project_repos_pkey", columns: ["user_id", "device_id", "project_key"] }],
+      unique: [
+        {
+          name: "token_project_repos_pkey",
+          columns: ["user_id", "device_id", "project_key"],
+        },
+      ],
     },
     token_project_profiles: {
       rows: [],
       generate: ["created_at", "updated_at"],
-      unique: [{ name: "token_project_profiles_pkey", columns: ["user_id", "project_key"] }],
+      unique: [
+        {
+          name: "token_project_profiles_pkey",
+          columns: ["user_id", "project_key"],
+        },
+      ],
     },
   };
 }
@@ -157,11 +196,18 @@ function compareValues(a: unknown, b: unknown): number {
   if (a == null) return -1;
   if (b == null) return 1;
   if (typeof a === "number" && typeof b === "number") return a - b;
+
   return String(a).localeCompare(String(b));
 }
 
-function matchesFilter(row: Row, column: string, operator: string, value: string): boolean {
+function matchesFilter(
+  row: Row,
+  column: string,
+  operator: string,
+  value: string,
+): boolean {
   const cell = row[column];
+
   switch (operator) {
     case "eq":
       return cell != null && String(cell) === value;
@@ -176,6 +222,7 @@ function matchesFilter(row: Row, column: string, operator: string, value: string
     case "is":
       if (value === "null") return cell == null;
       if (value === "not.null") return cell != null;
+
       return String(cell) === value;
     default:
       return false;
@@ -210,7 +257,7 @@ export class FakeSupabase {
   // Most recent magic-link request, exposed so tests can play the role of the
   // email body (the auth code the user would click).
   lastOtp: OtpChallenge | null = null;
-  // Test hook: force N inserts into a table to fail with 409 (unique violation).
+  // Test hook: force N writes into a table to fail with 409 (unique violation).
   conflictInjection: { table: string; times: number } | null = null;
 
   reset(): void {
@@ -237,9 +284,13 @@ export class FakeSupabase {
         res.end(JSON.stringify({ message: String(error) }));
       });
     });
-    await new Promise<void>((resolve) => this.server!.listen(0, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) =>
+      this.server!.listen(0, "127.0.0.1", resolve),
+    );
     const address = this.server.address();
+
     this.port = typeof address === "object" && address ? address.port : 0;
+
     return `http://127.0.0.1:${this.port}`;
   }
 
@@ -259,7 +310,11 @@ export class FakeSupabase {
   // ---- Supabase Auth surface (M2) -------------------------------------
 
   /** Register an email+password account (and make the user resolvable). */
-  registerPasswordUser(email: string, password: string, id = randomUUID()): AuthUserRecord {
+  registerPasswordUser(
+    email: string,
+    password: string,
+    id = randomUUID(),
+  ): AuthUserRecord {
     const record = { id, email, password };
 
     this.authPasswordUsers.set(email, record);
@@ -340,10 +395,16 @@ export class FakeSupabase {
   }
 
   private invalidGrant(res: ServerResponse, description: string): void {
-    this.json(res, 400, { error: "invalid_grant", error_description: description });
+    this.json(res, 400, {
+      error: "invalid_grant",
+      error_description: description,
+    });
   }
 
-  private async handleOtp(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  private async handleOtp(
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<void> {
     const body = await this.readJsonBody(req);
     const email = String(body.email || "").trim();
 
@@ -379,27 +440,44 @@ export class FakeSupabase {
         return this.invalidGrant(res, "Invalid login credentials");
       }
 
-      return this.json(res, 200, this.sessionPayload(this.mintSession(account, grantType), account));
+      return this.json(
+        res,
+        200,
+        this.sessionPayload(this.mintSession(account, grantType), account),
+      );
     }
 
     if (grantType === "pkce") {
       const authCode = String(body.auth_code || "");
       const otp = this.otpChallenges.get(authCode);
 
-      if (!otp) return this.invalidGrant(res, "Invalid flow state, no valid flow found");
+      if (!otp)
+        return this.invalidGrant(
+          res,
+          "Invalid flow state, no valid flow found",
+        );
 
-      const expected = createHash("sha256").update(String(body.code_verifier || "")).digest("base64url");
+      const expected = createHash("sha256")
+        .update(String(body.code_verifier || ""))
+        .digest("base64url");
 
       if (expected !== otp.challenge) {
         return this.invalidGrant(res, "PKCE code verifier does not match");
       }
       this.otpChallenges.delete(authCode);
 
-      const user = this.usersByEmail.get(otp.email) ?? { id: randomUUID(), email: otp.email };
+      const user = this.usersByEmail.get(otp.email) ?? {
+        id: randomUUID(),
+        email: otp.email,
+      };
 
       this.usersByEmail.set(user.email, user);
 
-      return this.json(res, 200, this.sessionPayload(this.mintSession(user, grantType), user));
+      return this.json(
+        res,
+        200,
+        this.sessionPayload(this.mintSession(user, grantType), user),
+      );
     }
 
     if (grantType === "refresh_token") {
@@ -409,10 +487,17 @@ export class FakeSupabase {
       if (!user) return this.invalidGrant(res, "Invalid Refresh Token");
       this.refreshTokens.delete(refreshToken);
 
-      return this.json(res, 200, this.sessionPayload(this.mintSession(user, grantType), user));
+      return this.json(
+        res,
+        200,
+        this.sessionPayload(this.mintSession(user, grantType), user),
+      );
     }
 
-    return this.invalidGrant(res, `Unsupported grant type: ${grantType || "(none)"}`);
+    return this.invalidGrant(
+      res,
+      `Unsupported grant type: ${grantType || "(none)"}`,
+    );
   }
 
   private json(res: ServerResponse, status: number, body: unknown): void {
@@ -427,18 +512,28 @@ export class FakeSupabase {
 
   private async readRawBody(req: IncomingMessage): Promise<Buffer> {
     const chunks: Buffer[] = [];
+
     for await (const chunk of req) chunks.push(chunk as Buffer);
+
     return Buffer.concat(chunks);
   }
 
   private bucketNotFound(res: ServerResponse): void {
     // Storage API shape for a missing bucket.
-    this.json(res, 400, { statusCode: "404", error: "Bucket not found", message: "Bucket not found" });
+    this.json(res, 400, {
+      statusCode: "404",
+      error: "Bucket not found",
+      message: "Bucket not found",
+    });
   }
 
   // Storage surface used by the server (service-role): bucket lookup,
   // binary-safe upload and bulk remove, mirroring storage-js requests.
-  private async handleStorage(path: string, req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  private async handleStorage(
+    path: string,
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<boolean> {
     const bucketMatch = path.match(/^\/storage\/v1\/bucket\/([^/]+)$/);
 
     if (bucketMatch && req.method === "GET") {
@@ -446,9 +541,11 @@ export class FakeSupabase {
 
       if (!this.buckets.has(id)) {
         this.bucketNotFound(res);
+
         return true;
       }
       this.json(res, 200, { id, name: id, public: true });
+
       return true;
     }
 
@@ -459,16 +556,29 @@ export class FakeSupabase {
 
       if (!this.buckets.has(bucket)) {
         this.bucketNotFound(res);
+
         return true;
       }
       const body = await this.readJsonBody(req);
-      const prefixes = Array.isArray(body.prefixes) ? (body.prefixes as unknown[]).map(String) : [];
-      const removed = prefixes.filter((name) => this.storageObjects.delete(name));
-      this.json(res, 200, removed.map((name) => ({ name, bucket_id: bucket })));
+      const prefixes = Array.isArray(body.prefixes)
+        ? (body.prefixes as unknown[]).map(String)
+        : [];
+      const removed = prefixes.filter((name) =>
+        this.storageObjects.delete(name),
+      );
+
+      this.json(
+        res,
+        200,
+        removed.map((name) => ({ name, bucket_id: bucket })),
+      );
+
       return true;
     }
 
-    const uploadMatch = path.match(/^\/storage\/v1\/object\/(?!public\/)([^/]+)\/(.+)$/);
+    const uploadMatch = path.match(
+      /^\/storage\/v1\/object\/(?!public\/)([^/]+)\/(.+)$/,
+    );
 
     if (uploadMatch && req.method === "POST") {
       const bucket = decodeURIComponent(uploadMatch[1]);
@@ -476,15 +586,26 @@ export class FakeSupabase {
 
       if (!this.buckets.has(bucket)) {
         this.bucketNotFound(res);
+
         return true;
       }
       if (this.storageObjects.has(name) && req.headers["x-upsert"] !== "true") {
-        this.json(res, 400, { statusCode: "409", error: "Duplicate", message: "The resource already exists" });
+        this.json(res, 400, {
+          statusCode: "409",
+          error: "Duplicate",
+          message: "The resource already exists",
+        });
+
         return true;
       }
       const body = await this.readRawBody(req);
-      this.storageObjects.set(name, { type: String(req.headers["content-type"] || ""), body });
+
+      this.storageObjects.set(name, {
+        type: String(req.headers["content-type"] || ""),
+        body,
+      });
       this.json(res, 200, { Id: randomUUID(), Key: `${bucket}/${name}` });
+
       return true;
     }
 
@@ -493,6 +614,7 @@ export class FakeSupabase {
 
   private applyDefaults(table: TableDef, row: Row): Row {
     const out = { ...row };
+
     for (const [column, value] of Object.entries(table.defaults ?? {})) {
       if (out[column] == null) out[column] = value;
     }
@@ -502,24 +624,37 @@ export class FakeSupabase {
         else out[column] = now();
       }
     }
+
     return out;
   }
 
-  private findUniqueViolation(table: TableDef, candidate: Row, skipIndex = -1): UniqueConstraint | null {
+  private findUniqueViolation(
+    table: TableDef,
+    candidate: Row,
+    skipIndex = -1,
+  ): UniqueConstraint | null {
     for (let c = 0; c < table.unique.length; c++) {
       const constraint = table.unique[c];
       const offending = table.rows.some((existing, index) => {
         if (index === skipIndex) return false;
         if (constraint.partial && !constraint.partial(existing)) return false;
         if (constraint.partial && !constraint.partial(candidate)) return false;
-        return constraint.columns.every((col) => existing[col] === candidate[col]);
+
+        return constraint.columns.every(
+          (col) => existing[col] === candidate[col],
+        );
       });
+
       if (offending) return constraint;
     }
+
     return null;
   }
 
-  private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  private async handle(
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<void> {
     const url = new URL(String(req.url), "http://localhost");
     const path = url.pathname;
 
@@ -527,10 +662,18 @@ export class FakeSupabase {
       const header = req.headers.authorization || "";
       const token = header.startsWith("Bearer ") ? header.slice(7) : "";
       const forced = this.authUserErrors.get(token);
-      if (forced) return this.json(res, forced.status, { message: forced.message });
+
+      if (forced)
+        return this.json(res, forced.status, { message: forced.message });
       const user = this.authUsers.get(token);
+
       if (!user) return this.json(res, 401, { message: "Invalid token" });
-      return this.json(res, 200, { id: user.id, email: user.email, aud: "authenticated" });
+
+      return this.json(res, 200, {
+        id: user.id,
+        email: user.email,
+        aud: "authenticated",
+      });
     }
 
     if (path === "/auth/v1/logout" && req.method === "POST") {
@@ -542,7 +685,11 @@ export class FakeSupabase {
     }
 
     if (path === "/auth/v1/token" && req.method === "POST") {
-      return this.handleTokenGrant(url.searchParams.get("grant_type") || "", req, res);
+      return this.handleTokenGrant(
+        url.searchParams.get("grant_type") || "",
+        req,
+        res,
+      );
     }
 
     const adminUserMatch = path.match(/^\/auth\/v1\/admin\/users\/([^/]+)$/);
@@ -552,6 +699,7 @@ export class FakeSupabase {
       const record = this.adminUsers.get(id);
 
       if (!record) return this.json(res, 404, { message: "User not found" });
+
       return this.json(res, 200, { id, user_metadata: record.user_metadata });
     }
 
@@ -568,45 +716,66 @@ export class FakeSupabase {
       res.statusCode = 200;
       res.setHeader("Content-Type", object.type);
       res.end(object.body);
+
       return;
     }
 
-    if (path.startsWith("/storage/v1/") && (await this.handleStorage(path, req, res))) return;
+    if (
+      path.startsWith("/storage/v1/") &&
+      (await this.handleStorage(path, req, res))
+    )
+      return;
 
     const restMatch = path.match(/^\/rest\/v1\/([^/]+)$/);
     const rpcMatch = path.match(/^\/rest\/v1\/rpc\/([^/]+)$/);
 
     if (rpcMatch) {
-      if (req.method !== "POST") return this.json(res, 405, { message: "Method not allowed" });
+      if (req.method !== "POST")
+        return this.json(res, 405, { message: "Method not allowed" });
+
       return this.handleRpc(decodeURIComponent(rpcMatch[1]), req, res);
     }
 
-    if (!restMatch) return this.json(res, 404, { message: `Not found: ${path}` });
+    if (!restMatch)
+      return this.json(res, 404, { message: `Not found: ${path}` });
     const table = decodeURIComponent(restMatch[1]);
 
     if (table === "rpc") return this.json(res, 200, {});
 
     const def = this.tables[table];
+
     if (!def) return this.json(res, 404, { message: `Unknown table ${table}` });
 
     if (req.method === "GET") return this.handleSelect(def, url, res);
-    if (req.method === "POST") return this.handleInsert(def, table, url, req, res);
-    if (req.method === "PATCH") return this.handleUpdate(def, url, req, res);
+    if (req.method === "POST")
+      return this.handleInsert(def, table, url, req, res);
+    if (req.method === "PATCH")
+      return this.handleUpdate(def, table, url, req, res);
     if (req.method === "DELETE") return this.handleDelete(def, url, req, res);
+
     return this.json(res, 405, { message: "Method not allowed" });
   }
 
   private parseFilters(url: URL): Array<[string, string, string]> {
     // PostgREST filter syntax: ?column=operator.value (operator lives in the
     // value, dot-separated once).
-    const reserved = new Set(["select", "order", "limit", "offset", "on_conflict"]);
+    const reserved = new Set([
+      "select",
+      "order",
+      "limit",
+      "offset",
+      "on_conflict",
+    ]);
     const filters: Array<[string, string, string]> = [];
+
     for (const [column, rawValue] of url.searchParams.entries()) {
       if (reserved.has(column)) continue;
       const dot = rawValue.indexOf(".");
+
       if (dot < 0) continue;
       filters.push([column, rawValue.slice(0, dot), rawValue.slice(dot + 1)]);
     }
+
     return filters;
   }
 
@@ -624,7 +793,9 @@ export class FakeSupabase {
     const body = await this.readJsonBody(req);
     const userId = String(body.p_user_id ?? "");
     const deviceId = String(body.p_device_id ?? "");
-    const sessions = Array.isArray(body.p_sessions) ? (body.p_sessions as Row[]) : [];
+    const sessions = Array.isArray(body.p_sessions)
+      ? (body.p_sessions as Row[])
+      : [];
     const def = this.tables.token_sessions;
     let upserted = 0;
 
@@ -678,22 +849,28 @@ export class FakeSupabase {
     );
 
     const order = url.searchParams.get("order");
+
     if (order) {
       const keys = order.split(",").map((part) => {
         const [col, dir] = part.split(".");
+
         return { col, dir: dir === "desc" ? -1 : 1 };
       });
+
       rows = [...rows].sort((a, b) => {
         for (const { col, dir } of keys) {
           const cmp = compareValues(a[col], b[col]);
+
           if (cmp !== 0) return cmp * dir;
         }
+
         return 0;
       });
     }
 
     const offset = url.searchParams.get("offset");
     const limit = url.searchParams.get("limit");
+
     if (offset != null) rows = rows.slice(Number(offset));
     if (limit != null) rows = rows.slice(0, Number(limit));
 
@@ -710,9 +887,13 @@ export class FakeSupabase {
     const prefer = String(req.headers.prefer || "");
     const returning = prefer.includes("return=representation");
     const mergeDuplicates = prefer.includes("resolution=merge-duplicates");
-    const conflictColumns = (url.searchParams.get("on_conflict") || "").split(",").filter(Boolean);
+    const ignoreDuplicates = prefer.includes("resolution=ignore-duplicates");
+    const conflictColumns = (url.searchParams.get("on_conflict") || "")
+      .split(",")
+      .filter(Boolean);
 
     let payload: Row[];
+
     try {
       payload = JSON.parse(await this.readBody(req));
     } catch {
@@ -720,8 +901,13 @@ export class FakeSupabase {
     }
     if (!Array.isArray(payload)) payload = [payload];
 
-    if (this.conflictInjection && this.conflictInjection.table === table && this.conflictInjection.times > 0) {
+    if (
+      this.conflictInjection &&
+      this.conflictInjection.table === table &&
+      this.conflictInjection.times > 0
+    ) {
       this.conflictInjection.times -= 1;
+
       return this.json(res, 409, {
         message: 'duplicate key value violates unique constraint "injected"',
         code: "23505",
@@ -729,19 +915,25 @@ export class FakeSupabase {
     }
 
     const affected: Row[] = [];
+
     for (const raw of payload) {
       const candidate = this.applyDefaults(def, raw);
-      if (mergeDuplicates && conflictColumns.length > 0) {
+
+      if ((mergeDuplicates || ignoreDuplicates) && conflictColumns.length > 0) {
         const existing = def.rows.find((row) =>
           conflictColumns.every((col) => row[col] === candidate[col]),
         );
+
         if (existing) {
-          Object.assign(existing, candidate);
-          affected.push(existing);
+          if (mergeDuplicates) {
+            Object.assign(existing, candidate);
+            affected.push(existing);
+          }
           continue;
         }
       }
       const violation = this.findUniqueViolation(def, candidate);
+
       if (violation) {
         return this.json(res, 409, {
           message: `duplicate key value violates unique constraint "${violation.name}"`,
@@ -752,11 +944,16 @@ export class FakeSupabase {
       affected.push(candidate);
     }
 
-    this.json(res, mergeDuplicates ? 200 : 201, returning ? affected : null);
+    this.json(
+      res,
+      mergeDuplicates || ignoreDuplicates ? 200 : 201,
+      returning ? affected : null,
+    );
   }
 
   private async handleUpdate(
     def: TableDef,
+    table: string,
     url: URL,
     req: IncomingMessage,
     res: ServerResponse,
@@ -765,15 +962,33 @@ export class FakeSupabase {
     const returning = prefer.includes("return=representation");
     const filters = this.parseFilters(url);
     let patch: Row;
+
     try {
       patch = JSON.parse(await this.readBody(req));
     } catch {
       return this.json(res, 400, { message: "Invalid JSON body" });
     }
 
+    if (
+      this.conflictInjection &&
+      this.conflictInjection.table === table &&
+      this.conflictInjection.times > 0
+    ) {
+      this.conflictInjection.times -= 1;
+
+      return this.json(res, 409, {
+        message: 'duplicate key value violates unique constraint "injected"',
+        code: "23505",
+      });
+    }
+
     const updated: Row[] = [];
+
     for (const row of def.rows) {
-      if (!filters.every(([col, op, value]) => matchesFilter(row, col, op, value))) continue;
+      if (
+        !filters.every(([col, op, value]) => matchesFilter(row, col, op, value))
+      )
+        continue;
       Object.assign(row, patch);
       updated.push(row);
     }
@@ -781,13 +996,22 @@ export class FakeSupabase {
   }
 
   // PostgREST refuses an unfiltered DELETE by default; mirror that.
-  private handleDelete(def: TableDef, url: URL, req: IncomingMessage, res: ServerResponse): void {
+  private handleDelete(
+    def: TableDef,
+    url: URL,
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): void {
     const prefer = String(req.headers.prefer || "");
     const returning = prefer.includes("return=representation");
     const filters = this.parseFilters(url);
 
-    if (filters.length === 0) return this.json(res, 400, { message: "DELETE requires a WHERE clause" });
-    const removed = def.rows.filter((row) => filters.every(([col, op, value]) => matchesFilter(row, col, op, value)));
+    if (filters.length === 0)
+      return this.json(res, 400, { message: "DELETE requires a WHERE clause" });
+    const removed = def.rows.filter((row) =>
+      filters.every(([col, op, value]) => matchesFilter(row, col, op, value)),
+    );
+
     // In place, so a test holding fake.table(...) keeps seeing live rows.
     for (let index = def.rows.length - 1; index >= 0; index -= 1) {
       if (removed.includes(def.rows[index])) def.rows.splice(index, 1);
