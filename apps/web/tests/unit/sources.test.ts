@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   canonicalSource,
+  darkLogoFile,
   modelLogoFile,
   sourceDisplayLabel,
   sourceLogoFile,
@@ -118,5 +119,20 @@ describe("modelLogoFile", () => {
     expect(modelLogoFile("custom_model")).toBeNull();
     expect(modelLogoFile("auto")).toBeNull();
     expect(modelLogoFile("lite")).toBeNull();
+  });
+});
+
+describe("darkLogoFile", () => {
+  it("names the dark twin of every registered light file", () => {
+    expect(darkLogoFile("/brand-logos/stepfun.png")).toBe(
+      "/brand-logos/stepfun-dark.png",
+    );
+    expect(darkLogoFile("/brand-logos/codex.svg")).toBe(
+      "/brand-logos/codex-dark.svg",
+    );
+  });
+
+  it("returns null for unregistered logos", () => {
+    expect(darkLogoFile("/brand-logos/gemini.svg")).toBeNull();
   });
 });
