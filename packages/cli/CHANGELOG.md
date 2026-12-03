@@ -6,6 +6,23 @@
 > 0.4.x 之前的条目为压缩摘要；细节与当时的验收记录见 `docs/cli-release.md`
 > 与 `docs/archive/`。
 
+## 0.10.1
+
+2026-12-03。0.10.0 补丁：修 Pi 系列采集运行时报错。实装 0.10.0 的用户建议升级。
+
+- **Pi / Prime Agent / Grok Build 采集中断修复**：`rollout.js` 的 JSONL 解析循环里，
+  `for await (const record of physicalJsonlRecords(...))` 的循环变量与循环体内
+  `const record = readEntry(entry)` 同名，同一块作用域内声明同名 `const` 让读取发生在
+  TDZ 内，运行到首条记录即抛 `ReferenceError`，整源采集中止（`node --check` 语法合法，
+  静态检查发现不了）。内部解析结果改名为 `parsedRecord` / `parsedUpdate`，覆盖普通
+  Pi 会话、Pi 项目归因与 Grok updates 记录解析三处；走 `parseOmpLikeIncremental` 的
+  OMP / OmO / StepCode 不受影响。新增回归测试
+  `test/rollout-record-shadowing.test.js`。
+
+升级说明：`npm i -g tokenusage-cli@0.10.1` 后跑一次
+`tokenusage init --yes --no-integrations --no-open` 刷新运行时副本，再 `tokenusage doctor`
+应全 OK。0.10.0 发布时该 bug 尚未修，装过 0.10.0 的机器需升到本版。
+
 ## 0.10.0
 
 2026-12-02。新来源 + 本机诊断 + 一轮安全稳定收口，来源总数 52。零契约变更
