@@ -17654,16 +17654,16 @@ async function parsePiLikeIncremental({
       let entry;
       try { entry = JSON.parse(line); } catch { continue; }
 
-      const record = readEntry(entry);
-      if (!record) continue;
+      const parsedRecord = readEntry(entry);
+      if (!parsedRecord) continue;
 
-      const msg = record.message;
+      const msg = parsedRecord.message;
       if (!msg || msg.role !== "assistant") continue;
 
       const usage = msg.usage;
       if (!usage || typeof usage !== "object") continue;
 
-      const entryId = record.id;
+      const entryId = parsedRecord.id;
       if (!entryId) continue;
       if (seenIds.has(entryId)) continue;
 
@@ -17689,8 +17689,8 @@ async function parsePiLikeIncremental({
       let tsMs = null;
       if (Number.isFinite(Number(msg.timestamp)) && Number(msg.timestamp) > 0) {
         tsMs = Number(msg.timestamp);
-      } else if (typeof record.timestamp === "string" && record.timestamp) {
-        const parsed = Date.parse(record.timestamp);
+      } else if (typeof parsedRecord.timestamp === "string" && parsedRecord.timestamp) {
+        const parsed = Date.parse(parsedRecord.timestamp);
         if (Number.isFinite(parsed) && parsed > 0) tsMs = parsed;
       }
       if (tsMs == null) {
@@ -17796,12 +17796,12 @@ async function parsePiLikeIncremental({
           if (!line || !line.trim()) continue;
           let entry;
           try { entry = JSON.parse(line); } catch { continue; }
-          const record = readEntry(entry);
-          const msg = record ? record.message : null;
+          const parsedRecord = readEntry(entry);
+          const msg = parsedRecord ? parsedRecord.message : null;
           const usage = msg?.role === "assistant" ? msg.usage : null;
           if (!usage || typeof usage !== "object") continue;
 
-          const entryId = record.id;
+          const entryId = parsedRecord.id;
           if (!entryId || projectSeenIds.has(entryId)) continue;
 
           const input = toNonNegativeInt(usage.input);
@@ -17823,8 +17823,8 @@ async function parsePiLikeIncremental({
           let tsMs = null;
           if (Number.isFinite(Number(msg.timestamp)) && Number(msg.timestamp) > 0) {
             tsMs = Number(msg.timestamp);
-          } else if (typeof record.timestamp === "string" && record.timestamp) {
-            const parsed = Date.parse(record.timestamp);
+          } else if (typeof parsedRecord.timestamp === "string" && parsedRecord.timestamp) {
+            const parsed = Date.parse(parsedRecord.timestamp);
             if (Number.isFinite(parsed) && parsed > 0) tsMs = parsed;
           }
           const bucketStart = tsMs == null
@@ -21550,14 +21550,14 @@ async function readGrokUpdateTokenEvents(updatesPath, fallbackTimestamp, prevOff
       lineIndex++;
       lastLine = line || "";
       if (!line || !line.trim()) continue;
-      let record;
+      let parsedUpdate;
       try {
-        record = JSON.parse(line);
+        parsedUpdate = JSON.parse(line);
       } catch {
         continue;
       }
       const turns = extractGrokTurnUsageEvents(
-        record,
+        parsedUpdate,
         fallbackTimestamp,
         fallbackModel,
         lineIndex,
@@ -21566,7 +21566,7 @@ async function readGrokUpdateTokenEvents(updatesPath, fallbackTimestamp, prevOff
         turnEvents.push(...turns);
         continue;
       }
-      const contextEvent = extractGrokContextTokenEvent(record, fallbackTimestamp, lineIndex);
+      const contextEvent = extractGrokContextTokenEvent(parsedUpdate, fallbackTimestamp, lineIndex);
       if (contextEvent) contextEvents.push(contextEvent);
     }
   } catch {
