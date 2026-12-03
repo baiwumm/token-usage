@@ -13,6 +13,8 @@ export interface PricingCopy {
   statusPriced: string;
   statusFree: string;
   statusUnpriced: string;
+  /** Card-header count chip; {count} is already group-formatted. */
+  modelCount: string;
   empty: string;
   error: string;
   retry: string;
@@ -39,6 +41,7 @@ export const PRICING_COPY: Record<"zh" | "en", PricingCopy> = {
     statusPriced: "已定价",
     statusFree: "免费",
     statusUnpriced: "未定价",
+    modelCount: "{count} 个模型",
     empty: "没有匹配的模型。",
     error: "定价目录加载失败。",
     retry: "重试",
@@ -63,6 +66,7 @@ export const PRICING_COPY: Record<"zh" | "en", PricingCopy> = {
     statusPriced: "Priced",
     statusFree: "Free",
     statusUnpriced: "Unpriced",
+    modelCount: "{count} models",
     empty: "No matching models.",
     error: "Failed to load the pricing catalog.",
     retry: "Retry",

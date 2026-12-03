@@ -11,6 +11,7 @@ import {
 } from "@/components/data-table-card";
 import { PRICING_COPY } from "@/lib/copy/pricing";
 import { useLocale } from "@/lib/copy/locale";
+import { formatMessage } from "@/lib/copy/message";
 import { useFormat } from "@/lib/format/format";
 import { loadable, type Loadable } from "@/lib/loadable";
 import { fetchPricingCatalog } from "@/lib/pricing/api";
@@ -130,6 +131,8 @@ export function PricingClient() {
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 md:px-8">
       <DataTableCard
+        bodyMaxHeight="max-h-[calc(100vh_-_290px)]"
+        bodyScrollKey={page}
         columns={columns}
         empty={<Typography color="muted">{copy.empty}</Typography>}
         error={{
@@ -204,13 +207,19 @@ export function PricingClient() {
         rows={payload?.entries ?? []}
         status={state.status}
         tableLabel={copy.title}
-        title={copy.title}
+        title={
+          <span className="flex items-center gap-2">
+            {copy.title}
+            {payload ? (
+              <Chip color="default" size="sm" variant="soft">
+                {formatMessage(copy.modelCount, locale, {
+                  count: formatNumber(payload.total),
+                })}
+              </Chip>
+            ) : null}
+          </span>
+        }
       />
-      {payload ? (
-        <Typography color="muted" type="body-xs">
-          {formatNumber(payload.total)} models
-        </Typography>
-      ) : null}
     </main>
   );
 }

@@ -74,6 +74,11 @@ export interface DataTableCardProps<T> {
   /** Row activation (react-aria Table.Row onAction). */
   onRowAction?: (row: T) => void;
   pagination?: DataTableCardPagination;
+  /** Caps the table body and scrolls it under a sticky header (md+ only).
+   *  A Tailwind max-height class, e.g. "max-h-[70vh]". */
+  bodyMaxHeight?: string;
+  /** Remounts the scroll container (back to the top) whenever it changes. */
+  bodyScrollKey?: string | number;
   /** Replaces the default shell padding (e.g. "p-6"). */
   className?: string;
 }
@@ -97,6 +102,8 @@ export function DataTableCard<T>({
   renderMobileRow,
   onRowAction,
   pagination,
+  bodyMaxHeight,
+  bodyScrollKey,
   className,
 }: DataTableCardProps<T>) {
   const hasRows = rows.length > 0;
@@ -156,13 +163,26 @@ export function DataTableCard<T>({
 
             <div className={renderMobileRow ? "hidden md:block" : undefined}>
               <Table>
-                <Table.ScrollContainer>
+                <Table.ScrollContainer
+                  key={bodyScrollKey}
+                  className={
+                    bodyMaxHeight
+                      ? `${bodyMaxHeight} overflow-y-auto`
+                      : undefined
+                  }
+                >
                   <Table.Content
                     aria-label={tableLabel}
                     sortDescriptor={sort?.descriptor}
                     onSortChange={sort?.onChange}
                   >
-                    <Table.Header>
+                    <Table.Header
+                      className={
+                        bodyMaxHeight
+                          ? "bg-surface-secondary sticky top-0 z-10"
+                          : undefined
+                      }
+                    >
                       {columns.map((column, index) => {
                         const sortable =
                           sort != null && column.sortable === true;

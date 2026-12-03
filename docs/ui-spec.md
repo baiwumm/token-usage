@@ -44,6 +44,8 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
     下一页；页大小变化回到第 1 页。
   - `≥md` 用 `Table`、`<md` 用 Card 列表，由 `DataTableCard` 的 `renderMobileRow` 统一承担，
     页面不各写一套移动端列表。
+  - 行数多的页面传 `bodyMaxHeight`（Tailwind max-height 类）让 `md` 以上表头固定、内容区内部滚动；
+    配 `bodyScrollKey` 在翻页 / 改查询时把滚动位置归零。不传则维持整页高度。
 - 覆盖式面板统一 `PanelOverlay`：仪表盘卡片重新取数时覆盖整卡（半透明 + `Spinner`），容器
   加 `aria-busy`，遮罩 `pointer-events-none`（不拦截滚动与筛选操作）；`/wrapped` 翻页横滑
   不适用该遮罩。
@@ -407,8 +409,11 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
 - 数据源：`GET /api/app/pricing?q=&limit=&offset=`（cookie 会话鉴权），服务端从 bundled curated +
   LiteLLM 快照生成可搜索目录；不读 Supabase、不发起外网定价请求。
 - 页面：`DataTableCard` 展示模型、来源/作用域、定价状态、输入、输出、缓存读取与缓存写入费率；
-  单位为 USD / 100 万 tokens，未知模型明确标为「未定价」。搜索框防抖 250ms，分页状态仅存组件内；
-  加载/错误/空态复用共享三态，窄屏切换为卡片列表。
+  单位为 USD / 100 万 tokens，未知模型明确标为「未定价」。卡片标题旁用 `Chip` 显示模型总数
+  （页脚 `pageSummary` 已含总数，不再重复第二行）；`bodyMaxHeight` 取 `calc(100vh - 页头与页脚高度)`，
+  让 `md` 以上表头固定、内容区内部滚动且整页不出滚动条，配 `bodyScrollKey={page}` 翻页回到顶部，
+  窄屏仍切换为卡片列表。
+  搜索框防抖 250ms，分页状态仅存组件内；加载/错误/空态复用共享三态。
 
 ### 成就（`/achievements`）
 
