@@ -86,9 +86,9 @@ tokenusage start [--port <n>] [--no-open]
 
 所有 API 在 `/t/<token>/api/` 前缀下；静态资源 `GET /t/<token>/` 与
 `/t/<token>/assets/*`。除注明外请求/响应均为 JSON；错误响应统一
-`{ "error": "<machine-readable>" }`。返回结构以 `apps/desktop/src/lib/` 的既有
-TS 类型为唯一事实源（`InstanceConfig` / `CliRunResult` / `DeviceLoginPoll` /
-`AuthCode`），HTTP 层不做字段改写。
+`{ "error": "<machine-readable>" }`。返回结构以 `packages/monitor-ui/src/lib/` 与
+`packages/monitor-ui/src/transport/` 的共享 TS 类型为唯一事实源（`InstanceConfig` /
+`CliRunResult` / `DeviceLoginPoll` / `AuthCode`），HTTP 层不做字段改写。
 
 | # | 方法 路径 | 参数 | 返回 | 对齐桌面 command |
 | --- | --- | --- | --- | --- |
@@ -126,13 +126,14 @@ CSV / PNG 导出与页内链接在前端自足（Blob 下载 / `window.open`）�
    成分与 `..`、解析后必须仍在 tracker 目录内；`/cli` 首元素限
    `sync` / `status` / `doctor` / `reconcile` / `pause` / `resume` /
    `project-profiles`（与桌面 `CLI_COMMANDS` 一致），flag 逐命令白名单
-   （与桌面 `validate_cli_args` 同表，`--out` / `--base-url` / `--watch` /
-   `--anon-key-file` 一律拒绝），并发上限 2、超限 429 `busy`；
+   （与桌面 `validate_cli_args` 同表；`status` 仅接受 `--json`，`doctor` 不接受额外 flag；
+   `--out` / `--base-url` / `--watch` / `--anon-key-file` 一律拒绝），并发上限 2、超限 429 `busy`；
    `open-tracker-dir` 限 `data` / `logs`。
 5. **静态伺服防穿越**——解析后的文件路径必须落在 dist 目录内；mime 白名单响应，
    未识别扩展名 403。
-6. **方法与跨源**——仅 GET / POST，其余 405；不发送任何 CORS 头（同源消费）；
-   API 响应 `Cache-Control: no-store`。
+6. **方法与跨源**——仅 GET / POST，其余 405；不发送任何 CORS 头（同源消费）；POST 校验
+   `Origin` / `Sec-Fetch-Site`，跨源写请求 403；API 响应 `Cache-Control: no-store`，并统一发送
+   `Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`。
 
 ## 6. 测试与验收
 
@@ -141,16 +142,16 @@ CSV / PNG 导出与页内链接在前端自足（Blob 下载 / `window.open`）�
 | 单测（`node --test`，随 CLI 包跑） | guard：Host/token/方法/三项白名单/路径逃逸逐条断言；tracker-io：`head_whole_rows` 边界用例逐条移植自 `apps/desktop/src-tauri/src/lib.rs` 既有 Rust 单测（含 0.4.2 的 newline 边界），8 MiB / 2 MiB / 512 KiB 上限语义；static：mime 与防穿越 |
 | 集成（单测内起真实服务） | 随机端口启动 → token 页 200 → API 冒烟（tracker/instance-config/cli-info）→ 错误路径全码覆盖 |
 | CI smoke | `ci.yml` CLI job（ubuntu + windows）：伪造 tracker 种子数据 → `tokenusage start --no-open --port 0` → 解析 stdout URL → 断言页面与 API → 结束进程 |
-| 人工验收 | 本机（Windows）`pnpm dev` 起查看器对照桌面端过核心面：聚合数、项目、会话、采集健康、配对、导出、通知 |
+| 人工验收 | 本机（Windows）`pnpm build:viewer` 后运行 `tokenusage start --no-open`，对照桌面端过核心面：聚合数、项目、会话、采集健康、配对、导出、通知 |
 
 ## 7. 发版接线
 
-- `release-cli.yml`：publish 前构建 `@token-usage/monitor-ui`（vite build）→ 复制
-  `dist/` → `packages/cli/vendor/monitor-ui/`（gitignore，不进 git 只进 npm 包，
-  `files` 增 `"vendor/"`）。本地同逻辑一条命令：`pnpm build:viewer`
-  （`scripts/admin/build-viewer.mjs`）。
-- 版本：CLI minor bump（0.9.0，新子命令）；desktop 不因迁移单独发版（纯重构零行为
-  变化），随下个功能版带出。
+- `release-cli.yml`：publish 前直接执行 `node scripts/admin/build-viewer.mjs`，由脚本构建
+  `@token-usage/monitor-ui`（vite build）并复制 `dist/` → `packages/cli/vendor/monitor-ui/`
+  （gitignore，不进 git 只进 npm 包，`files` 含 `"vendor/"`）。本地同逻辑命令：
+  `pnpm build:viewer`。
+- 版本：本地查看器已随 `tokenusage-cli@0.9.1` 发布；desktop 不因共享源码迁移单独发版，
+  随下个功能版带出。
 - 包体积（实测 2026-11-30，含 Maple Mono CN 字体后）：vendor 4 文件、落盘
   4.0 MiB（woff2 1.7 MiB）；JS gzip ≈ 462 KiB + CSS gzip ≈ 47 KiB，tarball
   增量 ~2 MB。首帧主题引导脚本与 body 主题类在 `monitor-ui/index.html`

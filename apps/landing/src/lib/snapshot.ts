@@ -69,8 +69,3 @@ export function formatCost(usd: number): string {
     maximumFractionDigits: 2,
   }).format(usd);
 }
-
-/** 整数千分位（882,141,104）。 */
-export function formatGrouped(n: number): string {
-  return new Intl.NumberFormat("en-US").format(n);
-}

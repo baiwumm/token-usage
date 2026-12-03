@@ -145,6 +145,9 @@ const {
   resolveOmoSubagentFiles,
   parseOmoIncremental,
   omoAgentDirCollidesWithOmp,
+  resolveStepCodeSessionFiles,
+  resolveStepCodeSubagentFiles,
+  parseStepCodeIncremental,
   resolvePiSessionFiles,
   parsePiIncremental,
   piAgentDirCollidesWithOmp,
@@ -197,6 +200,12 @@ const {
   parseDshIncremental,
   resolveCommandCodeSessionFiles,
   parseCommandCodeIncremental,
+  resolveQwenSessionFiles,
+  parseQwenIncremental,
+  resolveAmpThreadFiles,
+  parseAmpIncremental,
+  resolveWarpDbPaths,
+  parseWarpIncremental,
   parseTraeCnApiIncremental,
   parseTraeIncremental,
   bucketKey,
@@ -218,7 +227,7 @@ const {
   recordUploadSuccess,
   parseRetryAfterMs,
 } = require("../lib/upload-throttle");
-const { compactPendingQueue, iterateQueueLines, sessionSnapshotMs } = require("../lib/upload-queue");
+const { compactPendingQueue, iterateQueueLines, normalizeQueueOffset, sessionSnapshotMs } = require("../lib/upload-queue");
 const { sanitizeBucketForUpload } = require("../lib/ingest-sanitize");
 const { normalizeQueueRow } = require("../lib/queue-row-normalize");
 const { UsageError, unknownOptionError } = require("../lib/cli-errors");
@@ -388,11 +397,13 @@ const AUTO_SYNC_SOURCE_ALIASES = new Map([
   ["kilo-code", "kilocode"],
   ["kimi_code", "kimi-code"],
   ["roo-code", "roocode"],
+  ["step-code", "stepcode"],
 ]);
 const AUTO_SYNC_SOURCES = new Set([
   "acode",
   "antigravity",
   "anythingllm",
+  "amp",
   "claude",
   "claude-science",
   "cline",
@@ -432,11 +443,14 @@ const AUTO_SYNC_SOURCES = new Set([
   "prime-agent",
   "qoder",
   "qoder-cn",
+  "qwen",
   "reasonix",
   "roocode",
+  "stepcode",
   "trae-cn",
   "trae",
   "unsloth",
+  "warp",
   "workbuddy",
   "workbuddy-ai",
   "zcode",
@@ -2131,6 +2145,71 @@ async function cmdSync(argv, context = {}) {
       }
     }
 
+    // ── Qwen Code — passive ~/.qwen/projects/**/chats/*.jsonl reader ──
+    let qwenResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("qwen")) {
+      try {
+        const qwenFiles = await resolveQwenSessionFiles(process.env);
+        if (qwenFiles.length > 0) {
+          if (progress?.enabled) {
+            progress.start(
+              `Parsing Qwen Code ${renderBar(0)} 0/${formatNumber(qwenFiles.length)} sessions | buckets 0`,
+            );
+          }
+          qwenResult = await parseQwenIncremental({
+            files: qwenFiles,
+            cursors,
+            queuePath,
+            onProgress: makeProviderProgress("Qwen Code"),
+          });
+        }
+      } catch (err) {
+        warnProviderParseFailure("Qwen Code", err, opts);
+      }
+    }
+
+    // ── Amp — passive ~/.local/share/amp/threads/**/*.json reader ──
+    let ampResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("amp")) {
+      try {
+        const ampFiles = await resolveAmpThreadFiles(process.env);
+        if (ampFiles.length > 0) {
+          if (progress?.enabled) {
+            progress.start(
+              `Parsing Amp ${renderBar(0)} 0/${formatNumber(ampFiles.length)} threads | buckets 0`,
+            );
+          }
+          ampResult = await parseAmpIncremental({
+            files: ampFiles,
+            cursors,
+            queuePath,
+            onProgress: makeProviderProgress("Amp"),
+          });
+        }
+      } catch (err) {
+        warnProviderParseFailure("Amp", err, opts);
+      }
+    }
+
+    // ── Warp Agent — read-only local SQLite usage ──
+    let warpResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("warp")) {
+      try {
+        const warpDbPaths = resolveWarpDbPaths(process.env);
+        if (warpDbPaths.length > 0) {
+          if (progress?.enabled) progress.start(`Parsing Warp Agent ${renderBar(0)} | buckets 0`);
+          warpResult = await parseWarpIncremental({
+            dbPaths: warpDbPaths,
+            cursors,
+            queuePath,
+            onProgress: makeProviderProgress("Warp Agent"),
+          });
+        }
+      } catch (err) {
+        warnProviderParseFailure("Warp Agent", err, opts);
+      }
+    }
+
     // ── LM Studio and Unsloth Studio — passive inference usage ──
     let lmstudioResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
     if (sourceAllowed("lmstudio")) {
@@ -3090,6 +3169,39 @@ async function cmdSync(argv, context = {}) {
       }
     }
 
+    // ── StepCode (passive ~/.stepcode/agent/sessions/**/*.jsonl reader) ──
+    let stepcodeResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0, projectBucketsQueued: 0 };
+    const stepcodeFiles = !sourceAllowed("stepcode")
+      ? []
+      : mergeBothFileSources({ resolveFiles: resolveStepCodeSessionFiles, env: process.env });
+    const stepcodeSubagentFiles = !sourceAllowed("stepcode")
+      ? []
+      : mergeBothFileSources({ resolveFiles: resolveStepCodeSubagentFiles, env: process.env });
+    if (stepcodeFiles.length > 0 || stepcodeSubagentFiles.length > 0) {
+      if (progress?.enabled) {
+        progress.start(`Parsing StepCode ${renderBar(0)} | buckets 0`);
+      }
+      try {
+        stepcodeResult = await parseStepCodeIncremental({
+          sessionFiles: stepcodeFiles,
+          subagentFiles: stepcodeSubagentFiles,
+          cursors,
+          queuePath,
+          projectQueuePath,
+          env: process.env,
+          onProgress: (p) => {
+            if (!progress?.enabled) return;
+            const pct = p.total > 0 ? p.index / p.total : 1;
+            progress.update(
+              `Parsing StepCode ${renderBar(pct)} ${formatNumber(p.index)}/${formatNumber(p.total)} files | buckets ${formatNumber(p.bucketsQueued)}`,
+            );
+          },
+        });
+      } catch (err) {
+        warnProviderParseFailure("StepCode", err, opts);
+      }
+    }
+
     // ── pi (@mariozechner/pi-coding-agent) — passive ~/.pi/agent/sessions/**/*.jsonl reader ──
     // Skip pi parse if its agent dir resolves to the same path as omp's. This
     // prevents double-counting when explicit overrides (TOKENUSAGE_OMP_AGENT_DIR /
@@ -3698,6 +3810,7 @@ async function cmdSync(argv, context = {}) {
       workbuddyAiResult.recordsProcessed +
       ompResult.recordsProcessed +
       omoResult.recordsProcessed +
+      stepcodeResult.recordsProcessed +
       piResult.recordsProcessed +
       primeAgentResult.recordsProcessed +
       minimaxCodeResult.recordsProcessed +
@@ -3721,6 +3834,9 @@ async function cmdSync(argv, context = {}) {
       gooseResult.recordsProcessed +
       dshResult.recordsProcessed +
       commandCodeResult.recordsProcessed +
+      qwenResult.recordsProcessed +
+      ampResult.recordsProcessed +
+      warpResult.recordsProcessed +
       droidResult.recordsProcessed;
     const totalBuckets =
       parseResult.bucketsQueued +
@@ -3746,6 +3862,7 @@ async function cmdSync(argv, context = {}) {
       workbuddyAiResult.bucketsQueued +
       ompResult.bucketsQueued +
       omoResult.bucketsQueued +
+      stepcodeResult.bucketsQueued +
       piResult.bucketsQueued +
       primeAgentResult.bucketsQueued +
       minimaxCodeResult.bucketsQueued +
@@ -3769,6 +3886,9 @@ async function cmdSync(argv, context = {}) {
       gooseResult.bucketsQueued +
       dshResult.bucketsQueued +
       commandCodeResult.bucketsQueued +
+      qwenResult.bucketsQueued +
+      ampResult.bucketsQueued +
+      warpResult.bucketsQueued +
       droidResult.bucketsQueued;
     syncRun?.noteParsedFiles(totalParsed);
     const skipNoOpCursorCommit =
@@ -3784,6 +3904,7 @@ async function cmdSync(argv, context = {}) {
       !workbuddyAiResult.projectCursorUpdated &&
       !(grokResult.projectBucketsQueued > 0) &&
       !(commandCodeResult.projectBucketsQueued > 0) &&
+      !(stepcodeResult.projectBucketsQueued > 0) &&
       !commandCodeResult.schemaMigrated &&
       !codexColdAuditDue &&
       !codexFallbackRetryRan &&
@@ -3867,7 +3988,7 @@ async function cmdSync(argv, context = {}) {
       const queueSizeBefore = await safeStatSize(queuePath);
       const pendingBytesBefore = Math.max(
         0,
-        queueSizeBefore - Number(uploadStateBefore.offset || 0),
+        queueSizeBefore - normalizeQueueOffset(uploadStateBefore.offset),
       );
       // Automatic producers honor success and failure deadlines. A verified
       // manual recheck may probe changed membership; the server decides access.
@@ -3913,7 +4034,7 @@ async function cmdSync(argv, context = {}) {
       // instead of double-counting history under a new one (issue #176). This
       // is the migration path for installs that predate the seed file.
       try {
-        require("../lib/machine-id").getOrCreateMachineId(queuePath);
+        await require("../lib/machine-id").getOrCreateMachineId(queuePath);
       } catch {
         // best effort — upload below must not be blocked by identity mirroring
       }
@@ -4315,7 +4436,7 @@ function formatSyncSourceList() {
 }
 
 // CLI-facing `--source`: a typo used to fall back to null, which quietly
-// degraded to a full 46-source scan — the opposite of "only scan this one".
+// degraded to a full 48-source scan — the opposite of "only scan this one".
 // Failing loudly is the only safe behavior; the error lists valid ids.
 function parseSyncSourceArg(value, flag = "--source") {
   const raw = typeof value === "string" ? value.trim() : "";

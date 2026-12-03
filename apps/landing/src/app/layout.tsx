@@ -6,6 +6,7 @@ import { RootProvider } from "fumadocs-ui/provider/next";
 import "@/styles/globals.css";
 
 import { UI_TRANSLATIONS } from "@/lib/fumadocs-i18n";
+import { serializeJsonLd } from "@/lib/json-ld";
 import {
   SITE_DESCRIPTION,
   SITE_KEYWORDS,
@@ -60,7 +61,7 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [{ url: "/favicon.ico", sizes: "any" }],
-    apple: "/logo-dark.svg",
+    apple: "/apple-touch-icon.png",
   },
   formatDetection: { telephone: false, address: false, email: false },
   // Search Console 用「网址前缀」属性 + HTML 标记验证：apex 已有指向
@@ -87,7 +88,7 @@ export const viewport: Viewport = {
 // 遮罩 div 上要加 suppressHydrationWarning：脚本在水合前改 className，
 // React 19 水合默认会把 className 修回服务端值、抹掉状态类（实测踩过），
 // 该豁免让 React 不碰这个元素的属性（同 next-themes 对 <html> 的做法）。
-const BOOT_VEIL_SCRIPT = `(function(){var v=document.getElementById("boot-veil");if(!v)return;var first=false;try{first=!sessionStorage.getItem("token-usage-boot-veil");if(first)sessionStorage.setItem("token-usage-boot-veil","1")}catch(e){first=true}if(!first)return;v.classList.add("boot-veil-on");var done=function(){v.classList.add("boot-veil-done")};if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){setTimeout(done,150)})}else{setTimeout(done,150)}setTimeout(done,3000)})();`;
+const BOOT_VEIL_SCRIPT = `(function(){var v=document.getElementById("boot-veil");if(!v)return;var first=false;try{first=!sessionStorage.getItem("token-usage-boot-veil");if(first)sessionStorage.setItem("token-usage-boot-veil","1")}catch(e){first=false}if(!first)return;v.classList.add("boot-veil-on");var done=function(){v.classList.add("boot-veil-done")};if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){setTimeout(done,150)})}else{setTimeout(done,150)}setTimeout(done,3000)})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   // 暗色单主题（2026-11-08 拍板）：class 写死在 html 上。文档区的 fumadocs
@@ -102,7 +103,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <div
           suppressHydrationWarning
           aria-hidden="true"
-          className="boot-veil fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 bg-background"
+          className="boot-veil fixed inset-0 z-100 flex flex-col items-center justify-center gap-3 bg-background"
           id="boot-veil"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -113,14 +114,14 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             src="/logo-dark.svg"
             width={40}
           />
-          <p className="text-muted-foreground text-xs tracking-[0.25em]">
+          <span className="text-muted text-xs tracking-[0.25em]">
             TOKEN USAGE
-          </p>
+          </span>
         </div>
         <script dangerouslySetInnerHTML={{ __html: BOOT_VEIL_SCRIPT }} />
         <script
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify([
+            __html: serializeJsonLd([
               SITE_ORGANIZATION_JSON_LD,
               SITE_WEBSITE_JSON_LD,
             ]),

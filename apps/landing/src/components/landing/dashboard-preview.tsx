@@ -32,11 +32,11 @@ export function DashboardPreview() {
       share: source.share,
       label: source.label,
     })),
-    {
-      color: seriesColor(7),
-      share: 1 - top5Share,
-      label: "其他",
-    },
+    // 只有确实存在"其他"份额时才补尾段（T3.15, audit 2026-12-01）：份额
+    // 恰为 1 时 0 长度段会渲染出 0.5% 的幽灵灰块。
+    ...(top5Share < 1
+      ? [{ color: seriesColor(7), share: 1 - top5Share, label: "其他" }]
+      : []),
   ];
 
   const kpis = [
@@ -155,6 +155,20 @@ export function DashboardPreview() {
 
 // 近 30 天手绘 SVG 柱（快照 series）：只装饰不交互，无坐标轴文案。
 function TrendBars({ series }: { series: number[] }) {
+  // 空序列守卫（T3.15, audit 2026-12-01）：快照 series 允许为空，除零会把
+  // 柱宽变成 Infinity、"峰值 -Infinity" 直接印在页面上。
+  if (series.length === 0) {
+    return (
+      <div className="relative">
+        <div className="text-muted flex h-28 items-center justify-center text-xs">
+          暂无趋势数据
+        </div>
+        <Typography className="mt-1.5" color="muted" type="body-xs">
+          峰值 —
+        </Typography>
+      </div>
+    );
+  }
   const max = Math.max(...series, 1);
   const barW = 100 / series.length;
 
@@ -198,7 +212,7 @@ function MiniHeatmap({ cells }: { cells: Array<[string, number, number]> }) {
       {cells.map(([day, , level]) => (
         <span
           key={day}
-          className="aspect-square rounded-[2px]"
+          className="aspect-square rounded-xs"
           style={{
             background:
               level === 0 ? "var(--heatmap-0)" : `var(--heatmap-${level})`,
@@ -281,14 +295,13 @@ function ShotsCarousel() {
         <Typography color="muted" type="body-xs">
           {copy.preview.shots[index]}
         </Typography>
-        <div className="flex items-center gap-2" role="tablist">
+        <div className="flex items-center gap-2">
           {SHOTS.map((shot, shotIndex) => (
             <button
               key={shot.file}
+              aria-current={shotIndex === index ? "true" : undefined}
               aria-label={`切换到第 ${shotIndex + 1} 张：${shot.alt}`}
-              aria-selected={shotIndex === index}
               className="rounded-full p-1"
-              role="tab"
               type="button"
               onClick={() => setIndex(shotIndex)}
             >

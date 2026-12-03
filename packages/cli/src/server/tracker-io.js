@@ -75,8 +75,11 @@ async function readTrackerTail(target, maxBytesRaw) {
   try {
     const start = fileSize - maxBytes;
     const buffer = Buffer.alloc(maxBytes);
-    await handle.read(buffer, 0, maxBytes, start);
-    const text = buffer.toString("utf8");
+    // The file may shrink between stat and read (a concurrent compaction
+    // rewrite): trust bytesRead, or the zero-filled buffer tail poisons the
+    // JSONL with NUL bytes (T3.11, audit 2026-12-01).
+    const { bytesRead } = await handle.read(buffer, 0, maxBytes, start);
+    const text = buffer.subarray(0, bytesRead).toString("utf8");
     // 窗口起点几乎必然落在某行中间：丢掉首个残行，让解析只见完整 JSONL。
     const firstNewline = text.indexOf("\n");
     const cleaned = firstNewline === -1 ? "" : text.slice(firstNewline + 1);
@@ -95,8 +98,9 @@ async function readTrackerHead(target, maxBytesRaw) {
     const length = Math.min(stat.size, maxBytes);
     if (length === 0) return "";
     const buffer = Buffer.alloc(length);
-    await handle.read(buffer, 0, length, 0);
-    const text = buffer.toString("utf8");
+    // Same shrink-race discipline as the tail read (T3.11).
+    const { bytesRead } = await handle.read(buffer, 0, length, 0);
+    const text = buffer.subarray(0, bytesRead).toString("utf8");
     const whole = length === stat.size;
     return headWholeRows(text, whole) ?? "";
   } finally {

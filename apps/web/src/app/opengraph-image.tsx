@@ -83,7 +83,6 @@ export default function OpengraphImage() {
             width: LOGO_SIZE,
           }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             alt=""
             height={LOGO_SIZE}

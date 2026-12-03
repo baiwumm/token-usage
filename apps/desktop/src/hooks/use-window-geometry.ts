@@ -6,6 +6,12 @@
 // Size restores as logical px so a saved 400px window stays 400 CSS px on a
 // different-DPI monitor; the position is physical px and validated against
 // the current monitors, so an unplugged display cannot strand it off-screen.
+//
+// T3.14 (audit 2026-12-01): the save path used to gate on isVisible() AFTER a
+// 300ms debounce — the Rust close handler hides the window first, so
+// close/hide saves aborted EVERY time; maximized frames stored their full
+// screen dimensions as width/height; and an off-screen position also dropped
+// the size restore. All fixed below.
 
 import {
   getCurrentWindow,
@@ -90,34 +96,67 @@ export function useWindowGeometry(): void {
   useEffect(() => {
     const win = getCurrentWindow();
     let saveTimer: number | null = null;
+
+    // One IPC round per value (T3.14): the old save awaited innerSize() /
+    // scaleFactor() / outerPosition() TWICE each — six calls per save.
+    const collect = async (): Promise<WindowGeometry> => {
+      const [scale, size, position, maximized] = await Promise.all([
+        win.scaleFactor(),
+        win.innerSize(),
+        win.outerPosition(),
+        win.isMaximized(),
+      ]);
+      const logical = size.toLogical(scale);
+
+      return {
+        width: Math.round(logical.width),
+        height: Math.round(logical.height),
+        x: position.x,
+        y: position.y,
+        maximized,
+      };
+    };
+
+    const writeSave = async (): Promise<void> => {
+      try {
+        // No isVisible() gate here: the Rust close handler hides the window
+        // BEFORE this debounce lands, so the gate made close/hide saves
+        // abort every time — saving while hidden is exactly the point.
+        const geometry = await collect();
+
+        if (
+          !geometry.maximized &&
+          (geometry.width < MIN_WIDTH || geometry.height < MIN_HEIGHT)
+        ) {
+          return;
+        }
+        // A maximized frame must not store its full-screen dimensions as the
+        // user's size: keep the previous normal width/height so un-maximizing
+        // restores it (first-ever run keeps the collected size — acceptable).
+        if (geometry.maximized) {
+          const previous = readGeometry();
+
+          if (previous && !previous.maximized) {
+            saveGeometry({
+              ...geometry,
+              width: previous.width,
+              height: previous.height,
+            });
+
+            return;
+          }
+        }
+        saveGeometry(geometry);
+      } catch {
+        // The window went away mid-save — nothing worth reporting.
+      }
+    };
+
     const scheduleSave = () => {
       if (saveTimer !== null) window.clearTimeout(saveTimer);
       saveTimer = window.setTimeout(() => {
         saveTimer = null;
-        void (async () => {
-          try {
-            if (!(await win.isVisible())) return;
-            const geometry: WindowGeometry = {
-              width: (await win.innerSize()).toLogical(await win.scaleFactor())
-                .width,
-              height: (await win.innerSize()).toLogical(await win.scaleFactor())
-                .height,
-              x: (await win.outerPosition()).x,
-              y: (await win.outerPosition()).y,
-              maximized: await win.isMaximized(),
-            };
-
-            if (
-              !geometry.maximized &&
-              (geometry.width < MIN_WIDTH || geometry.height < MIN_HEIGHT)
-            ) {
-              return;
-            }
-            saveGeometry(geometry);
-          } catch {
-            // The window went away mid-save — nothing worth reporting.
-          }
-        })();
+        void writeSave();
       }, SAVE_DEBOUNCE_MS);
     };
     const onHide = () => {
@@ -142,9 +181,16 @@ export function useWindowGeometry(): void {
         if (geometry) {
           if (geometry.maximized) {
             await win.maximize();
-          } else if (await positionOnScreen(geometry.x, geometry.y)) {
+          } else {
+            // Size restores even when the position is stale (unplugged
+            // monitor): dropping the user's preferred size along with the
+            // position was strictly worse (T3.14).
             await win.setSize(new LogicalSize(geometry.width, geometry.height));
-            await win.setPosition(new PhysicalPosition(geometry.x, geometry.y));
+            if (await positionOnScreen(geometry.x, geometry.y)) {
+              await win.setPosition(
+                new PhysicalPosition(geometry.x, geometry.y),
+              );
+            }
           }
         }
         await win.show();
@@ -161,9 +207,13 @@ export function useWindowGeometry(): void {
     return () => {
       if (saveTimer !== null) window.clearTimeout(saveTimer);
       document.removeEventListener("visibilitychange", onHide);
-      void Promise.all(unlisteners).then((unlisten) => {
-        for (const off of unlisten) off();
-      });
+      void Promise.all(unlisteners)
+        .then((unlisten) => {
+          for (const off of unlisten) off();
+        })
+        .catch(() => {
+          // Unmount races a pending listener registration — nothing to do.
+        });
     };
   }, []);
 }

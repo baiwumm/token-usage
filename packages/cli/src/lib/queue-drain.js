@@ -22,6 +22,7 @@ const {
 } = require("./queue-row-normalize");
 const {
   iterateQueueLines,
+  normalizeQueueOffset,
   sessionSnapshotMs,
 } = require("./upload-queue");
 const {
@@ -36,7 +37,7 @@ const MAX_INGEST_BUCKETS = 500;
 
 async function drainQueueToCloud({ baseUrl, anonKey, deviceToken, queuePath, queueStatePath, maxBatches = 5, batchSize = 200, maxDurationMs = UPLOAD_BUDGET_MS, canUpload = () => true, fetchImpl = fetch }) {
   const state = (await readJson(queueStatePath)) || { offset: 0 };
-  let offset = Number(state.offset || 0);
+  let offset = normalizeQueueOffset(state.offset);
   let inserted = 0;
   let skipped = 0;
   let batches = 0;
@@ -51,7 +52,18 @@ async function drainQueueToCloud({ baseUrl, anonKey, deviceToken, queuePath, que
   const resultSoFar = () => ({ inserted, skipped, batches, tokens: tokensIngested, credits: creditsIngested, ...(cloudAccess?.next_allowed_at ? { cloudAccess } : {}) });
 
   const queueSize = await safeStatSize(queuePath);
-  const limit = Math.min(Math.max(1, Math.floor(Number(batchSize || 200))), MAX_INGEST_BUCKETS);
+  // Queue truncated below the persisted offset (manual rebuild, disk
+  // recovery): the old code broke on `offset >= queueSize` and stranded the
+  // pending bytes forever. Reset to 0 and say so — replaying rows the server
+  // already has is safe under server-side last-wins (AGENTS.md constraint 8).
+  if (offset > queueSize) {
+    process.stderr.write(
+      `Upload cursor ${offset} is past the end of queue.jsonl (${queueSize} bytes); ` +
+      `resetting to 0. Pending rows re-upload and the server's last-wins upsert absorbs the replay.\n`,
+    );
+    offset = 0;
+  }
+  let limit = Math.min(Math.max(1, Math.floor(Number(batchSize || 200))), MAX_INGEST_BUCKETS);
 
   try {
     for (let batch = 0; batch < batchBudget; batch++) {
@@ -119,6 +131,16 @@ async function drainQueueToCloud({ baseUrl, anonKey, deviceToken, queuePath, que
         // `tokenusage reconcile` keeps reporting them as drift for a human
         // to judge.
         if (err.status === 400 || err.status === 413) {
+          // 413 is batch-size dependent, not poisoned-row evidence: halve the
+          // batch and retry the SAME offset before spending a strike. When
+          // the batch is down to one row, halving cannot help and the usual
+          // strike/quarantine path takes over (a single oversized row IS
+          // poison for the wire).
+          if (err.status === 413 && limit > 1) {
+            limit = Math.max(1, Math.floor(limit / 2));
+            batch -= 1; // for-loop re-increments: retry this offset
+            continue;
+          }
           const strikes = rejectStrikes.offset === offset ? rejectStrikes.count + 1 : 1;
           rejectStrikes = { count: strikes, offset };
           if (strikes >= REJECT_VALVE_LIMIT) {
@@ -279,6 +301,15 @@ async function readQueueBatch(queuePath, startOffset, maxBuckets) {
       // batch's first row (a single oversized line cannot be split anyway,
       // and the whitelist keeps its wire shape small).
       if (linesRead > 0 && batchBytes + record.bytes.length > MAX_BATCH_BYTES) break;
+      if (record.oversized) {
+        // Skip the whole oversized line — fullLength covers the bytes dropped
+        // after the retained prefix, so the offset jumps past the entire line
+        // instead of landing mid-line and stalling the queue head-of-line.
+        const skipBytes = record.fullLength ?? record.bytes.length;
+        offset += skipBytes;
+        batchBytes += skipBytes;
+        continue;
+      }
       const line = record.bytes.toString("utf8");
       offset += record.bytes.length;
       batchBytes += record.bytes.length;
@@ -362,7 +393,11 @@ async function readQueueBatch(queuePath, startOffset, maxBuckets) {
       // dedupe pick the larger total instead of collapsing them locally.
       const projectKey =
         typeof sanitized.project_key === "string" ? sanitized.project_key.trim() : "";
-      bucketMap.set(`${source}|${model}|${hourStart}|${projectKey}`, sanitized);
+      // JSON key, not a `|` join (T3.7, audit 2026-12-01): a model or project
+      // containing a literal `|` collided across fields and silently dropped
+      // one of the two rows — the same bug class audit-fixes fixed in
+      // rollout.js.
+      bucketMap.set(JSON.stringify([source, model, hourStart, projectKey]), sanitized);
       linesRead += 1;
       if (linesRead >= maxBuckets) break;
     }

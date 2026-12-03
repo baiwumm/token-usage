@@ -52,13 +52,15 @@ people's. A stranger can request a pairing code, but without an account they can
 | `tokenusage device-login` | Device flow: print a `user_code`, approve it at `/device`, store the device token |
 | `tokenusage sync` | Parse local AI tool logs → upload hourly buckets + session metadata |
 | `tokenusage upload` | Flush the local queue without scanning sources |
-| `tokenusage reconcile` | Read-only check: local `queue.jsonl` last-wins baseline vs. this device's cloud buckets, compared per `(hour_start, source, model)`. Exits 1 on drift |
+| `tokenusage reconcile` | Read-only check by default; optional `--fix` previews and calibrates this device's drifted rows after confirmation. Compared per `(hour_start, source, model, project_key)`; exits 1 on drift |
 | `tokenusage pause` / `resume` | Pause/resume automatic collection — scheduled task, hooks and `--watch` all go quiet; manual `sync` still works |
 | `tokenusage status` | Local state: base URL, token, device identity, collection state, queue backlog, last parse/upload times |
 | `tokenusage start` | Serve the monitor UI in the browser from local tracker files (loopback only, one-off URL token, Ctrl+C to stop) |
 | `tokenusage doctor` | Health check (runtime, network, tool configs, task degradation); non-zero exit on critical issues |
 | `tokenusage diagnostics` | Export diagnostics JSON (home directory paths redacted to `~`) |
 | `tokenusage sessions` | Export local session analysis (JSON/CSV, metadata only) |
+| `tokenusage wrapped` | Print a terminal-style annual usage review (text/JSON, metadata only) |
+| `tokenusage project-profiles` | Print the account's web-edited project profiles as one JSON line (display name, logo, repo) |
 | `tokenusage uninstall [--purge]` | Remove hooks, scheduled task and runtime copy; `--purge` also deletes the data directory (machine identity is kept) |
 
 Configuration precedence: CLI flags > `~/.tokenusage/.../config.json` > environment variables
@@ -97,9 +99,10 @@ only goes through `device-login`).
 | --- | --- |
 | `--watch` / `--interval <ms>` | Resident mode, default every 15 minutes (minimum 60000) |
 | `--upload-only` | Skip scanning, flush the queue only (same as `upload`) |
+| `--source <id>` | Scan one source; unknown ids fail instead of falling back to a full scan |
 | `--drain` | Raise batch limits and drain the whole backlog |
 | `--no-sessions` | Upload hourly buckets only, skip session metadata |
-| `--publish-account` | Publish account-level sources locally (cursor / trae-cn) |
+| `--publish-account` | Publish account-level sources locally (cursor / trae-cn / freebuff) |
 | `--all-local-sources` | Also scan background sources |
 | `--auto` | Automatic mode: respects the pause flag and the cloud sync switch |
 | `--from-notify` / `--from-openclaw` / `--from-retry` / `--from-scheduled` | Trigger markers used by hooks and the scheduler |
@@ -117,11 +120,12 @@ Available `--source` ids are listed by `tokenusage sync --help`.
 | Command | Flags |
 | --- | --- |
 | `upload` | `--drain` / `--force` (raise batch limits, ignore cooldown), `--json` |
-| `reconcile` | `--days <n>` (default 7, max 366), `--from` / `--to` (UTC calendar days, inclusive), `--limit <n>` (1–2000), `--json` |
+| `reconcile` | `--days <n>` (default 7, max 366), `--from` / `--to` (UTC calendar days, inclusive), `--limit <n>` (1–2000), `--json`, `--fix`, `--yes` |
 | `status` | `--diagnostics`, `--json`, `--light`, `--limits` (vendor quota panels; reads local credentials and calls vendor APIs), `--no-spinner`, `--probe-keychain` / `--probe-keychain-details` (macOS) |
 | `doctor` | `--json`, `--out <file>`, `--base-url <url>` |
 | `diagnostics` | `--out <file>`, `--compact` / `--pretty` |
 | `sessions` | `--from` / `--to`, `--format json\|csv` (or `--csv`), `--out <file>` (atomic write, 0600), `--refresh`, `--no-git` |
+| `wrapped` | `--year <yyyy>`, `--format text\|json`, `--out <file>` (atomic write, 0600), `--refresh` |
 | `device-login` | `--json`, `--base-url <url>`, `--dashboard-url <url>`, `--anon-key <key>` / `--anon-key-file <path>` |
 </details>
 
@@ -141,15 +145,23 @@ tokenusage reconcile                     # last 7 days
 tokenusage reconcile --days 30           # last 30 days (max 366)
 tokenusage reconcile --from 2026-10-25 --to 2026-10-31   # UTC calendar days, --to inclusive
 tokenusage reconcile --json              # structured drift details for scripts/dashboards
+tokenusage reconcile --fix               # preview, then ask before applying
+tokenusage reconcile --fix --yes         # non-interactive apply after reviewing the preview
 ```
 
 - The baseline is exactly what `sync` / `upload` would send: the whole `queue.jsonl` reduced by
-  `(hour_start, source, model)` with last-wins semantics.
+  `(hour_start, source, model, project_key)` with last-wins semantics.
 - Drift comes in three kinds: `missing_on_server` (local only, usually a pending upload),
   `server_only` (cloud only — queue trimmed or machine identity changed), and `mismatch` (same
   key, different values, with per-field `local → cloud` differences). Any of them exits `1`.
 - Local buckets after the `queue.state.json` offset are reported as **pending**: listed
   separately, not counted as drift, and they do not trigger exit code `1`.
+- `--fix` is opt-in. It previews the exact row count, asks for confirmation (or requires
+  `--yes` in non-interactive sessions), then uses the existing device-token ingest endpoint to
+  re-upload local rows, overwrite mismatches and zero-withdraw server-only rows. It never
+  rewrites `queue.jsonl`, moves `queue.state.json`, or changes model attribution; pending rows
+  stay pending. The command re-reads both sides under `sync.lock` before writing and verifies
+  the result afterward.
 
 ## `sync --watch`: resident reporting
 
@@ -275,12 +287,12 @@ prints the copy's version next to the CLI's.
 ## Provider support
 
 Parsers ship for every supported source and stay dormant when the corresponding tool is not
-configured. The authoritative list is `tokenusage sync --help` (currently 46 local sources plus
-5 background sources); what is actually enabled on your machine is shown by
-`tokenusage status`. Unused parsers upload nothing.
+configured. The authoritative list is `tokenusage sync --help` (currently 49 local sources plus
+3 account-level sources, 52 total; the 5 background sources are a subset); what is actually
+enabled on your machine is shown by `tokenusage status`. Unused parsers upload nothing.
 
-Note: `cursor` and `trae-cn` are account-level sources; session metadata is never uploaded for
-them.
+Note: `cursor`, `trae-cn` and `freebuff` are account-level sources; session metadata is never
+uploaded for them.
 
 ## FAQ
 

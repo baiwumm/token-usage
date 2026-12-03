@@ -1,6 +1,6 @@
 {
   "name": "tokenusage-cli",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Self-hosted AI token usage tracker for Claude Code, Codex, Cursor and 40+ other AI coding tools: one account, many machines, your own Supabase.",
   "keywords": [
     "token-usage",
@@ -50,18 +50,12 @@
   },
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
-    "prepublishOnly": "npm test"
+    "prepublishOnly": "node scripts/check-publish-vendor.js && npm test"
   },
   "dependencies": {
     "@journeyapps/wa-sqlite": "2.0.10",
     "smol-toml": "^1.9.1",
     "undici": "8.13.1",
     "yauzl": "^3.4.0"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "@journeyapps/wa-sqlite",
-      "esbuild"
-    ]
   }
 }

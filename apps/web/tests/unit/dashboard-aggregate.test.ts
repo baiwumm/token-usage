@@ -1,9 +1,10 @@
 // Unit tests for the dashboard read-side aggregation helpers (aggregate.ts).
 
+import type { SeriesPoint } from "@/lib/dashboard/api";
+
 import { describe, expect, it } from "vitest";
 
 import { peakDay } from "@/components/dashboard/aggregate";
-import type { SeriesPoint } from "@/lib/dashboard/api";
 
 function day(day: string, totalTokens: number): SeriesPoint {
   return {
@@ -28,7 +29,11 @@ describe("peakDay", () => {
   });
 
   it("picks the day with the most total tokens", () => {
-    const points = [day("2026-10-01", 100), day("2026-10-02", 900), day("2026-10-03", 300)];
+    const points = [
+      day("2026-10-01", 100),
+      day("2026-10-02", 900),
+      day("2026-10-03", 300),
+    ];
 
     expect(peakDay(points)?.day).toBe("2026-10-02");
   });

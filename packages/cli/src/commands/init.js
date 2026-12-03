@@ -178,6 +178,10 @@ const SUPPORTED_PROVIDERS = [
   "Cline",
   "MiniMax Code",
   "Command Code",
+  "Qwen Code",
+  "Amp",
+  "Warp Agent",
+  "StepCode",
 ];
 
 // Hook-writing integrations only. These modify another tool's config, so they
@@ -521,7 +525,7 @@ async function runSetup({
   // per-run telemetry POST).
   if (opts.runReport != null) config.runReport = opts.runReport;
 
-  await writeJson(configPath, config);
+  await writeJson(configPath, config, { mode: 0o600 });
   await chmod600IfPossible(configPath);
 
   await writeNotifyHandler({ trackerDir, notifyPath });

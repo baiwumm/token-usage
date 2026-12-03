@@ -6,8 +6,8 @@
 // GitHub 仓库链接（2026-11-16 换：文档区内页已落地，第一跳直接进文档）。
 
 import { ArrowUpRight, ChartLineArrowUp } from "@gravity-ui/icons";
-import { Button, Typography } from "@heroui/react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { buttonVariants, Typography } from "@heroui/react";
 
 import { FlowNumber } from "./flow-number";
 import { SourceLogoLoop } from "./source-logo-loop";
@@ -19,7 +19,6 @@ import { formatCompactTokens, formatCost, SNAPSHOT } from "@/lib/snapshot";
 
 export function Hero() {
   const copy = LANDING_COPY.zh;
-  const router = useRouter();
   const { totals, meta } = SNAPSHOT;
 
   const counters = [
@@ -97,39 +96,36 @@ export function Hero() {
             </Typography>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Button
-                className="landing-reveal"
-                size="lg"
+              {/* 语义链接（T3.15, audit 2026-12-01）：CTA 之前是 Button +
+                  onPress 编程导航——SEO 不发现、中键/新标签页/无 JS 全废。
+                  buttonVariants 保留按钮视觉，Link 回归语义锚点。 */}
+              <Link
+                className={`${buttonVariants({ variant: "primary" })} landing-reveal`}
+                href={DEPLOY_GUIDE_URL}
                 style={{ animationDelay: "240ms" }}
-                variant="primary"
-                onPress={() => router.push(DEPLOY_GUIDE_URL)}
               >
                 {copy.hero.startCta}
-              </Button>
-              <Button
-                className="landing-reveal"
-                size="lg"
+              </Link>
+              <Link
+                className={`${buttonVariants({ variant: "outline" })} landing-reveal`}
+                href={DEMO_URL}
+                rel="noopener noreferrer"
                 style={{ animationDelay: "320ms" }}
-                variant="outline"
-                onPress={() =>
-                  window.open(DEMO_URL, "_blank", "noopener,noreferrer")
-                }
+                target="_blank"
               >
                 {copy.hero.liveDemoCta}
                 <ChartLineArrowUp className="size-4" />
-              </Button>
-              <Button
-                className="landing-reveal"
-                size="lg"
+              </Link>
+              <Link
+                className={`${buttonVariants({ variant: "tertiary" })} landing-reveal`}
+                href={REPO_URL}
+                rel="noopener noreferrer"
                 style={{ animationDelay: "400ms" }}
-                variant="tertiary"
-                onPress={() =>
-                  window.open(REPO_URL, "_blank", "noopener,noreferrer")
-                }
+                target="_blank"
               >
                 {copy.hero.githubCta}
                 <ArrowUpRight className="size-4" />
-              </Button>
+              </Link>
             </div>
           </div>
 
@@ -139,10 +135,35 @@ export function Hero() {
           </div>
         </div>
 
-        <div className="mt-14 border-t border-default/50 pt-8">
+        <ul
+          className="landing-reveal mt-14 grid gap-6 border-y border-default/50 py-6 sm:grid-cols-2 lg:grid-cols-5"
+          style={{ animationDelay: "480ms" }}
+        >
+          {copy.hero.highlights.map((item) => (
+            <li key={item.title} className="flex min-w-0 flex-col gap-1.5">
+              <Typography
+                className="flex items-center gap-2"
+                type="body-xs"
+                weight="medium"
+              >
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 shrink-0 rounded-full"
+                  style={{ background: "var(--accent)" }}
+                />
+                {item.title}
+              </Typography>
+              <Typography color="muted" type="body-xs">
+                {item.body}
+              </Typography>
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-8">
           <div
             className="landing-reveal grid grid-cols-2 gap-8 sm:grid-cols-4"
-            style={{ animationDelay: "400ms" }}
+            style={{ animationDelay: "560ms" }}
           >
             {counters.map((counter) => (
               <div key={counter.label} className="flex min-w-0 flex-col gap-1">
@@ -164,7 +185,7 @@ export function Hero() {
 
           <div
             className="landing-reveal mt-8 flex flex-wrap items-center gap-2.5"
-            style={{ animationDelay: "480ms" }}
+            style={{ animationDelay: "640ms" }}
           >
             {facts.map((fact) => (
               <span
@@ -211,7 +232,7 @@ function HeroMotif() {
       {cells.map(([day, , level], index) => (
         <span
           key={day}
-          className="landing-heat-cell aspect-square rounded-[2px]"
+          className="landing-heat-cell aspect-square rounded-xs"
           style={{
             animationDelay: `${Math.min(index * 2.5, 900)}ms`,
             background:

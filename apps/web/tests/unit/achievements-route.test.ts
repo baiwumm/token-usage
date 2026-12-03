@@ -3,7 +3,18 @@
 // history window that feeds the sessions/sync achievements. The fake Supabase
 // backend keeps these deterministic and secret-free.
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { NextRequest } from "next/server";
+import type { AchievementsPayload } from "@/lib/achievements/types";
+
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 const auth = vi.hoisted(() => ({
   user: null as { id: string } | null,
@@ -27,15 +38,12 @@ vi.mock("@/lib/auth/config", () => ({
       : null,
 }));
 
-import type { NextRequest } from "next/server";
+import { USER_ID, initContractEnv } from "../contract/helpers";
+import { FakeSupabase, type Row } from "../helpers/fake-supabase";
 
 import { GET, POST } from "@/app/api/app/achievements/route";
 import { ACHIEVEMENTS } from "@/lib/achievements/catalog";
 import { achievementsPayloadForUser } from "@/lib/achievements/payload";
-import type { AchievementsPayload } from "@/lib/achievements/types";
-
-import { USER_ID, initContractEnv } from "../contract/helpers";
-import { FakeSupabase, type Row } from "../helpers/fake-supabase";
 
 const fake = new FakeSupabase();
 const DEVICE = "55555555-5555-4555-8555-555555555555";
@@ -237,9 +245,7 @@ describe("GET /api/app/achievements — payload", () => {
   });
 
   it("falls back to the numeric offset for an invalid zone id", async () => {
-    const response = await GET(
-      request("?tz=Not/AZone&tz_offset_minutes=0"),
-    );
+    const response = await GET(request("?tz=Not/AZone&tz_offset_minutes=0"));
 
     expect(response.status).toBe(200);
     const body = (await response.json()) as AchievementsPayload;

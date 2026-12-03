@@ -58,12 +58,12 @@ function MotifGrid() {
         level === 0 ? (
           <span
             key={index}
-            className="aspect-square rounded-[2px] bg-default/70"
+            className="aspect-square rounded-xs bg-default/70"
           />
         ) : (
           <span
             key={index}
-            className="aspect-square rounded-[2px]"
+            className="aspect-square rounded-xs"
             style={{ background: `var(--heatmap-${level})` }}
           />
         ),

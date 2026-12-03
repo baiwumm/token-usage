@@ -169,7 +169,7 @@ export function CostAnalysisModal({
                       cost: copy.cost.columnCost,
                       credits: copy.detail.columnCredits,
                     }}
-                    minClassName="min-w-[30rem]"
+                    minClassName="min-w-120"
                     rows={models.map((entry) => ({
                       id: entry.model,
                       label: entry.model,

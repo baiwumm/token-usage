@@ -12,8 +12,8 @@
 <h1 align="center">Token Usage</h1>
 
 <p align="center">
-  自托管的 AI token 用量追踪：一个账号、多台设备，<br />
-  用量与成本数据只落在<strong>你自己的 Supabase</strong> 里。
+  AI 编码工具的用量散落在多个客户端和本机日志里，跨设备、跨模型很难看清成本。<br />
+  Token Usage 自动汇总这些日志：一个账号、多台设备，开源自部署，数据保存在<strong>你自己的 Supabase</strong>。
 </p>
 
 <p align="center">
@@ -50,12 +50,6 @@
   <sub>作者实例的实时用量——由本项目的<a href="docs/badge.md">公开徽章</a>渲染，点击进入公开页</sub>
 </p>
 
-## 🎬 产品宣传片
-
-<p align="center">
-  <video src="https://github.com/user-attachments/assets/33e2a6f2-f98f-4cd5-8d2e-5052fd989b51" width="90%" autoplay loop muted playsinline controls></video>
-</p>
-
 ## ✨ 项目特性
 
 - **一个账号、多台设备**：每台机器独立配对、独立吊销；用量按账号聚合、按设备下钻
@@ -66,6 +60,12 @@
 - **数据自主**：每个实例绑定自己的 Supabase，跨实例零共享；浏览器零直连数据表（RLS 全拒 + service-role）
 - **契约先行**：CLI 面 API 冻结，仪表盘面随 UI 演进（[`docs/cli-contract.md`](docs/cli-contract.md)）
 - **多端**：Web 仪表盘、采集 CLI（npm `tokenusage-cli`）、官方落地页、Tauri 2 桌面托盘
+
+## 🎬 产品宣传片
+
+<p align="center">
+  <video src="https://github.com/user-attachments/assets/432af052-e8fd-4181-bd94-9b9d1f02c23e" width="90%" autoplay loop muted playsinline controls></video>
+</p>
 
 ## 🔍 与同类方案的差异
 
@@ -89,7 +89,7 @@ Token Usage 读的是 AI 工具本来就写在磁盘上的日志：不挂代理�
 | Web | [`apps/web`](apps/web) | Next.js 16 App Router + React 19 + HeroUI 3 + Tailwind CSS 4 + recharts |
 | 采集 CLI | [`packages/cli`](packages/cli) | Node.js ≥ 22.19，npm `tokenusage-cli` |
 | 监控 UI | [`packages/monitor-ui`](packages/monitor-ui) | React 19 监控 UI 源码，桌面端与 `tokenusage start` 共用 |
-| 落地页 | [`apps/landing`](apps/landing) | Next.js 16 静态导出（单页营销站） |
+| 官方站 | [`apps/landing`](apps/landing) | Next.js 16 静态导出（营销首页 + `/docs` 文档区） |
 | 桌面端 | [`apps/desktop`](apps/desktop) | Tauri 2 + React 19 + HeroUI 3（托盘伴生工具） |
 | 数据 | `supabase/` | Supabase Auth + Postgres，迁移按时间戳顺序执行 |
 
@@ -99,7 +99,7 @@ Token Usage 读的是 AI 工具本来就写在磁盘上的日志：不挂代理�
 token-usage/
 ├── apps/
 │   ├── web/          # 仪表盘 + CLI 契约层（src/ 目录结构）
-│   ├── landing/      # token-usage.cc 官方落地页（静态导出）
+│   ├── landing/      # token-usage.cc 官方站：营销首页 + /docs（静态导出）
 │   └── desktop/      # 桌面端托盘伴生工具（Tauri 2）
 ├── packages/
 │   ├── cli/          # 采集 CLI（npm: tokenusage-cli）
@@ -175,8 +175,8 @@ prompt、助手正文、工具参数、命令输出、diff、会话标题与本�
 
 ### 支持哪些 AI 编码工具？
 
-46 个本地来源 + 5 个账户级来源，覆盖 Claude Code、Codex、Cursor、GitHub Copilot、
-Gemini、Qoder、Kiro、Zed、TRAE 等。权威清单以 `tokenusage sync --help` 为准；
+49 个本地来源 + 3 个账户级来源（共 52 个），覆盖 Claude Code、Codex、Cursor、GitHub Copilot、
+Gemini、Qoder、Kiro、Zed、TRAE、Qwen Code、Amp、Warp Agent、StepCode 等。权威清单以 `tokenusage sync --help` 为准；
 未使用的工具不会被扫描。
 
 ### 需要改造工具或挂代理吗？

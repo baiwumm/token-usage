@@ -4,6 +4,8 @@
 // 400 branches, source ordering and the credits-as-separate-dimension rule.
 // The fake Supabase backend keeps these deterministic and secret-free.
 
+import type { NextRequest } from "next/server";
+
 import {
   afterAll,
   afterEach,
@@ -37,7 +39,8 @@ vi.mock("@/lib/auth/config", () => ({
       : null,
 }));
 
-import type { NextRequest } from "next/server";
+import { USER_ID, initContractEnv } from "../contract/helpers";
+import { FakeSupabase, type Row } from "../helpers/fake-supabase";
 
 import { GET } from "@/app/api/app/projects-detail/route";
 import {
@@ -52,9 +55,6 @@ import {
 import { projectsHourlyPayloadForUser } from "@/lib/api/projects-hourly";
 import { projectsPayloadForUser } from "@/lib/api/projects";
 import { resetPricingForTests } from "@/lib/pricing";
-
-import { USER_ID, initContractEnv } from "../contract/helpers";
-import { FakeSupabase, type Row } from "../helpers/fake-supabase";
 
 const fake = new FakeSupabase();
 const DEVICE_A = "55555555-5555-4555-8555-555555555555";
@@ -408,7 +408,9 @@ describe("resolveProjectKey / resolveCaliber", () => {
       key: "alpha",
       unattributed: false,
     });
-    expect(resolveProjectKey(new URLSearchParams("project=%20alpha%20"))).toEqual({
+    expect(
+      resolveProjectKey(new URLSearchParams("project=%20alpha%20")),
+    ).toEqual({
       key: "alpha",
       unattributed: false,
     });
@@ -629,15 +631,14 @@ describe("projectsDetailPayloadForUser — __unattributed group", () => {
     expect(body.totals.credits).toBe(1); // 0.25 + 0.75
     expect(body.range_total_tokens).toBe(750);
     expect(body.days_active).toBe(2);
-    expect(body.daily.find((day) => day.date === "2026-10-21")?.total_tokens)
-      .toBe(40);
-    expect(body.daily.find((day) => day.date === "2026-10-23")?.total_tokens)
-      .toBe(60);
+    expect(
+      body.daily.find((day) => day.date === "2026-10-21")?.total_tokens,
+    ).toBe(40);
+    expect(
+      body.daily.find((day) => day.date === "2026-10-23")?.total_tokens,
+    ).toBe(60);
     // Sources sorted by tokens desc, canonical ids: claude 60 > codex 40.
-    expect(body.sources.map((s) => s.source)).toEqual([
-      "claude",
-      "codex",
-    ]);
+    expect(body.sources.map((s) => s.source)).toEqual(["claude", "codex"]);
   });
 });
 

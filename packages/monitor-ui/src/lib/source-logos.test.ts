@@ -39,6 +39,18 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
     expect(sourceLogoFile("mystery-cli")).toBe(null);
   });
 
+  it("maps Qwen, Amp, Warp and StepCode to their marks", () => {
+    expect(sourceDisplayLabel("qwen")).toBe("Qwen Code");
+    expect(sourceLogoFile("qwen")).toBe("/brand-logos/qwen.svg");
+    expect(sourceDisplayLabel("amp")).toBe("Amp");
+    expect(sourceLogoFile("amp")).toBe("/brand-logos/amp.svg");
+    expect(sourceDisplayLabel("warp")).toBe("Warp Agent");
+    expect(sourceLogoFile("warp")).toBe("/brand-logos/warp.svg");
+    expect(canonicalSource("step-code")).toBe("stepcode");
+    expect(sourceDisplayLabel("stepcode")).toBe("StepCode");
+    expect(sourceLogoFile("stepcode")).toBe("/brand-logos/stepfun.png");
+  });
+
   it("only hands out dark twins that are registered", () => {
     expect(darkLogoFile("/brand-logos/codex.svg")).toBe(
       "/brand-logos/codex-dark.svg",
@@ -46,6 +58,9 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
     // base 相对形态（viewer 构建）同样能解析出 dark twin。
     expect(darkLogoFile("./brand-logos/codex.svg")).toBe(
       "/brand-logos/codex-dark.svg",
+    );
+    expect(darkLogoFile("/brand-logos/stepfun.png")).toBe(
+      "/brand-logos/stepfun-dark.png",
     );
     expect(darkLogoFile("/brand-logos/gemini.svg")).toBe(null);
     expect(darkLogoFile("/brand-logos/missing.svg")).toBe(null);

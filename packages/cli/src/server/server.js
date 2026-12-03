@@ -16,17 +16,30 @@ const { TooLargeError } = require("./tracker-io");
 const BODY_LIMIT_BYTES = 64 * 1024;
 const DEFAULT_PORT = 8420;
 
+// Defense-in-depth response headers (T3.11, audit 2026-12-01): the entry URL
+// itself carries the one-shot token, so `no-referrer` keeps it out of any
+// same-origin/downgrade target's logs; nosniff and frame-deny shrink the
+// blast radius of any future content-type or framing mistake.
+function securityHeaders() {
+  return {
+    "referrer-policy": "no-referrer",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "deny",
+  };
+}
+
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload ?? null);
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
+    ...securityHeaders(),
   });
   res.end(body);
 }
 
 function sendEmpty(res, status) {
-  res.writeHead(status, { "cache-control": "no-store" });
+  res.writeHead(status, { "cache-control": "no-store", ...securityHeaders() });
   res.end();
 }
 
@@ -41,8 +54,11 @@ function readBody(req) {
     req.on("data", (chunk) => {
       total += chunk.length;
       if (total > BODY_LIMIT_BYTES) {
+        // Respond BEFORE tearing the socket down: destroying first raced the
+        // 400 onto the wire and the browser saw a connection reset instead of
+        // bad_request (T3.11, audit 2026-12-01).
         reject(new GuardError("request body too large", 400, "bad_request"));
-        req.destroy();
+        res.once("finish", () => req.destroy());
         return;
       }
       chunks.push(chunk);
@@ -82,20 +98,25 @@ function createViewerServer(options) {
     options.token ?? crypto.randomBytes(24).toString("hex");
   // Host 守卫比较的必须是 listen 之后的实际端口（port 0 = 随机分配）。
   let boundPort = options.port;
+  const deviceLogin = new DeviceLoginSession();
   const apiRouter = createApiRouter({
     trackerDir: options.trackerDir,
     cliBin: options.cliBin,
-    deviceLogin: new DeviceLoginSession(),
+    deviceLogin,
     openTrackerDir: options.openTrackerDir,
   });
   const server = http.createServer((req, res) => {
     const startedAt = Date.now();
     const finish = () => {
-      if (options.log) {
+      if (!options.log) return;
+      try {
         options.log(
           `${req.method} ${new URL(req.url, "http://127.0.0.1").pathname} -> ` +
             `${res.statusCode} (${Date.now() - startedAt}ms)`,
         );
+      } catch {
+        // A malformed request line must not turn the finish-time log into an
+        // uncaught exception (T3.11, audit 2026-12-01).
       }
     };
     res.on("finish", finish);
@@ -105,6 +126,19 @@ function createViewerServer(options) {
       if (!isAllowedHost(req.headers.host, boundPort)) {
         sendError(res, 403, "forbidden");
         return;
+      }
+      // 守卫 1b：POST 时的 Origin 头（T3.11）。跨站页面发起的 POST 必带
+      // Origin；与 Host 同源以外的 Origin 一律 403。无 Origin（curl 等非
+      // 浏览器客户端）放行——同源浏览器 fetch 的 POST 也会带同源 Origin。
+      if (req.method === "POST" && typeof req.headers.origin === "string") {
+        const allowed = new Set([
+          `http://127.0.0.1:${boundPort}`,
+          `http://localhost:${boundPort}`,
+        ]);
+        if (!allowed.has(req.headers.origin)) {
+          sendError(res, 403, "forbidden");
+          return;
+        }
       }
       // 守卫 2：随机 token 路径段。客户端拼接可能带出重复斜杠
       // （"<token>/" + "/api/…"），归并后再路由。
@@ -139,6 +173,7 @@ function createViewerServer(options) {
         res.writeHead(200, {
           "content-type": served.contentType,
           "cache-control": served.cacheControl,
+          ...securityHeaders(),
         });
         res.end(req.method === "HEAD" ? undefined : served.body);
       } catch (error) {
@@ -169,7 +204,13 @@ function createViewerServer(options) {
         urlPath: `/t/${token}/`,
         close: () =>
           new Promise((resolveClose, rejectClose) => {
+            // Ctrl+C must not orphan the pairing child or hang on the
+            // browser's keep-alive sockets (T3.11, audit 2026-12-01).
+            deviceLogin.cancel();
             server.close((error) => (error ? rejectClose(error) : resolveClose()));
+            if (typeof server.closeAllConnections === "function") {
+              server.closeAllConnections();
+            }
           }),
       });
     });

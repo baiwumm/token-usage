@@ -18,6 +18,7 @@ describe("randomUserCode", () => {
   it("always produces XXXX-XXXX from the frozen alphabet", () => {
     for (let i = 0; i < 500; i++) {
       const code = randomUserCode();
+
       expect(code).toMatch(/^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/);
       expect(code).toHaveLength(9);
       expect(code[4]).toBe("-");
@@ -26,6 +27,7 @@ describe("randomUserCode", () => {
 
   it("never emits the excluded characters 0/1/I/L/O", () => {
     const forbidden = /[01ILO]/;
+
     for (let i = 0; i < 500; i++) {
       expect(randomUserCode()).not.toMatch(forbidden);
     }
@@ -74,7 +76,9 @@ describe("isValidDeviceCode", () => {
 
 describe("clientHostname", () => {
   it("extracts the hostname part after the first token", () => {
-    expect(clientHostname("tokentracker 1.4.0 DESKTOP-ABC123")).toBe("1.4.0 DESKTOP-ABC123");
+    expect(clientHostname("tokentracker 1.4.0 DESKTOP-ABC123")).toBe(
+      "1.4.0 DESKTOP-ABC123",
+    );
   });
 
   it("falls back to the whole trimmed value", () => {
@@ -90,18 +94,21 @@ describe("clientHostname", () => {
 
 describe("deviceNameFor", () => {
   it("builds <hostname> #<first 8 machine id chars>", () => {
-    expect(deviceNameFor("tokentracker 1.4.0 DESKTOP-ABC123", "machine-abcd-1234")).toBe(
-      "1.4.0 DESKTOP-ABC123 #machine-",
-    );
+    expect(
+      deviceNameFor("tokentracker 1.4.0 DESKTOP-ABC123", "machine-abcd-1234"),
+    ).toBe("1.4.0 DESKTOP-ABC123 #machine-");
   });
 
   it("falls back to the frozen CLI name without a hostname", () => {
-    expect(deviceNameFor("", "machine-abcd-1234")).toBe("Token Usage CLI #machine-");
+    expect(deviceNameFor("", "machine-abcd-1234")).toBe(
+      "Token Usage CLI #machine-",
+    );
     expect(deviceNameFor(null, null)).toBe("Token Usage CLI");
   });
 
   it("caps the hostname at 96 chars before the suffix is added", () => {
     const long = deviceNameFor("x".repeat(200), "machine-abcd-1234");
+
     // 96-char hostname + " #machine-" suffix; the 128 cap never engages here.
     expect(long).toHaveLength(106);
   });

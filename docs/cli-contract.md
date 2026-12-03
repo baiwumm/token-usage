@@ -3,7 +3,8 @@
 本文件是 Token Usage 后端的 HTTP 接口规范，分两档：
 
 - **CLI 面（硬冻结）**：device-flow-authorize / device-flow-poll / device-flow-grant /
-  ingest / public-config / device-rename / device-revoke / sync-report / reconcile。消费者是采集端
+  ingest / public-config / device-rename / device-revoke / sync-report / reconcile /
+  project-profiles / pricing。消费者是采集端
   CLI——已配对的机器把绝对 URL 存在本地 `config.json` 里，**不随服务端升级而更新**，因此这一档的
   路径、字段名、语义一经发布即冻结。
 - **Dashboard 面（可演进）**：account-summary、account-\<series\> ×9（含 `sessions`、`sync-runs`、
@@ -52,7 +53,7 @@
 
 - CLI 的 base URL 配置为 `https://<部署域名>/api`，CLI 端 `functionUrlFor()` 解析为 `<base>/functions/<slug>`。
 - 规范路径是 **`/api/functions/token-usage-<slug>`**，route handler 挂载于
-  `app/api/functions/token-usage-<slug>/route.ts`（八个 account series 共用一个
+  `app/api/functions/token-usage-<slug>/route.ts`（九个 account series 共用一个
   `[...slug]` catch-all，见 §2.7）。
 - 旧路径 `/api/functions/tokentracker-<slug>` 的别名已于 **2026-11-03 退役**（破坏性
   变更，见 §1.5）：GET 落到路由层 404，写动词落到 `[...slug]` catch-all 的冻结 405
@@ -248,7 +249,7 @@ CLI 轮询配对结果。请求体：`{ "device_code": string }`。
 
 ### 2.6 `GET /api/functions/token-usage-account-summary`（设备令牌或 JWT｜Dashboard 面）
 
-Query：`from`、`to`（`YYYY-MM-DD`，缺省= 首日 / 调用方本地今天）、`tz`（IANA 名）或 `tz_offset_minutes`、`device_id`。
+Query：`from`、`to`（`YYYY-MM-DD`，缺省= 首日 / 调用方本地今天）、`tz`（IANA 名）或 `tz_offset_minutes`、`device_id`（可选 UUID）、`source`、`model`。后两项为可选的逗号分隔多选滤镜：`source` 按 canonical source id 匹配，`model` 按大小写/别名折叠后的 model group key 匹配；缺省或空串表示不限。`device_id` 非空但非 UUID → `400 {"error":"Invalid device_id"}`。
 
 ```json
 {
@@ -275,7 +276,7 @@ Query：`from`、`to`（`YYYY-MM-DD`，缺省= 首日 / 调用方本地今天）
 
 ### 2.7 `GET /api/functions/token-usage-account-<series>`（设备令牌或 JWT｜Dashboard 面）
 
-九个只读序列（第九个 `project-profiles` 见 §2.15）。前六个共享一套时区上下文参数（`tz` / `tz_offset_minutes`）与 `device_id` 过滤；
+九个只读序列（第九个 `project-profiles` 见 §2.15）。前六个共享一套时区上下文参数（`tz` / `tz_offset_minutes`）与 `device_id` 过滤；`daily` / `hourly` / `monthly` / `heatmap` / `model-breakdown` 另支持可选的 `source` / `model` 逗号分隔多选滤镜（语义同 §2.6）；
 `sessions` 与 `sync-runs` 使用绝对瞬时窗口，不需要 `tz`。Next.js 实现为**一个**动态路由
 （`app/api/functions/[...slug]/route.ts` catch-all 承接 `token-usage-account-<series>` slug，
 App Router 的动态段必须独占整段，`token-usage-account-[series]` 形式的"半动态段"目录不成立），
@@ -320,8 +321,8 @@ Sessions 聚合语义（2026-10-25 新增）：仅设备级来源，`cursor` / `
 input_tokens,cached_input_tokens,cache_creation_input_tokens,output_tokens,
 reasoning_output_tokens,total_tokens,billable_total_tokens,credits,total_cost_usd,models`；
 `billable_total_tokens` 为 `null` 时留空；`models` 是 `[{model,total_tokens,total_cost_usd}]`
-的 JSON 字符串。不包含 `session_id`、对话内容或路径。`cursor` / `trae-cn` 与空结果返回仅
-表头的 CSV；`from` / `to` / `device_id` 等参数错误仍返回 JSON 400，未授权仍返回 JSON 401；
+的 JSON 字符串。不包含 `session_id`、对话内容或路径。`cursor` / `trae-cn` / `freebuff`
+与空结果返回仅表头的 CSV；`from` / `to` / `device_id` 等参数错误仍返回 JSON 400，未授权仍返回 JSON 401；
 `format` 缺省或非 `csv` 时行为与旧版逐字一致。CSV 响应使用 `Cache-Control: private, no-store`，
 不参与 §2.7 的 ETag 协商。
 
@@ -344,7 +345,7 @@ Sync-runs 聚合语义（2026-10-27 新增）：`from` / `to` 缺失或不可解
 
 ### 2.10 `GET /api/functions/token-usage-dashboard`（设备令牌或 JWT｜Dashboard 面）
 
-Query：`range`(≤20 字符，默认 `"custom"`)、`from`、`to`（ISO 时间，`to` 为**开区间**）、`tz`、`tz_offset_minutes`。时间解析失败 → `400 {"error":"Invalid from/to"}`。
+Query：`range`(≤20 字符，默认 `"custom"`)、`from`、`to`（ISO 时间，`to` 为**开区间**）、`tz`、`tz_offset_minutes`、`source`、`model`。`source` / `model` 为可选的逗号分隔多选滤镜（语义同 §2.6）。时间解析失败 → `400 {"error":"Invalid from/to"}`。
 
 响应（仪表盘主 payload，一次性包含筛选范围 + all-time 两个聚合）：
 
@@ -391,7 +392,7 @@ Query：`range`(≤20 字符，默认 `"custom"`)、`from`、`to`（ISO 时间�
 | `os` | 可选。trim ≤64（如 `"win32 10.0.26200"`） |
 
 - 校验失败 → `400 {"error":"invalid_sync_report"}`（单一稳定码，细节只进服务端日志）；畸形 JSON → `400 {"error":"invalid_json"}`（§1.2）；鉴权走 §1.4 设备令牌路径（401/403 语义一致）。
-- 落库表 `token_sync_runs`：upsert 键 `(user_id, device_id, run_id)`——重放（响应丢失后的重试）返回 `200 {"ok":true,"duplicate":true}`，不产生重复行。RLS 对 anon/authenticated 保持零 policy，读取走 service-role。
+- 落库表 `token_sync_runs`：upsert 键 `(user_id, device_id, run_id)`——以单条 `ON CONFLICT DO NOTHING` 原子首写胜出；重放（响应丢失后的重试）返回 `200 {"ok":true,"duplicate":true}`，不产生重复行，也不覆盖先前行。RLS 对 anon/authenticated 保持零 policy，读取走 service-role。
 - 服务端派生 `empty = tokens_ingested === 0 && sessions_uploaded === 0`，客户端不传该字段；派生规则属于本契约。
 - 体量：每设备每小时至多数行，暂不设清理策略；设备"最近采集时间"由读侧 `max(started_at)` 派生，不新增设备列。
 - 隐私白名单：只有聚合计数、枚举与版本字符串；不含路径、项目名、会话 ID、错误堆栈。
@@ -457,11 +458,15 @@ Query：`from`、`to`（ISO 瞬时，按 `hour_start ∈ [from,to)`）、`limit`
 
 - 排序：`hour_start` 升序 → `source` 升序 → `model` 升序，作为稳定分页依据。
 - 行**原样返回**：不聚合、不去重（同一键每设备至多一行，upsert 语义已保证）、不剔除
-  `cursor` / `trae-cn`（它们同样是本设备上报的行）。`billable_total_tokens` 可 `null`，
+  `cursor` / `trae-cn` / `freebuff`（它们同样是本设备上报的行）。`billable_total_tokens` 可 `null`，
   `credits` 为 6 位小数数字（缺省 0），`conversations` 缺省 0。
 - **不返回** `total_cost_usd`（成本是读取时派生，不参与对账），也不返回窗口总行数：
   客户端按末页 `buckets.length < limit` 判断翻页结束。
 - `Cache-Control: no-store`（§1.2 默认），无 ETag；`limit=0` 等非法值按上表钳制，不报错。
+- `tokenusage reconcile --fix` 是**客户端显式校准路径**，不新增或修改本端点：先预览差异，
+  交互确认（非交互会话需 `--yes`）后复用 §2.4 的设备令牌 ingest，仅对令牌所属设备执行
+  last-wins upsert；`server_only` 通过同键零行撤回。队列与上传 offset 不改，模型归属不变，
+  `align-unknown` 不启用。写入前在 `sync.lock` 下重读两端，写入后重新对账验证。
 
 ### 2.14 `GET /api/app/data-version`（仅浏览器会话｜Dashboard 面）
 
@@ -600,7 +605,7 @@ Dashboard 档，随 UI 版本可演进（变更需回写本文并同步前端）
 2. ingest 的桶粒度 last-wins upsert 键（2026-11-03 契约 v2 起含 `project_key`）与请求内"取 total 最大"去重（分组键同步含 `project_key`）。
 3. `user_code` 字母表与 `XXXX-XXXX` 形态；`device_code` 64 位 hex；900 秒 / 5 秒。
 4. 令牌只存 sha256，明文仅签发响应一次；吊销即时生效。
-5. 错误信封 `{error}` 与 2.1–2.10 列出的全部稳定错误码。
+5. 错误信封 `{error}` 与 2.1–2.16 列出的全部稳定错误码。
 6. 响应字段名与形态（含 `total_cost_usd` 字符串 6dp、`streak_days:0`、`upload_scope:"private"`、Dashboard `models` 截断 24、Sessions `models` ≤32 等细节）。
 7. 账户级来源（cursor/trae-cn/freebuff）的去重与"已吊销设备退出聚合"的规则。
 8. CORS 行为、1 MiB 上限、`Cache-Control: no-store`、405/413 行为。
@@ -616,9 +621,10 @@ Dashboard 档，随 UI 版本可演进（变更需回写本文并同步前端）
 14. `account-sync-runs` 的 `[from,to)` 过滤、366 天窗口钳制、`started_at` 倒序（同刻按
     `run_id` 升序）、`total`/`totals` 全集语义、吊销设备剔除、`trigger`/`result` 非法值
     按无结果处理、分页钳制（limit 1–200）。
-15. reconcile：`[from,to)` 过滤（按 `hour_start`）、366 天窗口钳制、`hour_start → source →
-    model` 升序分页（limit 1–2000）、设备令牌专用鉴权（JWT `401`、吊销设备 `403`、不接受
-    `device_id` 参数）、只回本设备行且**不聚合 / 不剔除账户级来源**、响应字段白名单
+15. reconcile：`[from,to)` 过滤（按 `hour_start`）、366 天窗口钳制、按
+    `(hour_start, source, model, project_key)` 逐键比对与升序分页（limit 1–2000）、设备令牌专用
+    鉴权（JWT `401`、吊销设备 `403`、不接受 `device_id` 参数）、只回本设备行且
+    **不聚合 / 不剔除账户级来源**、响应字段白名单
     （不含 `total_cost_usd`，`credits` 6 位小数、`billable_total_tokens` 可空）。
 16. ingest `projects`（契约 v3）：非数组 `400 Invalid project`、超 200 条 `400 Too many projects
     (max 200)`（均先于任何写入）；条目级不合规只丢该条、不影响同批写入；`repo_url` 仅

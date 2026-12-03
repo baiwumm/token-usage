@@ -3,13 +3,16 @@
 // 顶部导航：logo 锁定（单行标题）+ 文档 / 在线演示 / npm / GitHub 图标按钮，
 // 各按钮带 Tooltip 箭头提示（对齐 web 端 top-actions 的 ControlTooltip），
 // hairline 底边。恒为暗色，只引 logo-dark 变体。
+//
+// T3.15（2026-12-01 审计）：四个入口此前是 Button + onPress 编程导航——
+// 静态营销站的 SEO 抓不到、中键/新标签页/无 JS 全废。改为语义 Link +
+// buttonVariants（保按钮视觉），内部路由走 Next Link 客户端导航。
 
 import type { ReactNode } from "react";
 
 import { BookOpen, ChartLineArrowUp, LogoGithub } from "@gravity-ui/icons";
-import { Button, Tooltip, Typography } from "@heroui/react";
+import { buttonVariants, Tooltip, Typography } from "@heroui/react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 import { LANDING_COPY } from "@/lib/copy";
 import { DEMO_URL } from "@/lib/demo-url";
@@ -34,9 +37,23 @@ function NavTooltip({
   );
 }
 
+/** 图标入口共用的按钮视觉 + 外链安全属性。 */
+function navIconLink(href: string, external: boolean) {
+  return {
+    className: buttonVariants({
+      isIconOnly: true,
+      size: "sm",
+      variant: "outline",
+    }),
+    href,
+    ...(external
+      ? { rel: "noopener noreferrer", target: "_blank" as const }
+      : {}),
+  };
+}
+
 export function NavBar() {
   const copy = LANDING_COPY.zh;
-  const router = useRouter();
 
   return (
     <header className="sticky top-0 z-40 border-b border-default/50 bg-background/75 backdrop-blur-md">
@@ -61,49 +78,25 @@ export function NavBar() {
 
         <div className="ml-auto flex items-center gap-2">
           <NavTooltip label={copy.nav.docs}>
-            <Button
-              isIconOnly
-              aria-label={copy.nav.docs}
-              size="sm"
-              variant="outline"
-              onPress={() => router.push("/docs/")}
-            >
+            <Link {...navIconLink("/docs/", false)}>
               <BookOpen className="size-4" />
-            </Button>
+            </Link>
           </NavTooltip>
           <NavTooltip label={copy.nav.liveDemo}>
-            <Button
-              isIconOnly
-              aria-label={copy.nav.liveDemo}
-              size="sm"
-              variant="outline"
-              onPress={() => openExternal(DEMO_URL)}
-            >
+            <Link {...navIconLink(DEMO_URL, true)}>
               <ChartLineArrowUp className="size-4" />
-            </Button>
+            </Link>
           </NavTooltip>
           <div className="hidden items-center gap-2 md:flex">
             <NavTooltip label="npm · tokenusage-cli">
-              <Button
-                isIconOnly
-                aria-label="npm · tokenusage-cli"
-                size="sm"
-                variant="outline"
-                onPress={() => openExternal(NPM_CLI_URL)}
-              >
+              <Link {...navIconLink(NPM_CLI_URL, true)}>
                 <NpmIcon className="size-4" />
-              </Button>
+              </Link>
             </NavTooltip>
             <NavTooltip label="GitHub">
-              <Button
-                isIconOnly
-                aria-label="GitHub"
-                size="sm"
-                variant="outline"
-                onPress={() => openExternal(REPO_URL)}
-              >
+              <Link {...navIconLink(REPO_URL, true)}>
                 <LogoGithub className="size-4" />
-              </Button>
+              </Link>
             </NavTooltip>
           </div>
         </div>
@@ -124,8 +117,4 @@ function NpmIcon({ className }: { className?: string }) {
       <path d="M1.763 0C.786 0 0 .786 0 1.763v20.474C0 23.214.786 24 1.763 24h20.474c.977 0 1.763-.786 1.763-1.763V1.763C24 .786 23.214 0 22.237 0zM5.13 5.323l13.837.019-.009 13.836h-3.464l.01-10.382h-3.456L12.04 19.164H8.579l.01-10.367H5.136z" />
     </svg>
   );
-}
-
-function openExternal(url: string): void {
-  window.open(url, "_blank", "noopener,noreferrer");
 }

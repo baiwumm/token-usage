@@ -11,9 +11,11 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
+
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { FakeSupabase } from "../helpers/fake-supabase";
+
 import { TOKEN_A, initContractEnv, seedScenario } from "./helpers";
 
 const fake = new FakeSupabase();
@@ -25,11 +27,13 @@ const webRoot = path.resolve(__dirname, "../..");
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
+
     server.unref();
     server.on("error", reject);
     server.listen(0, "127.0.0.1", () => {
       const address = server.address();
       const port = typeof address === "object" && address ? address.port : 0;
+
       server.close(() => resolve(port));
     });
   });
@@ -39,11 +43,15 @@ async function killChild(): Promise<void> {
   if (!child) return;
   const proc = child;
   const pid = proc.pid;
+
   child = null;
   if (pid == null) return;
   if (process.platform === "win32") {
     await new Promise<void>((resolve) => {
-      const killer = spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
+      const killer = spawn("taskkill", ["/pid", String(pid), "/T", "/F"], {
+        stdio: "ignore",
+      });
+
       killer.on("close", () => resolve());
       killer.on("error", () => resolve());
     });
@@ -64,8 +72,17 @@ async function killChild(): Promise<void> {
 
 async function startServer(): Promise<void> {
   port = await freePort();
-  const nextBin = path.join(webRoot, "node_modules", "next", "dist", "bin", "next");
-  if (!existsSync(nextBin)) throw new Error(`next binary not found at ${nextBin}`);
+  const nextBin = path.join(
+    webRoot,
+    "node_modules",
+    "next",
+    "dist",
+    "bin",
+    "next",
+  );
+
+  if (!existsSync(nextBin))
+    throw new Error(`next binary not found at ${nextBin}`);
   child = spawn(
     process.execPath,
     [nextBin, "dev", "--hostname", "127.0.0.1", "--port", String(port)],
@@ -92,13 +109,20 @@ async function startServer(): Promise<void> {
   child.stderr?.on("data", (chunk: Buffer) => {
     // Surface fatal boot errors if readiness never arrives.
     const text = String(chunk);
-    if (text.includes("Error:") || text.includes("EADDRINUSE")) console.error("[next dev]", text.trim());
+
+    if (text.includes("Error:") || text.includes("EADDRINUSE"))
+      // eslint-disable-next-line no-console -- the child's stderr must reach the operator's terminal
+      console.error("[next dev]", text.trim());
   });
 
   const deadline = Date.now() + 180_000;
+
   while (Date.now() < deadline) {
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/functions/token-usage-public-config`);
+      const res = await fetch(
+        `http://127.0.0.1:${port}/api/functions/token-usage-public-config`,
+      );
+
       if (res.status === 200) return;
     } catch {
       // not up yet
@@ -117,7 +141,10 @@ beforeAll(async () => {
 afterAll(async () => {
   await killChild();
   await fake.close();
-  rmSync(path.join(webRoot, ".next-alias-test"), { recursive: true, force: true });
+  rmSync(path.join(webRoot, ".next-alias-test"), {
+    recursive: true,
+    force: true,
+  });
 });
 
 type LegacyRequest = {
@@ -138,22 +165,34 @@ const RETIRED: LegacyRequest[] = [
   { slug: "public-config", method: "GET", expect: 404 },
   { slug: "ingest", method: "POST", body: { hourly: [] }, expect: 405 },
   { slug: "device-flow-authorize", method: "POST", body: {}, expect: 405 },
-  { slug: "account-daily", method: "GET", query: "?from=2026-10-21&to=2026-10-21", expect: 404 },
+  {
+    slug: "account-daily",
+    method: "GET",
+    query: "?from=2026-10-21&to=2026-10-21",
+    expect: 404,
+  },
   { slug: "account-summary", method: "GET", expect: 404 },
 ];
 
 describe("retired tokentracker-* aliases", () => {
   it("canonical token-usage-* paths still serve (server smoke)", async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/functions/token-usage-public-config`);
+    const res = await fetch(
+      `http://127.0.0.1:${port}/api/functions/token-usage-public-config`,
+    );
+
     expect(res.status).toBe(200);
   });
 
   it("canonical token-usage-ingest still reaches its handler (401 without token)", async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/functions/token-usage-ingest`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ hourly: [] }),
-    });
+    const res = await fetch(
+      `http://127.0.0.1:${port}/api/functions/token-usage-ingest`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hourly: [] }),
+      },
+    );
+
     expect(res.status).toBe(401);
   });
 
@@ -164,20 +203,27 @@ describe("retired tokentracker-* aliases", () => {
         {
           method: c.method ?? "GET",
           headers: {
-            ...(c.body !== undefined ? { "Content-Type": "application/json" } : {}),
+            ...(c.body !== undefined
+              ? { "Content-Type": "application/json" }
+              : {}),
             Authorization: `Bearer ${TOKEN_A}`,
           },
           ...(c.body !== undefined ? { body: JSON.stringify(c.body) } : {}),
         },
       );
+
       expect(res.status).toBe(c.expect);
     });
   }
 
   it("OPTIONS on a retired path still answers 204 (pre-routing CORS gate, not an alias)", async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/functions/tokentracker-ingest`, {
-      method: "OPTIONS",
-    });
+    const res = await fetch(
+      `http://127.0.0.1:${port}/api/functions/tokentracker-ingest`,
+      {
+        method: "OPTIONS",
+      },
+    );
+
     expect(res.status).toBe(204);
   });
 });

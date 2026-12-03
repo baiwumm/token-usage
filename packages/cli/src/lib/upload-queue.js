@@ -4,6 +4,14 @@ const { isUtf8 } = require("node:buffer");
 
 const BACKLOG_BYTES = 1_000_000;
 const CHUNK_BYTES = 64 * 1024;
+// T3.7 (audit 2026-12-01): a single corrupted unterminated line used to make
+// the retained tail grow without bound (O(N²) Buffer.concat per chunk, then
+// an OOM). Real queue rows are whitelist-small, so 8 MiB (the tracker file
+// cap) is far above any legitimate record: once the unterminated tail crosses
+// the cap it is flushed as ONE oversized complete record with exact byte
+// accounting — truncated JSON that every consumer's existing malformed-row
+// path rejects — so offsets still advance past it instead of stalling.
+const MAX_RECORD_BYTES = 8 * 1024 * 1024;
 const { TOKEN_COLUMNS } = require("./account-usage-dedup");
 
 function sessionSnapshotMs(row) {
@@ -23,12 +31,45 @@ async function* iterateQueueLines(handle, start, end) {
   let position = start;
   let lineStart = start;
   let carry = Buffer.alloc(0);
+  // Skip-scan state (see MAX_RECORD_BYTES): the current line crossed the cap —
+  // stop retaining bytes, count the remainder until its LF, then emit ONE
+  // complete record whose `bytes` are the truncated prefix and whose
+  // `fullLength` covers everything, so offset-tracking consumers can jump the
+  // whole line while pure parsers just fail its JSON and move on.
+  let oversizePrefix = null;
+  let oversizeSkipped = 0;
   while (position < end) {
     const chunk = Buffer.allocUnsafe(Math.min(CHUNK_BYTES, end - position));
     const { bytesRead } = await handle.read(chunk, 0, chunk.length, position);
     if (!bytesRead) throw new Error("Queue changed while reading");
     position += bytesRead;
-    const data = carry.length ? Buffer.concat([carry, chunk.subarray(0, bytesRead)]) : chunk.subarray(0, bytesRead);
+    const fresh = chunk.subarray(0, bytesRead);
+
+    let data;
+    if (oversizePrefix !== null) {
+      const newline = fresh.indexOf(10);
+      if (newline === -1) {
+        oversizeSkipped += fresh.length;
+        continue;
+      }
+      oversizeSkipped += newline + 1;
+      yield {
+        bytes: oversizePrefix,
+        start: lineStart,
+        complete: true,
+        oversized: true,
+        fullLength: oversizePrefix.length + oversizeSkipped,
+      };
+      lineStart += oversizePrefix.length + oversizeSkipped;
+      oversizePrefix = null;
+      oversizeSkipped = 0;
+      // The same chunk may carry bytes after the oversized line's LF — route
+      // the remainder through the normal path instead of dropping it.
+      data = fresh.subarray(newline + 1);
+    } else {
+      data = carry.length ? Buffer.concat([carry, fresh]) : fresh;
+    }
+
     let consumed = 0;
     let newline;
     while ((newline = data.indexOf(10, consumed)) !== -1) {
@@ -37,9 +78,30 @@ async function* iterateQueueLines(handle, start, end) {
       lineStart += bytes.length;
       consumed = newline + 1;
     }
-    carry = Buffer.from(data.subarray(consumed));
+    const tail = data.subarray(consumed);
+    if (tail.length >= MAX_RECORD_BYTES) {
+      oversizePrefix = Buffer.from(tail);
+      carry = Buffer.alloc(0);
+    } else {
+      carry = Buffer.from(tail);
+    }
   }
-  if (carry.length) yield { bytes: carry, start: lineStart, complete: false };
+  if (oversizePrefix !== null) {
+    // EOF mid-oversized-line: report incomplete so callers retry it whole —
+    // the same torn-tail contract as any unfinished last line.
+    yield { bytes: oversizePrefix, start: lineStart, complete: false, oversized: true };
+  } else if (carry.length) {
+    yield { bytes: carry, start: lineStart, complete: false };
+  }
+}
+
+/** Persisted-cursor sanity: NaN/garbage → 0. Rescanning from 0 replays rows
+ * the server already has, which server-side last-wins upserts make safe
+ * (AGENTS.md constraint 8) — a NaN cursor otherwise loops the queue from
+ * byte 0 on every batch or stalls the pending display on `NaN`. */
+function normalizeQueueOffset(raw) {
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value > 0 ? value : 0;
 }
 
 function snapshotKey(bytes) {
@@ -82,7 +144,7 @@ async function compactPendingQueue({ queuePath, offset = 0, minPendingBytes = BA
     const latest = new Map();
     let removedRecords = 0;
     for await (const line of iterateQueueLines(input, offset, before.size)) {
-      const snapshot = line.complete ? snapshotKey(line.bytes) : null;
+      const snapshot = line.complete && !line.oversized ? snapshotKey(line.bytes) : null;
       if (snapshot == null) continue;
       const previous = latest.get(snapshot.key);
       if (previous) removedRecords += 1;
@@ -106,8 +168,12 @@ async function compactPendingQueue({ queuePath, offset = 0, minPendingBytes = BA
     }
     let pendingBytesAfter = 0;
     for await (const line of iterateQueueLines(input, offset, before.size)) {
-      const snapshot = line.complete ? snapshotKey(line.bytes) : null;
+      const snapshot = line.complete && !line.oversized ? snapshotKey(line.bytes) : null;
       if (snapshot != null && latest.get(snapshot.key).start !== line.start) continue;
+      // An oversized garbage line is dropped outright (its truncated prefix
+      // must not replace the whole line in the compacted output); reconcile
+      // still flags the key as drift for a human.
+      if (line.oversized) continue;
       await output.writeFile(line.bytes);
       pendingBytesAfter += line.bytes.length;
     }
@@ -134,4 +200,11 @@ async function compactPendingQueue({ queuePath, offset = 0, minPendingBytes = BA
   }
 }
 
-module.exports = { BACKLOG_BYTES, compactPendingQueue, iterateQueueLines, sessionSnapshotMs };
+module.exports = {
+  BACKLOG_BYTES,
+  MAX_RECORD_BYTES,
+  compactPendingQueue,
+  iterateQueueLines,
+  normalizeQueueOffset,
+  sessionSnapshotMs,
+};

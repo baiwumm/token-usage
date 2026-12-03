@@ -12,7 +12,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = join(here, "..");
@@ -35,15 +35,7 @@ function warn(message) {
 	process.stderr.write(`sync-snapshot: ${message}\n`);
 }
 
-function findSource() {
-	let readme;
-
-	try {
-		readme = readFileSync(README_PATH, "utf8");
-	} catch {
-		return null;
-	}
-
+export function findSourceFromReadme(readme) {
 	// §2.4 数据令牌：优先公开页令牌（README 徽章块的 <a href>，2026-11-14 起每
 	// 用户一份公开页，/u/ 只认它）；没有公开页链接时回退徽章令牌（旧 README
 	// 兼容，新服务端会 404 → 保留已提交快照并告警）。
@@ -62,6 +54,14 @@ function findSource() {
 	};
 }
 
+function findSource() {
+	try {
+		return findSourceFromReadme(readFileSync(README_PATH, "utf8"));
+	} catch {
+		return null;
+	}
+}
+
 function isFiniteNumber(value) {
 	return typeof value === "number" && Number.isFinite(value);
 }
@@ -71,7 +71,7 @@ function isRecord(value) {
 }
 
 /** Shape gate: only a fully valid payload may replace the committed file. */
-function validate(payload) {
+export function validateSnapshot(payload) {
 	if (!isRecord(payload) || payload.schemaVersion !== 1) return "schema";
 	if (!isRecord(payload.totals)) return "totals";
 	const { tokens, costUsd, activeDays } = payload.totals;
@@ -174,7 +174,7 @@ async function main() {
 		return;
 	}
 
-	const invalid = validate(payload);
+	const invalid = validateSnapshot(payload);
 
 	if (invalid) {
 		warn(`unexpected payload (${invalid}) — keeping the committed snapshot`);
@@ -182,9 +182,7 @@ async function main() {
 		return;
 	}
 
-	const next = {};
-
-	for (const key of SNAPSHOT_KEYS) next[key] = payload[key];
+	const next = pickSnapshotKeys(payload);
 	const text = `${JSON.stringify(next, null, "\t")}\n`;
 
 	let current = "";
@@ -210,4 +208,13 @@ async function main() {
 	);
 }
 
-await main();
+export function pickSnapshotKeys(payload) {
+	const next = {};
+	for (const key of SNAPSHOT_KEYS) next[key] = payload[key];
+
+	return next;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+	await main();
+}

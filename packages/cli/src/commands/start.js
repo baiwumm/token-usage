@@ -95,7 +95,16 @@ function openTrackerDir(target) {
 
 async function cmdStart(argv = []) {
   const opts = parseFlags(argv, START_FLAGS);
-  const requestedPort = opts.port ?? Number(process.env.TOKENUSAGE_VIEWER_PORT || DEFAULT_PORT);
+  // Env fallback gets the same integer validation --port gets (T3.11, audit
+  // 2026-12-01): a junk TOKENUSAGE_VIEWER_PORT used to leak NaN/out-of-range
+  // values into findFreePort.
+  let requestedPort = opts.port ?? Number(process.env.TOKENUSAGE_VIEWER_PORT || DEFAULT_PORT);
+  if (
+    !opts.port &&
+    (!Number.isInteger(requestedPort) || requestedPort < 0 || requestedPort > 65535)
+  ) {
+    requestedPort = DEFAULT_PORT;
+  }
 
   const distDir = path.resolve(__dirname, "..", "..", "vendor", "monitor-ui");
   if (!fs.existsSync(path.join(distDir, "index.html"))) {

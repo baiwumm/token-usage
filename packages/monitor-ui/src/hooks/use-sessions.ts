@@ -8,7 +8,7 @@
 
 import type { TransportInvoke } from "../transport/types";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import {
   DEFAULT_PAGE_SIZE,
@@ -112,22 +112,39 @@ export function useSessions(): SessionsState {
   const [offset, setOffset] = useState(0);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
+  /** Monotonic guard: a slower overlapping refresh must not overwrite a
+   * newer result (T3.14, audit 2026-12-01). */
+  const refreshSeq = useRef(0);
+
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeq.current;
+
     setRefreshing(true);
     try {
       const { text, partial: tailOnly } = await readWholeSidecar(invoke);
       const parsed = parseSessionRows(text);
 
+      if (seq !== refreshSeq.current) return;
       setRows(parsed);
       setPartial(tailOnly);
       setUpdatedAt(Date.now());
     } finally {
-      setRefreshing(false);
-      setLoading(false);
+      if (seq === refreshSeq.current) {
+        setRefreshing(false);
+        setLoading(false);
+      }
     }
   }, [invoke]);
 
-  const window = useMemo(() => sessionRangeWindow(range), [range]);
+  // updatedAt in the deps (T3.14): a 24/7 tray app crosses midnight — "today"
+  // must recompute on every refresh, not freeze on yesterday's date. The
+  // linter cannot see that intent (updatedAt is unused inside the callback),
+  // so the dependency is pinned explicitly.
+  const window = useMemo(
+    () => sessionRangeWindow(range),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [range, updatedAt],
+  );
   const filtered = useMemo(
     () =>
       filterSessions(rows, window.fromMs, window.toMs, {

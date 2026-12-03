@@ -113,7 +113,9 @@ function publicAuthClient(): SupabaseClient {
 
 function toSupabaseError(error: PostgrestError): SupabaseError {
   if (error.code === UNIQUE_VIOLATION) {
-    return new SupabaseError(error.message, 409, error);
+    // Constraint names and values are server-only details. Callers key off the
+    // status code; the public envelope must stay generic.
+    return new SupabaseError("Conflict", 409, error);
   }
 
   // Never leak PostgREST details through a 4xx; route handlers turn 500s into
@@ -279,15 +281,19 @@ export async function upsert(
   table: string,
   rows: RestRow | RestRow[],
   conflictColumns: string,
-  { returning = true }: { returning?: boolean } = {},
+  {
+    returning = true,
+    ignoreDuplicates = false,
+  }: { returning?: boolean; ignoreDuplicates?: boolean } = {},
 ): Promise<RestRow[]> {
   const payload = Array.isArray(rows) ? rows : [rows];
 
   if (payload.length === 0) return [];
-  // Default resolution is merge-duplicates: bucket-granular LAST-WINS.
+  // Default resolution is merge-duplicates: bucket-granular LAST-WINS. Callers
+  // that need first-write-wins idempotency opt into ignoreDuplicates.
   const builder = adminClient()
     .from(table)
-    .upsert(payload, { onConflict: conflictColumns });
+    .upsert(payload, { onConflict: conflictColumns, ignoreDuplicates });
 
   return runQuery(returning ? builder.select() : builder, returning);
 }

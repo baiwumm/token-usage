@@ -28,12 +28,21 @@ function asStringOrNull(value: unknown): string | null {
   return typeof value === "string" && value ? value : null;
 }
 
+/** Web-side repo URLs open in a browser somewhere — http(s) only, mirroring
+ * the desktop open_url whitelist (T3.14, audit 2026-12-01). */
+function isHttpUrl(value: string): boolean {
+  return /^https?:\/\//i.test(value);
+}
+
 function toProfile(raw: unknown): ProjectProfile | null {
   if (raw === null || typeof raw !== "object") return null;
   const row = raw as Record<string, unknown>;
   const key = asStringOrNull(row.project_key);
 
   if (!key) return null;
+  const repoUrl = asStringOrNull(row.repo_url);
+  const manualRepoUrl = asStringOrNull(row.manual_repo_url);
+  const detectedRepoUrl = asStringOrNull(row.detected_repo_url);
   const repoSource =
     row.repo_source === "manual" || row.repo_source === "detected"
       ? row.repo_source
@@ -42,10 +51,14 @@ function toProfile(raw: unknown): ProjectProfile | null {
   return {
     project_key: key,
     display_name: asStringOrNull(row.display_name),
-    repo_url: asStringOrNull(row.repo_url),
+    repo_url: repoUrl !== null && isHttpUrl(repoUrl) ? repoUrl : null,
     repo_source: repoSource,
-    detected_repo_url: asStringOrNull(row.detected_repo_url),
-    manual_repo_url: asStringOrNull(row.manual_repo_url),
+    detected_repo_url:
+      detectedRepoUrl !== null && isHttpUrl(detectedRepoUrl)
+        ? detectedRepoUrl
+        : null,
+    manual_repo_url:
+      manualRepoUrl !== null && isHttpUrl(manualRepoUrl) ? manualRepoUrl : null,
     repo_hidden: row.repo_hidden === true,
     logo_url: asStringOrNull(row.logo_url),
     logo_upload_url: asStringOrNull(row.logo_upload_url),

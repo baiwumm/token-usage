@@ -38,14 +38,14 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # 判断 tag 是否落在 main 上，需要 origin/main 可达
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           cache: pnpm
@@ -70,11 +70,27 @@ jobs:
       - name: Verify (desktop lint/typecheck/tests/build)
         run: pnpm --filter @token-usage/desktop verify
 
-      - uses: dtolnay/rust-toolchain@stable
+      # monitor-ui 的回归随安装包一起发布（T3.15, audit 2026-12-01）：
+      # desktop verify 不覆盖共享包，签名前必须先过它。
+      - name: Verify (monitor-ui)
+        run: pnpm --filter @token-usage/monitor-ui verify
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: apps/desktop/src-tauri
+
+      # Rust 侧门禁在签名前跑一遍（T3.15）：ci.yml 的 rust-gate 只兜
+      # push/PR，tag 若在任何窗口期落到 main，这两步是最后一道闸。
+      - name: Rust gate (fmt / clippy / test)
+        working-directory: apps/desktop/src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --locked -- -D warnings
+          cargo test --locked
 
       - name: Build & sign the installer
         env:

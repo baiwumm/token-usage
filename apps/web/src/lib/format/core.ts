@@ -413,6 +413,24 @@ export function formatCost(
   return formatter.format(converted);
 }
 
+export function formatUsdRate(valueUsd: unknown, locale: Locale): string {
+  const parsed = numeric(valueUsd);
+
+  if (parsed == null) return "—";
+
+  return memoFormatter(
+    `usd-rate\0${locale}`,
+    () =>
+      new Intl.NumberFormat(localeTag(locale), {
+        style: "currency",
+        currency: "USD",
+        currencyDisplay: "narrowSymbol",
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 6,
+      }),
+  ).format(parsed);
+}
+
 export function formatFxRate(
   currency: string,
   fx: FxSnapshot,

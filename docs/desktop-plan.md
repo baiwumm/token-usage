@@ -9,9 +9,9 @@ Tauri 2 托盘伴生工具：**本机采集视角的实时监控台 + CLI 操作
 | | web（`apps/web`） | desktop（`apps/desktop`） |
 | --- | --- | --- |
 | 数据视角 | 账号级云端全景（所有设备） | 本机采集视角（`~/.tokenusage` 本地文件） |
-| 数据面 | `/api/app/*` + 冻结契约端点 | 本地文件只读 + 子进程调 CLI，零网络 |
-| 能力 | 趋势 / Sessions / 项目 / 成就 / 分享 | 今日用量、采集健康、一键 sync/doctor、通知、本机会话与分享卡 |
-| 离线 | 不可用 | 可用（除跳转 web 外零网络依赖） |
+| 数据面 | `/api/app/*` + 冻结契约端点 | 本地文件只读 + 子进程调 CLI + 公开只读 pricing overlay |
+| 能力 | 趋势 / Sessions / 项目 / 成就 / 分享 | 今日用量、采集健康、一键 sync/doctor、通知、本机会话、成本与分享卡 |
+| 离线 | 不可用 | 可用（pricing overlay 失败回落打包价目；用户点击深链时才打开浏览器） |
 
 技术栈：Tauri 2 + Vite + React 19 + HeroUI 3 + Tailwind 4（与 `apps/web` 同构）。主题浅/深/系统
 三态，跟随 `prefers-color-scheme`，不引 `next-themes`；窗口内容 zh-CN 单语。本机数据的按需查看
@@ -57,10 +57,13 @@ webview 用 localStorage 缓存「这台机器配过对」以免每次启动跑 
 
 - 沿用 `docs/ui-spec.md` 的 Design Tokens、组件规则、三态与响应式、数字格式；窗口结构与托盘
   菜单规范见 ui-spec「桌面端」节。
-- **组件命名与 web 同一登记制、同一后缀集合**（见 `AGENTS.md`「目录与命名」）；容器用记
-  `-body` / `-skeleton` / `-strip` / `-card(s)` / `-section` / `-bar` / `-row` / `-table` /
-  `-dialog` / `-header` / `-states` / `-icon` / `-note` / `-tooltip` / `-filter` / `-helpers` /
-  `-filters` / `use-*`。新增后缀角色先回写本节再使用。拆分目录用 `index.tsx` 收口。
+- **组件命名与 web 同一登记制、同一后缀集合**（见 `AGENTS.md`「目录与命名」）：`-client.tsx` /
+  `-body.tsx` / `-skeleton.tsx`、`-card.tsx` / `-cards.tsx`、`-section.tsx` / `-panel.tsx` /
+  `-panels.tsx`、`-table.tsx` / `-bar.tsx` / `-row.tsx` / `-cells.tsx`、`-dialog.tsx` /
+  `-dialogs.tsx` / `-tooltip.tsx`、`-header.tsx` / `-footer.tsx` / `-states.tsx`、
+  `-helpers.ts` / `-filters.ts` / `-filter.tsx`、`use-*.ts`、`-chips.tsx` / `-summary.tsx` /
+  `-strip.tsx` / `-preview.tsx` / `-note.tsx`、`-art.tsx` / `-logo.tsx` / `-icon.tsx`。
+  新增后缀角色先回写本节再使用。拆分目录用 `index.tsx` 收口。
 - **组件位置（2026-11-30 迁移后）**：监控 UI 源码（`components/monitor|pairing|sessions|share-card`、
   根级共享件、hooks、`lib/`）在共享包 `packages/monitor-ui`，桌面端与 CLI 查看器共用；桌面壳层
   只留 `src/app.tsx` / `src/main.tsx` / `src/styles/` 与 `hooks/use-window-geometry.ts`，经
@@ -71,9 +74,8 @@ webview 用 localStorage 缓存「这台机器配过对」以免每次启动跑 
 ## 5. 依赖
 
 **前端**：`react` / `react-dom` / `@heroui/react` / `@heroui/styles` / `@gravity-ui/icons` /
-`recharts` / `@number-flow/react` / `@tauri-apps/api` /
-`@tauri-apps/plugin-notification` / `@tauri-apps/plugin-autostart` /
-`@tauri-apps/plugin-updater` / `@tauri-apps/plugin-process`。
+`recharts` / `@number-flow/react` / `@tauri-apps/api` / `@tauri-apps/plugin-updater` /
+`@tauri-apps/plugin-process`；notification / autostart 仅保留 Rust 插件，不再有 npm 包装依赖。
 
 **devDeps**：`vite` / `@vitejs/plugin-react` / `@tauri-apps/cli`；eslint / tailwind / prettier /
 typescript / vitest 组与 web 同版本，Tailwind 走 `@tailwindcss/postcss`。另有
@@ -98,8 +100,9 @@ typescript / vitest 组与 web 同版本，Tailwind 走 `@tailwindcss/postcss`�
   `EACCES ::1:1420`）。一次性修复（管理员）：`net stop winnat` →
   `netsh interface ipv4 add excludedportrange protocol=tcp startport=1420 numberofports=1` →
   `net start winnat`。
-- CI（Ubuntu）只跑 desktop 的 node 侧门禁（lint / tsc / test / build，并入根 `pnpm verify`）；
-  Rust 编译在发版的 Windows runner 上跑。
+- CI 的 Ubuntu `verify` job 跑 desktop node 侧门禁（lint / tsc / test / build，并入根
+  `pnpm verify`）；Windows `rust-gate` job 单独跑 `cargo fmt --check`、
+  `cargo clippy --locked -- -D warnings`、`cargo check --locked` 与 `cargo test --locked`。
 
 ## 7. 里程碑与状态
 
@@ -112,7 +115,7 @@ typescript / vitest 组与 web 同版本，Tailwind 走 `@tailwindcss/postcss`�
 | D5 发版 | Windows NSIS + tauri updater（Ed25519）、Rust 编译门禁进 CI | 已验收（`desktop-v0.1.0`） |
 | D6–D11 | 用量构成、使用节奏、头部与统计卡、趋势与来源构成、会话与分享卡、窗口状态记忆、项目 / 模型筛选、设置目录入口、托盘周期切换 | 已验收（0.2–0.4 系列） |
 
-桌面端依赖的 `project-profiles` 子命令随 `tokenusage-cli` 提供，其他机器升级 CLI 后即可同步 web
+桌面端依赖的 `project-profiles` 子命令随 `tokenusage-cli@0.9.1+` 提供，其他机器升级 CLI 后即可同步 web
 编辑的项目显示名与 logo。
 
 ## 8. 明确不做
@@ -152,7 +155,8 @@ typescript / vitest 组与 web 同版本，Tailwind 走 `@tailwindcss/postcss`�
   偏小），并在监控盘顶部显示 `QueuePartialNote` 警示条引导 `tokenusage reconcile`；不再静默
   降级为全空。
 - **系统通知**：依赖系统通知管道；验收时先确认系统通知总开关（UAC 关闭 + 管理员 shell 的机器
-  上尤其容易整体关闭）。
+  上尤其容易整体关闭）。窗口隐藏到托盘后按 D2 保留 60 秒低频刷新；通知判定前若快照超过 60 秒
+  会先补拉一次，避免旧快照漏报。
 - **macOS / Linux**：桌面版**推迟不立项**（2026-11-30 操作者决策）：本机数据查看由 CLI
   `tokenusage start` 本地查看器覆盖（`docs/local-viewer-plan.md`）；Tauri 出包可行性与
   「无 Mac 设备」的验证路径（GH Actions macos runner 编译 + 冒烟 + 截图、云 Mac 租用做交互

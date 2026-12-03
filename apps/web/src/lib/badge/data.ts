@@ -286,11 +286,7 @@ async function buildBadgeData(
   const avatarDataUri = await loadBadgeAvatar(userId);
 
   if (scope === "repo") {
-    const toIso = new Date(now.getTime() + DAY_MS).toISOString();
-    const fromIso =
-      range === "30d"
-        ? new Date(now.getTime() - SERIES_DAYS * DAY_MS).toISOString()
-        : ALL_RANGE_FLOOR;
+    const { fromIso, toIso } = repoBadgeWindow(now, range);
     const { sessions, devices } = await loadSessionRows(userId, fromIso, toIso);
     // §4.2: exact match on the normalized project_key; empty-keyed historical
     // sessions can never equal a requested name, so they drop out here.
@@ -349,12 +345,57 @@ async function buildBadgeData(
   };
 }
 
+/**
+ * Session window for repo badges (pure, unit-tested). Day-bucketed to UTC
+ * day boundaries (T3.2, audit 2026-12-01): the previous millisecond-precision
+ * window minted a fresh `loadSessionRows` cache key per request, so the 10s
+ * read-face cache never hit and every cold public badge re-scanned the
+ * session table. Same keying as `knownProjectsWindowEnd` — the end rides two
+ * UTC days ahead so sessions finishing "tomorrow" stay inside, and a 30d
+ * floor parks on a UTC midnight. One key per (range, UTC day).
+ */
+export function repoBadgeWindow(now: Date, range: BadgeRange) {
+  const dayStartUtc = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+  );
+  const toIso = new Date(dayStartUtc + 2 * DAY_MS).toISOString();
+  const fromIso =
+    range === "30d"
+      ? new Date(dayStartUtc - SERIES_DAYS * DAY_MS).toISOString()
+      : ALL_RANGE_FLOOR;
+
+  return { fromIso, toIso };
+}
+
 type CacheEntry = {
   expiresAt: number;
   promise: Promise<BadgeData>;
 };
 
 const cache = new Map<string, CacheEntry>();
+
+// Cache eviction (T3.1, audit 2026-12-01): expired entries used to linger
+// until the same key was re-hit, and avatar entries can pin a ~512 KB data
+// URI each. Sweep expired keys and bound the entry count on access (same
+// shape as account-data.ts's pruneCache). Under a flood the size cap may
+// evict a fresh in-flight entry — the fail-safe direction is a refetch.
+function pruneBadgeCache<T extends { expiresAt: number }>(
+  cacheMap: Map<string, T>,
+  now: number,
+  maxEntries: number,
+): void {
+  for (const [key, entry] of cacheMap) {
+    if (entry.expiresAt <= now) cacheMap.delete(key);
+  }
+  while (cacheMap.size > maxEntries) {
+    const oldest = cacheMap.keys().next().value;
+
+    if (oldest === undefined) break;
+    cacheMap.delete(oldest);
+  }
+}
 
 function badgeCacheDisabled(): boolean {
   return process.env.TOKEN_USAGE_USAGE_CACHE === "off";
@@ -391,6 +432,8 @@ export function loadBadgeData(
 
   const key = `badge|${userId}|${scope}|${project ?? ""}|${range}`;
   const now = Date.now();
+
+  pruneBadgeCache(cache, now, 256);
   const hit = cache.get(key);
 
   if (hit && hit.expiresAt > now) return hit.promise;
@@ -609,6 +652,7 @@ export function loadKnownProjects(
     return buildKnownProjects(userId, knownProjectsWindowEnd(now));
   }
 
+  pruneBadgeCache(knownProjectsCache, Date.now(), 256);
   const hit = knownProjectsCache.get(userId);
 
   if (hit && hit.expiresAt > Date.now()) return hit.value;
@@ -723,6 +767,8 @@ export function loadBadgeAvatar(userId: string): Promise<string | null> {
   if (badgeCacheDisabled()) return fetchAvatarDataUri(userId);
 
   const now = Date.now();
+
+  pruneBadgeCache(avatarCache, now, 32);
   const hit = avatarCache.get(userId);
 
   if (hit && hit.expiresAt > now) return hit.value;

@@ -53,6 +53,7 @@ export function DashboardBody({
   monthly,
   monthlyStatus,
   peakDay,
+  previousSummary,
   range,
   rangePickerMax,
   refreshing,
@@ -99,6 +100,7 @@ export function DashboardBody({
   monthlyStatus: LoadStatus;
   /** Highest-usage day of the window (hero KPI; null without daily rows). */
   peakDay: SeriesPoint | null;
+  previousSummary: AccountSummary | null;
   range: DashboardRange;
   rangePickerMax: CalendarDate;
   refreshing: boolean;
@@ -146,6 +148,7 @@ export function DashboardBody({
               fromDay={range.fromDay}
               locale={locale}
               peakDay={peakDay}
+              previousSummary={previousSummary}
               refreshing={refreshing}
               summary={summary}
               toDay={range.toDay}

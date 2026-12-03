@@ -7,6 +7,8 @@ const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 
+const { writeFileAtomic } = require("../fs");
+
 const LITELLM_PRICING_URL =
   "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json";
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // 24h
@@ -82,7 +84,9 @@ async function writeCache(cachePath, data) {
       "cache_creation_input_token_cost",
     ]) {
       const v = entry[f];
-      if (typeof v === "number" && Number.isFinite(v)) {
+      // Negative costs are upstream noise, not pricing (T3.8, audit
+      // 2026-12-01): a negative row must not enter the cache as truth.
+      if (typeof v === "number" && Number.isFinite(v) && v >= 0) {
         out[f] = v;
         hasAny = true;
       }
@@ -100,7 +104,15 @@ async function writeCache(cachePath, data) {
     },
     ...slim,
   };
-  await fsp.writeFile(cachePath, JSON.stringify(payload) + "\n");
+  // An empty usable set means the upstream response was unexpected (empty
+  // object, changed shape): throw BEFORE writing so the on-disk cache stays
+  // good and the stale-cache fallback engages — writing an empty table here
+  // zeroed out LiteLLM pricing for a whole TTL window (T3.8, audit
+  // 2026-12-01).
+  if (!kept) {
+    throw new Error("upstream pricing table carried no usable entries");
+  }
+  await writeFileAtomic(cachePath, JSON.stringify(payload) + "\n");
   return slim;
 }
 

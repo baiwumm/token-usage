@@ -78,9 +78,11 @@ async function cmdDeviceLogin(argv = [], options = {}) {
 
   const clientInfo = `${os.platform()}-${os.arch()} ${os.hostname()}`;
   // Same machineId sync uploads with — both paths must resolve to the SAME
-  // cloud device row for this machine.
+  // cloud device row for this machine. Awaited: the fresh-generation write
+  // holds config.json.lock, serializing against the token write below and
+  // any concurrent sync's identity merge (T3.10 收口, audit 2026-12-01).
   const { getOrCreateMachineId } = require("../lib/machine-id");
-  const machineId = getOrCreateMachineId(path.join(trackerDir, "queue.jsonl"));
+  const machineId = await getOrCreateMachineId(path.join(trackerDir, "queue.jsonl"));
   process.stdout.write(`Requesting device code from ${baseUrl}...\n`);
   const authResp = await authorize({ baseUrl, clientInfo, machineId, anonKey: runtime.anonKey, timeoutMs: runtime.httpTimeoutMs });
   if (typeof authResp.verification_uri !== "string" || !authResp.verification_uri || !authResp.device_code) {

@@ -30,6 +30,11 @@ const DAY_MS = 86_400_000;
 // per-zone cache keeps one compute per burst. The seen watermark is never
 // cached — it is read fresh on every request and can change via POST.
 const SNAPSHOT_TTL_MS = 30_000;
+// Cache eviction (T3.1, audit 2026-12-01): every entry holds a full snapshot;
+// expired entries used to linger forever and the key embeds raw query input,
+// so junk `?tz=` values could grow the Map without bound. Sweep expired keys
+// and bound the entry count on every access.
+const SNAPSHOT_CACHE_MAX_ENTRIES = 64;
 
 type SnapshotEntry = {
   at: number;
@@ -38,12 +43,29 @@ type SnapshotEntry = {
 };
 const snapshotCache = new Map<string, SnapshotEntry>();
 
+function pruneSnapshotCache(now: number): void {
+  for (const [key, entry] of snapshotCache) {
+    if (entry.inFlight) continue;
+    if (entry.snapshot && now - entry.at >= SNAPSHOT_TTL_MS) {
+      snapshotCache.delete(key);
+    }
+  }
+  while (snapshotCache.size > SNAPSHOT_CACHE_MAX_ENTRIES) {
+    const oldest = snapshotCache.keys().next().value;
+
+    if (oldest === undefined) break;
+    snapshotCache.delete(oldest);
+  }
+}
+
 function cachedSnapshot(
   key: string,
   load: () => Promise<AchievementsSnapshot>,
 ): Promise<AchievementsSnapshot> {
-  const existing = snapshotCache.get(key);
   const now = Date.now();
+
+  pruneSnapshotCache(now);
+  const existing = snapshotCache.get(key);
 
   if (existing?.inFlight) return existing.inFlight;
   if (existing?.snapshot && now - existing.at < SNAPSHOT_TTL_MS) {
@@ -112,10 +134,13 @@ export async function achievementsPayloadForUser(
   now: Date = new Date(),
 ): Promise<Response> {
   const tzContext = parseTzContext(searchParams);
-  // Include the UTC day: streak/active-day achievements depend on `now`.
-  const cacheKey = `${userId}|${searchParams.toString()}|${now
-    .toISOString()
-    .slice(0, 10)}`;
+  // Key on the PARSED tz context, not the raw query string (T3.1, audit
+  // 2026-12-01): junk params (`?tz=<long>&x=…`) would otherwise mint a new
+  // cache key per request. Only two request inputs matter — the zone name and
+  // the offset — and the zone name is capped like any user-supplied string.
+  const cacheKey = `${userId}|tz=${(tzContext.timeZone ?? "").slice(0, 64)}|off=${
+    tzContext.offsetMinutes ?? ""
+  }|${now.toISOString().slice(0, 10)}`;
   const [snapshot, seenThrough] = await Promise.all([
     cachedSnapshot(cacheKey, () =>
       loadAchievementsSnapshot(userId, tzContext, now),

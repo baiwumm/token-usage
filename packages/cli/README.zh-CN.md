@@ -39,13 +39,15 @@ tokenusage sync --drain    # 首次/积压补传（更大的批处理预算）
 | `tokenusage device-login` | 设备流配对：输出 `user_code`，在站点 `/device` 页批准后本机拿到设备令牌 |
 | `tokenusage sync` | 解析本地 AI 工具日志 → 上报小时桶 + 会话元数据 |
 | `tokenusage upload` | 只刷本地队列，不扫描来源 |
-| `tokenusage reconcile` | 只读对账：本地 `queue.jsonl` 的 last-wins 基线 vs 云端该设备的桶明细，按 `(hour_start, source, model)` 逐键比对，有漂移退出码 1 |
+| `tokenusage reconcile` | 默认只读对账；可选 `--fix` 预览并确认后校准该设备的漂移行。按 `(hour_start, source, model, project_key)` 逐键比对，有漂移退出码 1 |
 | `tokenusage pause` / `resume` | 暂停/恢复自动采集：定时任务、hook、`--watch` 全部静默停手，手动 `sync` 不受影响 |
 | `tokenusage status` | 本地状态：Base URL、令牌、设备身份、采集状态、队列积压、最近解析/上传时间 |
 | `tokenusage start` | 起本地查看器：在浏览器看监控盘（仅回环、一次性 URL token，Ctrl+C 停止） |
 | `tokenusage doctor` | 体检（运行时 / 网络 / 各工具配置 / 计划任务是否降级），critical 时退出码非 0 |
 | `tokenusage diagnostics` | 诊断信息导出（家目录路径脱敏为 `~`） |
 | `tokenusage sessions` | 本地导出会话分析（JSON/CSV，元数据级） |
+| `tokenusage wrapped` | 终端版年度用量回顾（text/JSON，元数据级） |
+| `tokenusage project-profiles` | 把 web 端编辑过的项目资料（显示名、logo、仓库）按单行 JSON 输出 |
 | `tokenusage uninstall [--purge]` | 移除 hook、计划任务与运行时副本；`--purge` 连数据目录一起删（保留机器身份） |
 
 配置优先级：CLI 参数 > `~/.tokenusage/.../config.json` > 环境变量（`TOKENUSAGE_BASE_URL` 等）> 内置默认（你的部署地址 + 其公开 publishable key）。
@@ -85,7 +87,7 @@ tokenusage sync --drain    # 首次/积压补传（更大的批处理预算）
 | `--source <id>` | 只扫单个来源；未知 id 直接报错（不再静默全扫） |
 | `--drain` | 抬批次上限，补传整个积压 |
 | `--no-sessions` | 只上报小时桶，跳过会话元数据 |
-| `--publish-account` | 本地发布账户级来源（cursor / trae-cn） |
+| `--publish-account` | 本地发布账户级来源（cursor / trae-cn / freebuff） |
 | `--all-local-sources` | 连后台来源一起扫 |
 | `--auto` | 自动档：认暂停标志与云端同步开关 |
 | `--from-notify` / `--from-openclaw` / `--from-retry` / `--from-scheduled` | 触发标记（hook / 计划任务用） |
@@ -103,11 +105,12 @@ tokenusage sync --drain    # 首次/积压补传（更大的批处理预算）
 | 命令 | 参数 |
 |---|---|
 | `upload` | `--drain` / `--force`（抬批次上限、忽略冷却）、`--json` |
-| `reconcile` | `--days <n>`（默认 7，上限 366）、`--from` / `--to`（UTC 日历日，裸日期含当天整天）、`--limit <n>`（1–2000）、`--json` |
+| `reconcile` | `--days <n>`（默认 7，上限 366）、`--from` / `--to`（UTC 日历日，裸日期含当天整天）、`--limit <n>`（1–2000）、`--json`、`--fix`、`--yes` |
 | `status` | `--diagnostics`（含路径 / 光标 / WSL·Kiro 探针）、`--json`、`--light`（无 ANSI 的 ASCII 表）、`--limits`（各家配额面板，会读本机凭据并访问厂商 API）、`--no-spinner`、`--probe-keychain` / `--probe-keychain-details`（macOS） |
 | `doctor` | `--json`、`--out <file>`、`--base-url <url>` |
 | `diagnostics` | `--out <file>`、`--compact` / `--pretty`（单行 / 缩进 JSON，默认缩进） |
 | `sessions` | `--from` / `--to`、`--format json\|csv`（或 `--csv`）、`--out <file>`（原子写，0600）、`--refresh`、`--no-git` |
+| `wrapped` | `--year <yyyy>`、`--format text\|json`、`--out <file>`（原子写，0600）、`--refresh` |
 | `device-login` | `--json`、`--base-url <url>`、`--dashboard-url <url>`、`--anon-key <key>` / `--anon-key-file <path>` |
 </details>
 
@@ -119,23 +122,29 @@ tokenusage upload --drain    # 大积压补传（最多 100 批）
 tokenusage upload --json     # 结构化结果，便于脚本消费
 ```
 
-### 对账（只读，不上传、不改队列、不动上传 offset）
+### 对账（默认只读；`--fix` 显式校准）
 
 ```bash
 tokenusage reconcile                     # 最近 7 天
 tokenusage reconcile --days 30           # 最近 30 天（上限 366）
 tokenusage reconcile --from 2026-10-25 --to 2026-10-31   # UTC 日历日，--to 当天整天包含
 tokenusage reconcile --json              # 结构化漂移明细，供脚本/看板消费
+tokenusage reconcile --fix               # 先预览，再询问是否应用
+tokenusage reconcile --fix --yes         # 已审阅预览后的非交互应用
 ```
 
 - 基线就是 `sync` / `upload` 会发出的同一批行：整份 `queue.jsonl` 按
-  `(hour_start, source, model)` last-wins，读时同样经过 legacy 修正与 ingestion 形状归一。
+  `(hour_start, source, model, project_key)` last-wins，读时同样经过 legacy 修正与 ingestion 形状归一。
 - 漂移分三类：`missing_on_server`（本地有、云端没有，通常是待补传）、`server_only`
   （云端有、本地已无，队列被裁剪或换过机器身份）、`mismatch`（同键不同值，附逐字段
   `local → cloud` 差异）。任一存在即以退出码 `1` 结束，便于 cron / CI 判定。
 - `queue.state.json` 偏移之后的本地桶记为 **pending**（尚未上传，云端只可能持有更早的值），
   单独列出、不计入漂移、不触发退出码 `1`；`tokenusage sync` 传完后重新对账即可比对这些键。
   `--json` 里对应 `upload_offset`、`counts.pending` 与 `pending[]`。
+- `--fix` 为显式 opt-in：先预览精确行数并请求确认（非交互会话必须加 `--yes`），随后复用现有
+  设备令牌 ingest 端点补传本地行、覆盖 mismatch、对 `server_only` 写零行撤回。它不改
+  `queue.jsonl`、不移动 `queue.state.json`、不改模型归属，pending 仍保持 pending；写入前会在
+  `sync.lock` 下重读两端，写入后再复核结果。
 
 ## `sync --watch`：常驻自动上报
 
@@ -261,10 +270,10 @@ notify、watch）现在也会自己比对副本与 CLI 版本，不一致就地�
 ## provider 支持面
 
 解析器随上游全量保留（仅未配置对应工具时休眠不扫描）。**完整来源清单以
-`tokenusage sync --help` 为准**（当前 46 个本地来源 + 5 个后台来源）；操作者实际启用面
-以 `tokenusage status` 为准，未使用的解析器不产生任何上传。
+`tokenusage sync --help` 为准**（当前 49 个本地来源 + 3 个账户级来源，共 52 个；5 个后台来源
+是其子集）；操作者实际启用面以 `tokenusage status` 为准，未使用的解析器不产生任何上传。
 
-注：`cursor` / `trae-cn` 为账户级来源，会话元数据不会为其上传（服务端契约亦整段跳过）。
+注：`cursor` / `trae-cn` / `freebuff` 为账户级来源，会话元数据不会为其上传（服务端契约亦整段跳过）。
 
 ## 开发
 

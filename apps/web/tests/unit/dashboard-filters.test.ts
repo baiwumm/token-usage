@@ -9,9 +9,9 @@ import { describe, expect, it } from "vitest";
 import { parseFilters, serializeFilters } from "@/components/dashboard/filters";
 
 describe("parseFilters", () => {
-  it("starts at the default window; only tz / device_id persist", () => {
+  it("starts at the default window; only tz / device_id / source persist", () => {
     const filters = parseFilters(
-      new URLSearchParams("tz=Asia/Shanghai&device_id=abc"),
+      new URLSearchParams("tz=Asia/Shanghai&device_id=abc&source=codex,claude"),
     );
 
     expect(filters.range).toBe("all");
@@ -19,6 +19,17 @@ describe("parseFilters", () => {
     expect(filters.to).toBe("");
     expect(filters.tz).toBe("Asia/Shanghai");
     expect(filters.deviceId).toBe("abc");
+    expect(filters.sources).toEqual(["codex", "claude"]);
+  });
+
+  it("ignores the retired model filter and scrubs it from the URL", () => {
+    const filters = parseFilters(
+      new URLSearchParams("source=codex&model=gpt-5,claude"),
+    );
+
+    expect(filters.sources).toEqual(["codex"]);
+    expect(filters).not.toHaveProperty("models");
+    expect(serializeFilters(filters)).toBe("source=codex");
   });
 
   it("keeps a resolvable IANA zone", () => {
@@ -39,13 +50,13 @@ describe("parseFilters", () => {
 });
 
 describe("serializeFilters", () => {
-  it("round-trips tz and device_id, omitting defaults", () => {
+  it("round-trips tz, device_id and source, omitting defaults", () => {
     const filters = parseFilters(
-      new URLSearchParams("tz=Asia/Shanghai&device_id=abc"),
+      new URLSearchParams("tz=Asia/Shanghai&device_id=abc&source=codex,claude"),
     );
 
     expect(serializeFilters(filters)).toBe(
-      "tz=Asia%2FShanghai&device_id=abc",
+      "tz=Asia%2FShanghai&device_id=abc&source=codex%2Cclaude",
     );
   });
 

@@ -12,7 +12,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { jsonResponse } from "@/lib/api/http";
-import { remove, update } from "@/lib/api/supabase-rest";
+import { remove, SupabaseError, update } from "@/lib/api/supabase-rest";
 import { invalidateBadgeData, normalizeBadgeAllowlist } from "@/lib/badge/data";
 import { parseBadgeInput } from "@/lib/badge/input";
 import { authenticateBadge } from "@/lib/badge/session";
@@ -99,6 +99,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     return jsonResponse(200, badgePayload(updated[0] as BadgeRow));
   } catch (error) {
+    if (error instanceof SupabaseError && error.status === 409) {
+      return jsonError(409, "Label already exists");
+    }
     // eslint-disable-next-line no-console
     console.error(error);
 

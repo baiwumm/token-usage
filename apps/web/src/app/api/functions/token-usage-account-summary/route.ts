@@ -16,8 +16,10 @@ import { loadAccountUsage } from "@/lib/api/account-data";
 import {
   dailySeries,
   isValidDayKey,
+  parseRowFilter,
   parseTzContext,
   rowsForRequest,
+  uuidOrNull,
   zonedDayKey,
 } from "@/lib/account/series";
 
@@ -83,10 +85,19 @@ export async function GET(request: Request) {
       const fromParam = url.searchParams.get("from") || "";
       const toParam = url.searchParams.get("to") || "";
       const tzContext = parseTzContext(url.searchParams);
-      const deviceId = url.searchParams.get("device_id");
+      const rawDeviceId = url.searchParams.get("device_id");
+      const deviceId = rawDeviceId ? uuidOrNull(rawDeviceId) : null;
+
+      if (rawDeviceId && !deviceId) {
+        return jsonResponse(400, { error: "Invalid device_id" });
+      }
 
       const usage = await loadAccountUsage(principal.userId);
-      const rows = rowsForRequest(usage, deviceId || undefined);
+      const rows = rowsForRequest(
+        usage,
+        deviceId || undefined,
+        parseRowFilter(url.searchParams),
+      );
       const allDays = dailySeries(rows, tzContext);
       const todayStr =
         zonedDayKey(new Date(), tzContext) ||

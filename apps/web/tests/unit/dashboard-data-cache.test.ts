@@ -79,10 +79,31 @@ describe("dashboardFilterCacheKey", () => {
   it("covers range, custom window, timezone and device", () => {
     expect(
       dashboardFilterCacheKey(
-        { range: "custom", from: "2026-10-01", to: "2026-10-31", deviceId: "d1" },
+        {
+          range: "custom",
+          from: "2026-10-01",
+          to: "2026-10-31",
+          deviceId: "d1",
+        },
         "UTC",
       ),
     ).toBe("custom|2026-10-01|2026-10-31|UTC|d1");
+  });
+
+  it("scopes cache entries by the selected sources", () => {
+    const base = { range: "all", from: "", to: "", deviceId: "" } as const;
+
+    expect(
+      dashboardFilterCacheKey({ ...base, sources: ["codex"] }, "UTC"),
+    ).toBe("all|||UTC||codex");
+    expect(
+      dashboardFilterCacheKey({ ...base, sources: ["claude"] }, "UTC"),
+    ).toBe("all|||UTC||claude");
+    expect(
+      dashboardFilterCacheKey({ ...base, sources: ["codex", "claude"] }, "UTC"),
+    ).toBe(
+      dashboardFilterCacheKey({ ...base, sources: ["claude", "codex"] }, "UTC"),
+    );
   });
 });
 
@@ -97,7 +118,12 @@ describe("read/write roundtrip", () => {
     expect(readDashboardCache(USER, FILTER, "older-version", store)).toBeNull();
     expect(readDashboardCache(USER, "30d||UTC|", VERSION, store)).toBeNull();
     expect(
-      readDashboardCache("22222222-2222-2222-2222-222222222222", FILTER, VERSION, store),
+      readDashboardCache(
+        "22222222-2222-2222-2222-222222222222",
+        FILTER,
+        VERSION,
+        store,
+      ),
     ).toBeNull();
   });
 

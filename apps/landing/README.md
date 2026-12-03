@@ -9,7 +9,7 @@ token-usage.cc 官方站：营销首页 + `/docs` 文档区，静态导出（`ou
 ```bash
 pnpm dev:landing     # http://localhost:3000
 pnpm build:landing   # 静态导出到 out/
-pnpm verify          # 根门禁（web + cli + landing + desktop）
+pnpm verify          # 根门禁（web + cli + landing + monitor-ui + desktop）
 ```
 
 ## 数据快照
@@ -132,8 +132,9 @@ pnpm build:landing:deploy                          # 同步 + 构建（部署用
   `SoftwareApplication` 通过 `@id` 引用这两个实体，`softwareVersion` 直接取
   `packages/cli/package.json`；文档页在 `docs/[[...slug]]/page.tsx` 内联 `TechArticle`
   （目录页为 `CollectionPage`）+ `BreadcrumbList`，标题、描述与面包屑都从当前文档派生。
-- **内链**：页脚「文档」列覆盖 `/docs` 下全部页面——文档区没有别的站内入口，新增 mdx 时
-  记得同步 `lib/copy.ts` 的 `footer.columns`（中英两份）。
+- **内链**：页脚「文档」列保留 4 个主要入口（快速开始 / CLI 采集端 / 来源覆盖 / 公开徽章）；
+  其余文档由 `/docs` 索引与侧边栏覆盖。新增 mdx 无需同步页脚，只有调整主要入口时才改
+  `lib/copy.ts` 的 `footer.columns`（中英两份）。
 
 ## 部署（腾讯云 EdgeOne Pages · Makers）
 
@@ -154,7 +155,7 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
 | 安装命令 | `pnpm install --frozen-lockfile` |
 | 构建命令 | `pnpm build:landing:deploy` |
 | 输出目录 | `apps/landing/out` |
-| Node 版本 | `22.11.0`（平台预装） |
+| Node 版本 | `22.19.0`（D4 审计加固） |
 | 环境变量 | 无 |
 
 其中安装命令、构建命令、输出目录、Node 版本已写在仓库根 `edgeone.json`，该文件会
@@ -179,8 +180,14 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
   `includeSubDomains`，避免影响 demo 子域）；强制 HTTP → HTTPS 跳转仍在 EdgeOne 控制台的
   域名 / HTTPS 配置里开启，仓库代码无法替代；
 - **缓存头**：`/_next/static/*` 一年 `immutable`（文件名带内容哈希，安全）；其余资源与
-  HTML 不设长缓存，重新部署即时生效。`headers` / `redirects` 的 `source` 是 URL 路径
-  通配符（`*` 不是文件 glob）；
+  HTML 不设长缓存，重新部署即时生效。`/api/search` 是静态导出的无扩展名 JSON 文件，
+  `edgeone.json` 对它显式固定 `Content-Type: application/json; charset=utf-8` 与
+  `max-age=0, must-revalidate`。**已知外观性限制（2026-12-02 操作者拍板接受）**：
+  EdgeOne 上该路径实际由 COS 静态回源（响应带 `x-cos-*` 头），平台 headers 配置不改写
+  回源对象的 Content-Type，线上实测仍返回 `application/octet-stream`；fumadocs 客户端
+  只解析 body 不看 MIME（实测 body 为合法 JSON），功能零影响，若要在 EdgeOne 修正需
+  控制台规则引擎覆盖回源头或上边缘函数。`headers` / `redirects` 的 `source`
+  是 URL 路径通配符（`*` 不是文件 glob）；
 - 本项目一律走 Git 连接构建；「直接上传 `out/`」没有构建步骤，安装/构建/输出目录三项
   无意义，不作为部署路径。
 
@@ -192,13 +199,14 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
 `npx --yes pnpm@12.11.2 install --frozen-lockfile`：npx 只写用户缓存、不碰全局 bin，
 且显式锁定版本。升级根 `packageManager` 时需同步更新这里的版本号。
 
-构建期另有 **Node 版本坑**：平台 `nodeVersion: 22.11.0` 默认**不启用** `require(esm)`，
+构建期另有 **Node 版本坑**：旧平台 `nodeVersion: 22.11.0` 默认**不启用** `require(esm)`，
 而 `magic-string@1.4.3` 只发布 ESM（`dist/index.mjs`），`@tailwindcss/node@4.3.4` 以
 CJS `require()` 加载它 → Turbopack 在 `globals.css` 上报
-`ERR_REQUIRE_ESM: require() of ES Module ... not supported`。Node 22.12+ 才默认开启，
-本机 22.22.2 构建成功正是这个原因。因此 `buildCommand` 前置
-`NODE_OPTIONS=--experimental-require-module`（22.11.0 的 `node --help` 已确认该开关存在，
-实测加开关后 require 成功）。若日后把 `nodeVersion` 升到 ≥22.12，可去掉该前缀。
+`ERR_REQUIRE_ESM: require() of ES Module ... not supported`。Node 22.12+ 才默认开启。
+D4 已把构建运行时固定为 `22.19.0` 并移除 `NODE_OPTIONS=--experimental-require-module`；
+本机用 Node 22.19.0 执行同一 `pnpm build:landing:deploy` 链路验证通过。EdgeOne 官方文档
+当前只把 `22.11.0` 列为推荐预装版本，其他版本存在部署失败风险；首次升级部署需查看构建
+日志确认平台接受 `22.19.0`，若被拒绝应由操作者决定回退或联系平台，不在代码里静默回退。
 
 ### 域名与备案
 

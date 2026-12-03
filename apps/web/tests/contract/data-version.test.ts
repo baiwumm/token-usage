@@ -6,9 +6,11 @@
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { dataVersionForUser } from "@/lib/api/account-series-handlers";
 import { FakeSupabase, type Row } from "../helpers/fake-supabase";
+
 import { USER_ID, initContractEnv } from "./helpers";
+
+import { dataVersionForUser } from "@/lib/api/account-series-handlers";
 
 const fake = new FakeSupabase();
 

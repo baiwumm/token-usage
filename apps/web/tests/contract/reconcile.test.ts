@@ -6,8 +6,8 @@
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { GET as reconcileGet, POST as reconcilePost, OPTIONS as reconcileOptions } from "@/app/api/functions/token-usage-reconcile/route";
 import { FakeSupabase, type Row } from "../helpers/fake-supabase";
+
 import {
   DEVICE_A,
   DEVICE_B,
@@ -21,6 +21,12 @@ import {
   initContractEnv,
   seedScenario,
 } from "./helpers";
+
+import {
+  GET as reconcileGet,
+  POST as reconcilePost,
+  OPTIONS as reconcileOptions,
+} from "@/app/api/functions/token-usage-reconcile/route";
 
 const fake = new FakeSupabase();
 
@@ -37,7 +43,10 @@ beforeEach(() => {
   seedScenario(fake);
 });
 
-function reconcile(query = "", token: string | null = TOKEN_A): Promise<Response> {
+function reconcile(
+  query = "",
+  token: string | null = TOKEN_A,
+): Promise<Response> {
   return reconcileGet(
     new Request(`${base("reconcile")}${query}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -50,33 +59,40 @@ const DAY = "?from=2026-10-21T00:00:00.000Z&to=2026-10-22T00:00:00.000Z";
 describe("reconcile auth", () => {
   it("accepts device tokens only and distinguishes every rejection", async () => {
     const missing = await reconcile(DAY, null);
+
     expect(missing.status).toBe(401);
     expect(await missing.json()).toEqual({ error: "Missing bearer token" });
 
     const revokedToken = await reconcile(DAY, TOKEN_REVOKED);
+
     expect(revokedToken.status).toBe(401);
     expect(await revokedToken.json()).toEqual({ error: "Unauthorized" });
 
     const unknown = await reconcile(DAY, "not-a-known-token");
+
     expect(unknown.status).toBe(401);
     expect(await unknown.json()).toEqual({ error: "Unauthorized" });
 
     const revokedDevice = await reconcile(DAY, TOKEN_ON_REVOKED_DEVICE);
+
     expect(revokedDevice.status).toBe(403);
     expect(await revokedDevice.json()).toEqual({ error: "Device is revoked" });
 
     // A JWT never resolves here — no dashboard-face fallback (§2.13).
     const jwt = await reconcile(DAY, JWT);
+
     expect(jwt.status).toBe(401);
     expect(await jwt.json()).toEqual({ error: "Unauthorized" });
   });
 
   it("rejects unsupported methods and answers preflight", async () => {
     const post = await reconcilePost();
+
     expect(post.status).toBe(405);
     expect(await post.json()).toEqual({ error: "Method not allowed" });
 
     const options = await reconcileOptions();
+
     expect(options.status).toBe(204);
   });
 });
@@ -91,6 +107,7 @@ describe("reconcile query validation", () => {
       "?from=2026-10-21T00:00:00.000Z&to=garbage",
     ]) {
       const res = await reconcile(query);
+
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: "Missing from/to" });
     }
@@ -98,6 +115,7 @@ describe("reconcile query validation", () => {
     const inverted = await reconcile(
       "?from=2026-10-22T00:00:00.000Z&to=2026-10-21T00:00:00.000Z",
     );
+
     expect(inverted.status).toBe(400);
     expect(await inverted.json()).toEqual({ error: "Invalid from/to" });
   });
@@ -140,6 +158,7 @@ describe("reconcile rows", () => {
     ]);
 
     const codex = body.buckets[0];
+
     expect(codex.model).toBe("test-unpriced-model");
     expect(codex.input_tokens).toBe(1000);
     expect(codex.output_tokens).toBe(500);
@@ -200,17 +219,18 @@ describe("reconcile rows", () => {
 
     // Clamps: limit 0 → 1, oversize → 2000, garbage → default 1000,
     // negative/garbage offset → 0.
-    const clamped = await (
-      await reconcile(`${DAY}&limit=0&offset=-5`)
-    ).json();
+    const clamped = await (await reconcile(`${DAY}&limit=0&offset=-5`)).json();
+
     expect(clamped.limit).toBe(1);
     expect(clamped.offset).toBe(0);
 
     const big = await (await reconcile(`${DAY}&limit=9999`)).json();
+
     expect(big.limit).toBe(2000);
     expect(big.buckets).toHaveLength(4);
 
     const junk = await (await reconcile(`${DAY}&limit=abc&offset=abc`)).json();
+
     expect(junk.limit).toBe(1000);
     expect(junk.offset).toBe(0);
   });
@@ -226,6 +246,7 @@ describe("reconcile rows", () => {
 
   it("scopes reads to the token even when the account owns several devices", async () => {
     const deviceB = await (await reconcile(DAY, TOKEN_B)).json();
+
     // Device B owns the cursor row and the trae-cn row (the seeded revoked row
     // stays excluded because its device is revoked).
     expect(deviceB.device_id).toBe(DEVICE_B);
@@ -266,7 +287,10 @@ describe("reconcile rows", () => {
     });
 
     const body = await (await reconcile(DAY)).json();
-    expect(body.buckets.some((bucket: Row) => bucket.model === "foreign-model")).toBe(false);
+
+    expect(
+      body.buckets.some((bucket: Row) => bucket.model === "foreign-model"),
+    ).toBe(false);
     expect(body.buckets).toHaveLength(4);
   });
 });

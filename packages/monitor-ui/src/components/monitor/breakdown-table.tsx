@@ -42,7 +42,7 @@ export function BreakdownTable({
   labels,
   rows,
   renderLabel,
-  minClassName = "min-w-[24rem]",
+  minClassName = "min-w-96",
 }: {
   ariaLabel: string;
   labels: BreakdownTableLabels;

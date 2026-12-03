@@ -2,9 +2,9 @@
 // the unlock watcher: newest-first ordering, the seen watermark comparison and
 // the day-key validation that protects the POST body.
 
-import { describe, expect, it } from "vitest";
-
 import type { AchievementProgress } from "@/lib/achievements/types";
+
+import { describe, expect, it } from "vitest";
 
 import {
   countUnlocked,
@@ -48,7 +48,12 @@ function unlocked(id: string, day: string, tier = 1): AchievementProgress {
     king: null,
   };
 
-  return row(id, { tier, value: 50, next_threshold: 100, achieved_at: achieved });
+  return row(id, {
+    tier,
+    value: 50,
+    next_threshold: 100,
+    achieved_at: achieved,
+  });
 }
 
 describe("latestAchievedDay / maxAchievedDay", () => {
@@ -130,7 +135,9 @@ describe("nearestUnlocks", () => {
       row("bronze", { tier: 1, value: 50, next_threshold: 100 }),
     ];
 
-    expect(nearestUnlocks(rows, 3).map((entry) => entry.id)).toEqual(["bronze"]);
+    expect(nearestUnlocks(rows, 3).map((entry) => entry.id)).toEqual([
+      "bronze",
+    ]);
   });
 
   it("orders by share of the next threshold", () => {
@@ -152,14 +159,21 @@ describe("nearestUnlocks", () => {
       row("a", { tier: 1, value: 5, next_threshold: 10 }),
     ];
 
-    expect(nearestUnlocks(rows, 2).map((entry) => entry.id)).toEqual(["a", "z"]);
+    expect(nearestUnlocks(rows, 2).map((entry) => entry.id)).toEqual([
+      "a",
+      "z",
+    ]);
   });
 });
 
 describe("countUnlocked", () => {
   it("counts rows with at least one tier day", () => {
     expect(
-      countUnlocked([unlocked("a", "2026-01-01"), row("b"), unlocked("c", "2026-02-01")]),
+      countUnlocked([
+        unlocked("a", "2026-01-01"),
+        row("b"),
+        unlocked("c", "2026-02-01"),
+      ]),
     ).toBe(2);
   });
 });

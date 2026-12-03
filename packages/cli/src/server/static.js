@@ -41,7 +41,14 @@ class StaticFileError extends Error {
  * @returns {Promise<{body: Buffer, contentType: string, cacheControl: string}>}
  */
 async function serveStatic(distDir, urlPath) {
-  const decoded = decodeURIComponent(urlPath.split("?")[0]);
+  let decoded;
+  try {
+    decoded = decodeURIComponent(urlPath.split("?")[0]);
+  } catch (_error) {
+    // Malformed percent-encoding (/%ZZ) is a bad request, not a 500
+    // (T3.11, audit 2026-12-01).
+    throw new StaticFileError(400, "bad_request");
+  }
   if (!decoded.startsWith("/") || decoded.includes("\0")) {
     throw new StaticFileError(400, "bad_request");
   }

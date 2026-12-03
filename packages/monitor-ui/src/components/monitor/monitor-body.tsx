@@ -110,12 +110,13 @@ export function MonitorBody({ updater }: { updater?: UpdaterController }) {
   useDesktopNotifications({
     prefs,
     snapshot: phase.kind === "ready" ? phase.snapshot : null,
+    refreshBeforeNotify: refresh,
   });
 
   const pairing = usePairing({
     cliAvailable: cli.available,
     cliResolved,
-    onDataChanged: refresh,
+    onDataChanged: () => void refresh(),
   });
   // Session-only: an unpaired machine meets the wizard again next launch.
   const [skipped, setSkipped] = useState(false);
@@ -239,7 +240,10 @@ export function MonitorBody({ updater }: { updater?: UpdaterController }) {
     );
   }
 
-  const hasAnyData = snapshot.week.totalTokens > 0 || snapshot.lastRun !== null;
+  // All-window check (T3.14, audit 2026-12-01): `week` alone hid historical
+  // 30d/总计 data whenever the past 7 days were empty and sync.log was rotated
+  // away — an install idle for 8 days looked brand-new.
+  const hasAnyData = snapshot.all.totalTokens > 0 || snapshot.lastRun !== null;
 
   return (
     <>

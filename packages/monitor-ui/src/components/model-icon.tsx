@@ -23,7 +23,7 @@ export function ModelIcon({
   return (
     <span
       aria-hidden="true"
-      className="inline-flex shrink-0 items-center justify-center rounded-[4px] font-semibold text-white select-none"
+      className="inline-flex shrink-0 items-center justify-center rounded-sm font-semibold text-white select-none"
       style={{
         background: tileColorFor(model),
         fontSize: Math.round(size * 0.62),

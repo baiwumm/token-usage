@@ -43,7 +43,7 @@ npx supabase db push
 
 **方式 B：SQL Editor 手动执行**
 
-在 SQL Editor 按文件名顺序逐个粘贴执行（共 24 个）：
+在 SQL Editor 按文件名顺序逐个粘贴执行（共 26 个）：
 
 | 迁移 | 作用 |
 | --- | --- |
@@ -71,13 +71,17 @@ npx supabase db push
 | `20261122000000_token_pricing_overrides.sql` | 远端价目覆盖表（可选，见下方「远端价目表」） |
 | `20261126000000_token_sessions_account_level_freebuff.sql` | `token_sessions` 账户级 CHECK 扩展 `freebuff`（必需） |
 | `20261201000000_revoke_recent_tables.sql` | 3 张新表的 `REVOKE/GRANT` 权限收口（幂等，审计加固） |
+| `20261202000000_avatars_mime_allowlist.sql` | `avatars` 桶仅允许 PNG / JPEG / WebP，Storage 层拒绝 SVG（幂等） |
+| `20261202000001_badge_label_unique.sql` | 徽章名称按用户 trim + 忽略大小写唯一，封住并发判重竞态（幂等） |
 
 **完成条件**：Table Editor 里出现 `token_devices`、`token_device_tokens`、`token_device_codes`、
 `token_usage_hourly`、`token_account_session_states`、`token_sessions`、`token_sync_runs`、
 `token_achievement_seen`、`token_public_badge_settings`、`token_public_badges`、
 `token_project_repos`、`token_project_profiles`、`token_pricing_overrides`，
 且**没有任何 policy**——RLS 全拒（客户端零直连）是本项目的安全姿态，数据只经应用服务端读写。
-（`token_allowed_emails` 与 `avatars` 桶随所选可选项出现。）
+（`token_allowed_emails` 与 `avatars` 桶随所选可选项出现。）`avatars` 桶建好后由
+`20261202000000` 把 MIME 白名单收紧为 PNG / JPEG / WebP；SVG 在浏览器上传入口与 Storage
+边界都会被拒绝。徽章名称唯一索引若因存量重复非空名称建失败，需先人工确认并处理重复行，迁移不会删改数据。
 
 > **升级提示（2026-11-13 徽章模型重置）**：`20261113000000` 会 drop 旧徽章表，历史令牌全部
 > 作废。升级后需在 `/settings?section=badges` 重新新增徽章、把新的 `api/badge?token=…` 链接
@@ -201,6 +205,11 @@ node scripts/admin/create-user.cjs --email you@example.com              # 或发
 信任锚是**站点账号**：公开注册关闭（管理员建号 / 邀请制，可选白名单），没有账号的外来配对码
 15 分钟自动过期，什么都不会发生。多用户各配各的设备，数据按 user_id 隔离。
 
+公共端点默认启用进程内令牌桶限流：`device-flow-authorize` 每 IP 10 次/分钟，`/api/badge*` 120 次/分钟，
+公开页 `/u/<token>` 60 次/分钟；超限返回 `429` 与 `Retry-After`。Serverless 多实例各自计数，反代应
+覆盖写入 `X-Forwarded-For` / `X-Real-IP`，生产环境可在其前面再叠加 WAF/反代限流。配对授权请求还会
+按实例每小时 best-effort 清理已过期的 `token_device_codes` 行，清理失败不阻塞正常配对。
+
 CLI 机制速查（完整说明见 `packages/cli/README.md`）：
 
 - `tokenusage sync`：解析本地 AI 工具日志 → 上报；**未配对时只采集入队、不上报**，配对后
@@ -218,7 +227,7 @@ CLI 机制速查（完整说明见 `packages/cli/README.md`）：
 ## 7. 验证闭环
 
 回到 `<部署域名>/`：上报几分钟内仪表盘出现用量（汇总卡、日图、热力图、模型与设备分布）；
-`/sessions`、`/projects`、`/wrapped`、`/achievements` 可打开；`/settings` 的设备分区「实例诊断」
+`/sessions`、`/projects`、`/wrapped`、`/pricing`、`/achievements` 可打开；`/settings` 的设备分区「实例诊断」
 卡可自查端点健康。
 
 **对账口径提示**：`token_usage_hourly.total_cost_usd` 是**哨兵列**——CLI 写入行恒为 0（只有

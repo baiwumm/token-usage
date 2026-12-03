@@ -13,12 +13,14 @@ describe("heatmap width fit", () => {
   it("never overflows the container", () => {
     for (const width of [320, 360, 375, 640, 768, 944, 1024, 1280]) {
       for (const maxWeeks of [52, 53]) {
-        const fit = fitHeatmapWidth(width, maxWeeks);
+        for (const minCellSize of [15, 12]) {
+          const fit = fitHeatmapWidth(width, maxWeeks, minCellSize);
 
-        expect(fit.weeks).toBeGreaterThan(0);
-        expect(heatmapGridWidth(fit.weeks, fit.cellSize)).toBeLessThanOrEqual(
-          width,
-        );
+          expect(fit.weeks).toBeGreaterThan(0);
+          expect(heatmapGridWidth(fit.weeks, fit.cellSize)).toBeLessThanOrEqual(
+            width,
+          );
+        }
       }
     }
   });
@@ -29,6 +31,18 @@ describe("heatmap width fit", () => {
 
     expect(fit.weeks).toBe(53);
     expect(fit.cellSize).toBeGreaterThan(0);
+  });
+
+  it("keeps the public page's whole year with a lower cell floor", () => {
+    // /u/<token> main is max-w-5xl with md:px-10 → 944px of grid room. At
+    // the dashboard's 15px floor only 48 of 53 week columns fit, which
+    // silently dropped the first five weeks (grid began 2026-01-05 instead
+    // of the window's 2025-12-04).
+    const fit = fitHeatmapWidth(944, 53, 12);
+
+    expect(fit.weeks).toBe(53);
+    expect(fit.cellSize).toBe(13);
+    expect(heatmapGridWidth(fit.weeks, fit.cellSize)).toBeLessThanOrEqual(944);
   });
 
   it("degrades to a valid empty measurement", () => {

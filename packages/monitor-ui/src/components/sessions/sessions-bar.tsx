@@ -154,13 +154,14 @@ export function SessionsBar({
             isIconOnly
             aria-label="刷新"
             className="size-8 min-w-8 text-muted hover:text-foreground"
+            isDisabled={refreshing}
             size="sm"
             variant="tertiary"
             onPress={onRefresh}
           >
             <ArrowRotateRight
               aria-hidden="true"
-              className={refreshing ? "animate-spin" : "size-4"}
+              className={refreshing ? "size-4 animate-spin" : "size-4"}
             />
           </Button>
           <Tooltip.Content showArrow placement="bottom">

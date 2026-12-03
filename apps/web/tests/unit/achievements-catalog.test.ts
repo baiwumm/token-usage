@@ -103,7 +103,9 @@ describe("monotone metric whitelist", () => {
       expect(achievement.metric).not.toMatch(
         /(^|_)(average|mean|median|cost|percent)(_|$)/,
       );
-      expect(achievement.kind).not.toMatch(/(average|mean|median|cost|percent)/);
+      expect(achievement.kind).not.toMatch(
+        /(average|mean|median|cost|percent)/,
+      );
     }
 
     // A ratio may only feed a tier through the single-day + volume-gate

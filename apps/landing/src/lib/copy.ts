@@ -10,6 +10,7 @@ export interface LandingCopy {
     eyebrow: string;
     sloganMain: string;
     sloganSub: string;
+    highlights: Array<{ title: string; body: string }>;
     startCta: string;
     githubCta: string;
     liveDemoCta: string;
@@ -109,7 +110,29 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
       eyebrow: "开源 · 自托管 · MIT",
       sloganMain: "自托管的 AI token 用量，一块仪表盘看完。",
       sloganSub:
-        "一个账号、多台设备，用量与成本数据完全落在你自己的 Supabase 里。采集端只向配对实例上报，跨实例零共享。",
+        "AI 编码工具的用量散落在多个客户端和本机日志里，跨设备、跨模型很难看清 token 花在哪、成本怎么变化。",
+      highlights: [
+        {
+          title: "自部署，数据自主",
+          body: "用量与成本只上报到你自己的 Supabase。",
+        },
+        {
+          title: "多设备，一个账号",
+          body: "跨机器汇总用量，也可以按设备下钻。",
+        },
+        {
+          title: "无需改造现有工具",
+          body: "直接读取本地日志，不接代理、不接 SDK。",
+        },
+        {
+          title: "只采集用量元数据",
+          body: "提示词、回复和会话标题不出本机。",
+        },
+        {
+          title: "成本看得更清",
+          body: "按来源、模型、项目和会话拆解。",
+        },
+      ],
       startCta: "立即开始",
       githubCta: "GitHub",
       liveDemoCta: "在线演示",
@@ -171,6 +194,10 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
           body: "桌面 / 笔记本各自独立配对、独立吊销，用量按账户聚合、按设备下钻。",
         },
         {
+          title: "桌面端与本地查看器",
+          body: "Windows 托盘伴生工具与跨平台 tokenusage start 共用监控 UI；项目按 basename 归因，会话与成本可下钻。",
+        },
+        {
           title: "Sessions 会话明细",
           body: "会话级明细可排序筛选，按当前条件导出 CSV。",
         },
@@ -192,15 +219,11 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
         },
         {
           title: "来源与模型双维度",
-          body: "48 个采集来源（Claude Code / Codex / Cursor / ZCode…），模型级成本归因。",
+          body: "52 个采集来源（Claude Code / Codex / Cursor / ZCode / Qwen / Amp / Warp / StepCode…），模型级成本归因。",
         },
         {
           title: "credits 独立维度",
           body: "订阅积分作为独立维度展示，不混入 token 与成本口径。",
-        },
-        {
-          title: "契约先行",
-          body: "CLI 采集契约两档制：采集面硬冻结，仪表盘面随 UI 演进。",
         },
       ],
       shareCardsTitle: "分享卡 · 四种版式",
@@ -265,18 +288,12 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
         },
         {
           title: "文档",
-          // 全部 /docs 页都在这里有入口：文档只有侧边栏与首页这层内链，
-          // 少一条就是一次孤岛（SEO 审计 2026-11-17）。
+          // 页脚只保留 4 个主要入口；其余页面由 /docs 索引与侧边栏覆盖。
           links: [
-            { label: "全部文档", href: "/docs/" },
             { label: "快速开始", href: "/docs/start/" },
             { label: "CLI 采集端", href: "/docs/cli/" },
             { label: "来源覆盖", href: "/docs/sources/" },
             { label: "公开徽章", href: "/docs/badge/" },
-            { label: "成就系统", href: "/docs/achievements/" },
-            { label: "桌面端", href: "/docs/desktop/" },
-            { label: "Agent 执行手册", href: "/docs/agent/" },
-            { label: "数据与契约", href: "/docs/contract/" },
           ],
         },
         {
@@ -311,7 +328,29 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
       eyebrow: "Open source · Self-hosted · MIT",
       sloganMain: "Self-hosted AI token usage, one dashboard.",
       sloganSub:
-        "One account, many devices — usage and cost data live entirely in your own Supabase. Captured locally, reported only to your instance, zero cross-instance sharing.",
+        "AI coding tool usage is scattered across clients and local logs, making tokens and costs hard to reconcile across devices and models.",
+      highlights: [
+        {
+          title: "Self-hosted, your data",
+          body: "Usage and costs are reported only to your own Supabase.",
+        },
+        {
+          title: "Many devices, one account",
+          body: "Aggregate every machine, then drill down by device.",
+        },
+        {
+          title: "No changes to your tools",
+          body: "Read local logs directly, without a proxy or SDK.",
+        },
+        {
+          title: "Usage metadata only",
+          body: "Prompts, replies and session titles stay on your machine.",
+        },
+        {
+          title: "Clearer costs",
+          body: "Break usage down by source, model, project and session.",
+        },
+      ],
       startCta: "Get started",
       githubCta: "GitHub",
       liveDemoCta: "Live demo",
@@ -374,6 +413,10 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
           body: "Each collector pairs and revokes independently; usage aggregates per account, drills down per device.",
         },
         {
+          title: "Desktop & local viewer",
+          body: "The Windows tray companion and cross-platform tokenusage start share one monitor UI, with project attribution and session/cost drill-downs.",
+        },
+        {
           title: "Session details",
           body: "Sortable session-level records with CSV export of the current filter.",
         },
@@ -395,15 +438,11 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
         },
         {
           title: "Sources & models",
-          body: "48 capture sources (Claude Code / Codex / Cursor / ZCode…) with model-level cost attribution.",
+          body: "52 capture sources (Claude Code / Codex / Cursor / ZCode / Qwen / Amp / Warp / StepCode…) with model-level cost attribution.",
         },
         {
           title: "Credits as a dimension",
           body: "Subscription credits shown as their own dimension, never mixed into tokens or cost.",
-        },
-        {
-          title: "Contract first",
-          body: "Two-tier CLI capture contract: frozen capture surface, evolving dashboard surface.",
         },
       ],
       shareCardsTitle: "Share cards · four styles",
@@ -469,17 +508,12 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
         },
         {
           title: "Docs",
-          // Every /docs page gets an entry here (internal linking audit).
+          // Four primary entries; the /docs index and sidebar cover the rest.
           links: [
-            { label: "All docs", href: "/docs/" },
             { label: "Quick start", href: "/docs/start/" },
             { label: "Collector CLI", href: "/docs/cli/" },
             { label: "Source coverage", href: "/docs/sources/" },
             { label: "Public badge", href: "/docs/badge/" },
-            { label: "Achievements", href: "/docs/achievements/" },
-            { label: "Desktop app", href: "/docs/desktop/" },
-            { label: "Agent runbook", href: "/docs/agent/" },
-            { label: "Data & contract", href: "/docs/contract/" },
           ],
         },
         {

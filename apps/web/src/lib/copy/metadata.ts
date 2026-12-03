@@ -15,7 +15,8 @@ export type PageSeoKey =
   | "sync-runs"
   | "device"
   | "achievements"
-  | "wrapped";
+  | "wrapped"
+  | "pricing";
 
 export interface PageSeoCopy {
   title: string;
@@ -104,6 +105,10 @@ export const PAGE_SEO_COPY: Record<Locale, Record<PageSeoKey, PageSeoCopy>> = {
       title: NAV_COPY.zh.achievements,
       description: "查看用量里程碑、高峰与节奏成就的五档进度。",
     },
+    pricing: {
+      title: NAV_COPY.zh.pricing,
+      description: "浏览读取时定价使用的模型目录、输入输出与缓存费率。",
+    },
   },
   en: {
     dashboard: {
@@ -149,6 +154,11 @@ export const PAGE_SEO_COPY: Record<Locale, Record<PageSeoKey, PageSeoCopy>> = {
       title: NAV_COPY.en.achievements,
       description:
         "Track your usage milestones, peaks and rhythm across five tiers.",
+    },
+    pricing: {
+      title: NAV_COPY.en.pricing,
+      description:
+        "Browse the model catalog and input, output and cache rates used for read-time pricing.",
     },
   },
 };

@@ -29,6 +29,7 @@ import {
   loadNotificationState,
   saveNotificationState,
 } from "../lib/notifications";
+import { shouldPullBeforeNotification } from "../lib/monitor-polling";
 import { useTransport } from "../transport/transport-context";
 
 const CHECK_MS = 30_000;
@@ -55,10 +56,13 @@ async function deliver(
 export function useDesktopNotifications({
   prefs,
   snapshot,
+  refreshBeforeNotify,
 }: {
   prefs: Preferences;
   /** Null until the first local read lands. */
   snapshot: MonitorSnapshot | null;
+  /** Pull once when the snapshot is stale before deciding whether to notify. */
+  refreshBeforeNotify?: () => Promise<MonitorSnapshot | null>;
 }): void {
   const { invoke } = useTransport();
   const invokeRef = useRef(invoke);
@@ -79,9 +83,20 @@ export function useDesktopNotifications({
       if (cancelled || inFlight.current) return;
       inFlight.current = true;
       try {
+        let currentSnapshot = snapshot;
+
+        if (
+          refreshBeforeNotify &&
+          shouldPullBeforeNotification(snapshot.updatedAt, Date.now())
+        ) {
+          const fresh = await refreshBeforeNotify();
+
+          if (cancelled) return;
+          if (fresh) currentSnapshot = fresh;
+        }
         const { notifications, state } = decideNotifications({
           prefs,
-          snapshot,
+          snapshot: currentSnapshot,
           nowMs: Date.now(),
           state: stateRef.current,
         });
@@ -107,5 +122,5 @@ export function useDesktopNotifications({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [enabled, prefs, snapshot]);
+  }, [enabled, prefs, refreshBeforeNotify, snapshot]);
 }

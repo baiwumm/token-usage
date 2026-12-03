@@ -7,7 +7,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 
-const { getPricingMeta, getModelPricingInfo } = require("../src/lib/pricing");
+const { getPricingMeta, getModelPricingInfo, computeRowCost } = require("../src/lib/pricing");
 
 test("getPricingMeta exposes source, seed age and curated counts", () => {
   const meta = getPricingMeta();
@@ -40,6 +40,34 @@ test("u2-flash and step-5-preview resolve via curated exact", () => {
     { input: step.input, output: step.output, cache_read: step.cache_read },
     { input: 1, output: 2.7, cache_read: 0.1 },
   );
+  const step5 = getModelPricingInfo("step-5", { source: "stepcode" });
+  assert.equal(step5.status, "priced");
+  assert.equal(step5.source, "curated:exact");
+  assert.deepEqual(
+    { input: step5.input, output: step5.output, cache_read: step5.cache_read, cache_write: step5.cache_write },
+    { input: 1, output: 2.7, cache_read: 0.1, cache_write: 1 },
+  );
+  // StepCode folds reasoning into output; computeRowCost must not double-bill it.
+  const costWithReasoning = computeRowCost({
+    source: "stepcode",
+    model: "step-5",
+    input_tokens: 1_000_000,
+    cached_input_tokens: 2_000_000,
+    cache_creation_input_tokens: 0,
+    output_tokens: 100_000,
+    reasoning_output_tokens: 80_000,
+  });
+  const costWithoutReasoning = computeRowCost({
+    source: "stepcode",
+    model: "step-5",
+    input_tokens: 1_000_000,
+    cached_input_tokens: 2_000_000,
+    cache_creation_input_tokens: 0,
+    output_tokens: 100_000,
+    reasoning_output_tokens: 0,
+  });
+  assert.ok(Math.abs(costWithReasoning - (1 + 0.2 + 0.27)) < 1e-9);
+  assert.equal(costWithReasoning, costWithoutReasoning);
 });
 
 // Free preview aliases and free SKUs must resolve to an explicit $0 instead of

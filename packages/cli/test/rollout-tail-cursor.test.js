@@ -176,6 +176,26 @@ test("codex rollout: truncation below the committed offset restarts from zero wi
   assert.equal(cursors.files[file].offset, Buffer.byteLength(line1), "cursor re-reads the truncated file from zero");
 });
 
+test("claude session: a malformed complete line is skipped without losing later rows", async () => {
+  const queuePath = path.join(tmpDir, "queue.jsonl");
+  const file = path.join(tmpDir, "session-malformed.jsonl");
+  const line1 = claudeAssistantLine({ id: "msg_1", ts: "2026-11-21T10:00:00.000Z", input: 10, output: 5 }) + "\n";
+  const malformed = '{"type":"assistant","timestamp":"2026-11-21T10:05:00.000Z","message":\n';
+  const line2 = claudeAssistantLine({ id: "msg_2", ts: "2026-11-21T10:10:00.000Z", input: 20, output: 8 }) + "\n";
+  fs.writeFileSync(file, line1 + malformed + line2);
+
+  const cursors = { files: {} };
+  const result = await parseClaudeIncremental({
+    projectFiles: [file],
+    cursors,
+    queuePath,
+    source: "claude",
+  });
+
+  assert.equal(result.eventsAggregated, 2, "valid rows on both sides of the bad line are counted");
+  assert.equal(cursors.files[file].offset, Buffer.byteLength(line1 + malformed + line2));
+});
+
 test("claude session: a trailing partial line is not committed until complete", async () => {
   const queuePath = path.join(tmpDir, "queue.jsonl");
   const file = path.join(tmpDir, "session-1.jsonl");
@@ -209,6 +229,44 @@ test("claude session: a trailing partial line is not committed until complete", 
   assert.equal(cursors.files[file].offset, Buffer.byteLength(completeLine + grownLine));
 });
 
+// T3.5（2026-12-01 审计）：parseClaudeFile 缺了 codex/copilot 的尾行纪律——
+// 无 LF 且已完整解析的末行不提交 offset，生产者省略尾换行时游标永远落后于
+// 文件大小，每次 sync 全尾重扫、去重哈希淘汰后的行重复计数。
+test("claude session: a final complete-JSON line without LF commits its offset", async () => {
+  const queuePath = path.join(tmpDir, "queue.jsonl");
+  const file = path.join(tmpDir, "session-1.jsonl");
+  const line1 = claudeAssistantLine({ id: "msg_1", ts: "2026-11-21T10:00:00.000Z", input: 10, output: 5 }) + "\n";
+  const line2 = claudeAssistantLine({ id: "msg_2", ts: "2026-11-21T10:05:00.000Z", input: 15, output: 6 }); // no trailing LF
+  fs.writeFileSync(file, line1 + line2);
+
+  const cursors = { files: {} };
+  const first = await parseClaudeIncremental({
+    projectFiles: [file],
+    cursors,
+    queuePath,
+    source: "claude",
+  });
+  assert.equal(first.eventsAggregated, 2);
+  assert.equal(
+    cursors.files[file].offset,
+    Buffer.byteLength(line1 + line2),
+    "an unterminated but complete final line advances the cursor to file size",
+  );
+
+  // A producer appending the LF plus a new turn must not double-count msg_2:
+  // the cursor already sits past it, and the dedup horizon never sees it.
+  const line3 = claudeAssistantLine({ id: "msg_3", ts: "2026-11-21T10:10:00.000Z", input: 20, output: 8 }) + "\n";
+  fs.writeFileSync(file, line1 + line2 + "\n" + line3);
+  const second = await parseClaudeIncremental({
+    projectFiles: [file],
+    cursors,
+    queuePath,
+    source: "claude",
+  });
+  assert.equal(second.eventsAggregated, 1, "only the genuinely new turn counts");
+  assert.equal(cursors.files[file].offset, Buffer.byteLength(line1 + line2 + "\n" + line3));
+});
+
 test("kimi wire: a trailing partial line is not committed until complete", async () => {
   const queuePath = path.join(tmpDir, "queue.jsonl");
   const file = path.join(tmpDir, "wire.jsonl");
@@ -240,6 +298,31 @@ test("kimi wire: a trailing partial line is not committed until complete", async
   });
   assert.equal(second.eventsAggregated, 1, "the completed line is counted exactly once");
   assert.equal(cursors.kimi.fileOffsets[file].size, Buffer.byteLength(completeLine + grownLine));
+});
+
+// T3.6（2026-12-01 审计）：单条越界数值时间戳（秒值 ×1000 后超出 ±8.64e15 ms）
+// 此前在 toISOString 处抛未捕获 RangeError，整轮增量扫描中止且游标不落盘；
+// 现在按普通坏字段跳过该行，后续合法行照常计数。
+test("kimi wire: an out-of-range timestamp skips the row instead of throwing", async () => {
+  const queuePath = path.join(tmpDir, "queue.jsonl");
+  const file = path.join(tmpDir, "wire-range.jsonl");
+  const wildLine = kimiStatusLine({ id: "kim_wild", tsEpochSec: 1e17, input: 999, output: 999 }) + "\n";
+  const goodLine = kimiStatusLine({ id: "kim_good", tsEpochSec: 1763712000, input: 10, output: 5 }) + "\n";
+  fs.writeFileSync(file, wildLine + goodLine);
+
+  const cursors = { kimi: { seenIds: [], fileOffsets: {} } };
+  const result = await parseKimiIncremental({
+    wireFiles: [file],
+    cursors,
+    queuePath,
+    model: "kimi-tail-test",
+  });
+  assert.equal(result.eventsAggregated, 1, "only the in-range line is counted");
+  assert.equal(
+    cursors.kimi.fileOffsets[file].size,
+    Buffer.byteLength(wildLine + goodLine),
+    "the cursor still commits past the skipped row",
+  );
 });
 
 // ── workbuddy / codebuddy / copilot ────────────────────────────────────────

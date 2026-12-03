@@ -128,6 +128,7 @@ function flagsAllowed(command, flags) {
     case "status":
       return flags.length === 0 || flags.join(" ") === "--json";
     case "doctor":
+      return flags.length === 0;
     case "pause":
     case "resume":
     case "project-profiles":

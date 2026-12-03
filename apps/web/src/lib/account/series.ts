@@ -17,6 +17,7 @@ import {
   type PricingInfo,
 } from "@/lib/pricing";
 import { ModelDisplayName, modelGroupKey } from "@/lib/model-names";
+import { canonicalSource } from "@/lib/sources";
 
 export const ACCOUNT_LEVEL_SOURCES = new Set(["cursor", "trae-cn", "freebuff"]);
 
@@ -149,19 +150,64 @@ export function uuidOrNull(value: unknown): string | null {
 // Rows backing a request. Without a device filter this is the canonical
 // cross-device set; with one it is that device's machine-level hourly rows
 // only — account-level sources are excluded entirely.
+export type RowFilter = {
+  sources: Set<string>;
+  models: Set<string>;
+};
+
+function filterValues(
+  searchParams: URLSearchParams,
+  key: string,
+  max: number,
+): string[] {
+  const values = searchParams.getAll(key).flatMap((value) => value.split(","));
+  const normalized = values
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean)
+    .slice(0, max);
+
+  return [...new Set(normalized)];
+}
+
+export function parseRowFilter(searchParams: URLSearchParams): RowFilter {
+  return {
+    sources: new Set(filterValues(searchParams, "source", 20)),
+    models: new Set(filterValues(searchParams, "model", 50).map(modelGroupKey)),
+  };
+}
+
+function matchesRowFilter(row: UsageRow, filter: RowFilter): boolean {
+  if (
+    filter.sources.size > 0 &&
+    !filter.sources.has(canonicalSource(String(row.source || "")))
+  ) {
+    return false;
+  }
+  if (
+    filter.models.size > 0 &&
+    !filter.models.has(modelGroupKey(String(row.model || "")))
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
 export function rowsForRequest(
   usage: { hourly: UsageRow[]; canonicalRows: UsageRow[] },
   deviceId?: string | null,
+  filter: RowFilter = { sources: new Set(), models: new Set() },
 ): UsageRow[] {
-  if (!deviceId) return usage.canonicalRows;
-  const rows = usage.hourly.filter((row) => {
-    if (row.device_id !== deviceId) return false;
-    const source = String(row.source || "").toLowerCase();
+  const rows = !deviceId
+    ? usage.canonicalRows
+    : usage.hourly.filter((row) => {
+        if (row.device_id !== deviceId) return false;
+        const source = String(row.source || "").toLowerCase();
 
-    return !ACCOUNT_LEVEL_SOURCES.has(source);
-  });
+        return !ACCOUNT_LEVEL_SOURCES.has(source);
+      });
 
-  return rows;
+  return rows.filter((row) => matchesRowFilter(row, filter));
 }
 
 export type SeriesBucket = {

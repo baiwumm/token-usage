@@ -272,6 +272,15 @@ async function callContract<T>(
   return (await response.json()) as T;
 }
 
+type RowFilterParams = { sources?: string[]; models?: string[] };
+
+function applyRowFilter(query: URLSearchParams, params: RowFilterParams): void {
+  if (params.sources && params.sources.length > 0)
+    query.set("source", params.sources.join(","));
+  if (params.models && params.models.length > 0)
+    query.set("model", params.models.join(","));
+}
+
 /** GET /api/functions/token-usage-public-config (public CLI bootstrap). */
 export function fetchPublicConfig(): Promise<{
   supabase_url?: string;
@@ -282,7 +291,12 @@ export function fetchPublicConfig(): Promise<{
 
 export function fetchDashboard(
   token: string,
-  params: { fromIso: string; toIso: string; tz?: string; rangeKey?: string },
+  params: {
+    fromIso: string;
+    toIso: string;
+    tz?: string;
+    rangeKey?: string;
+  } & RowFilterParams,
 ): Promise<DashboardPayload> {
   const query = new URLSearchParams({
     from: params.fromIso,
@@ -291,18 +305,24 @@ export function fetchDashboard(
   });
 
   if (params.tz) query.set("tz", params.tz);
+  applyRowFilter(query, params);
 
   return callContract<DashboardPayload>("dashboard", `?${query}`, token);
 }
 
 export function fetchHourly(
   token: string,
-  params: { day: string; tz?: string; deviceId?: string | null },
+  params: {
+    day: string;
+    tz?: string;
+    deviceId?: string | null;
+  } & RowFilterParams,
 ): Promise<{ day: string; data: HourlyPoint[] }> {
   const query = new URLSearchParams({ day: params.day });
 
   if (params.tz) query.set("tz", params.tz);
   if (params.deviceId) query.set("device_id", params.deviceId);
+  applyRowFilter(query, params);
 
   return callContract<{ day: string; data: HourlyPoint[] }>(
     "account-hourly",
@@ -318,7 +338,7 @@ export function fetchHeatmap(
     toDay?: string;
     tz?: string;
     deviceId?: string | null;
-  },
+  } & RowFilterParams,
 ): Promise<HeatmapPayload> {
   const query = new URLSearchParams();
 
@@ -326,6 +346,7 @@ export function fetchHeatmap(
   if (params.toDay) query.set("to", params.toDay);
   if (params.tz) query.set("tz", params.tz);
   if (params.deviceId) query.set("device_id", params.deviceId);
+  applyRowFilter(query, params);
   query.set("week_starts_on", "mon");
 
   return callContract<HeatmapPayload>("account-heatmap", `?${query}`, token);
@@ -354,7 +375,7 @@ export function fetchMonthly(
     fromDay: string;
     toDay: string;
     deviceId?: string | null;
-  },
+  } & RowFilterParams,
 ): Promise<{ from: string; to: string; data: MonthlyPoint[] }> {
   const query = new URLSearchParams({
     from: params.fromDay,
@@ -362,6 +383,7 @@ export function fetchMonthly(
   });
 
   if (params.deviceId) query.set("device_id", params.deviceId);
+  applyRowFilter(query, params);
 
   return callContract<{ from: string; to: string; data: MonthlyPoint[] }>(
     "account-monthly",
@@ -377,7 +399,7 @@ export function fetchSummary(
     toDay: string;
     tz?: string;
     deviceId?: string | null;
-  },
+  } & RowFilterParams,
 ): Promise<AccountSummary> {
   const query = new URLSearchParams({
     from: params.fromDay,
@@ -386,6 +408,7 @@ export function fetchSummary(
 
   if (params.tz) query.set("tz", params.tz);
   if (params.deviceId) query.set("device_id", params.deviceId);
+  applyRowFilter(query, params);
 
   return callContract<AccountSummary>("account-summary", `?${query}`, token);
 }
@@ -397,7 +420,7 @@ export function fetchDaily(
     toDay: string;
     tz?: string;
     deviceId?: string | null;
-  },
+  } & RowFilterParams,
 ): Promise<{ from: string; to: string; data: SeriesPoint[] }> {
   const query = new URLSearchParams({
     from: params.fromDay,
@@ -406,6 +429,7 @@ export function fetchDaily(
 
   if (params.tz) query.set("tz", params.tz);
   if (params.deviceId) query.set("device_id", params.deviceId);
+  applyRowFilter(query, params);
 
   return callContract<{ from: string; to: string; data: SeriesPoint[] }>(
     "account-daily",
@@ -421,7 +445,7 @@ export function fetchModelBreakdown(
     toDay: string;
     tz?: string;
     deviceId?: string | null;
-  },
+  } & RowFilterParams,
 ): Promise<ModelBreakdownPayload> {
   const query = new URLSearchParams({
     from: params.fromDay,
@@ -430,6 +454,7 @@ export function fetchModelBreakdown(
 
   if (params.tz) query.set("tz", params.tz);
   if (params.deviceId) query.set("device_id", params.deviceId);
+  applyRowFilter(query, params);
 
   return callContract<ModelBreakdownPayload>(
     "account-model-breakdown",
@@ -543,6 +568,18 @@ export interface SessionsCsvExport {
   truncated: boolean;
 }
 
+export interface UsageExportResult {
+  blob: Blob;
+  filename: string;
+  total: number;
+  exported: number;
+  truncated: boolean;
+  rangeClamped: boolean;
+}
+
+export type UsageExportFormat = "csv" | "json";
+export type UsageExportGranularity = "hourly" | "daily";
+
 /**
  * Downloads the full filtered sessions set (docs/cli-contract.md §2.7
  * `format=csv`). `limit`/`offset` are intentionally omitted: the server caps
@@ -603,6 +640,62 @@ export async function exportSessionsCsv(
     total: count("x-export-total"),
     exported: count("x-export-rows"),
     truncated: response.headers.get("x-export-truncated") === "true",
+  };
+}
+
+/** Download the dashboard's filtered hourly or daily usage export. */
+export async function exportUsage(params: {
+  fromIso: string;
+  toIso: string;
+  tz?: string;
+  deviceId?: string | null;
+  sources?: string[];
+  models?: string[];
+  format: UsageExportFormat;
+  granularity: UsageExportGranularity;
+}): Promise<UsageExportResult> {
+  const query = new URLSearchParams({
+    from: params.fromIso,
+    to: params.toIso,
+    format: params.format,
+    granularity: params.granularity,
+  });
+
+  if (params.tz) query.set("tz", params.tz);
+  if (params.deviceId) query.set("device_id", params.deviceId);
+  applyRowFilter(query, params);
+
+  const response = await fetch(`/api/app/usage-export?${query}`);
+
+  if (response.status === 401) {
+    throw new DashboardApiError("unauthorized", 401);
+  }
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => ({}))) as {
+      error?: string;
+    };
+
+    throw new DashboardApiError(
+      payload.error || `HTTP ${response.status}`,
+      response.status,
+    );
+  }
+
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const filename = /filename="([^"]+)"/.exec(disposition)?.[1];
+  const count = (name: string) => {
+    const value = Number(response.headers.get(name));
+
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  };
+
+  return {
+    blob: await response.blob(),
+    filename: filename || `token-usage-${params.granularity}.${params.format}`,
+    total: count("x-export-total"),
+    exported: count("x-export-rows"),
+    truncated: response.headers.get("x-export-truncated") === "true",
+    rangeClamped: response.headers.get("x-export-range-clamped") === "true",
   };
 }
 
