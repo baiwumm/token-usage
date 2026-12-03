@@ -60,13 +60,17 @@ describe("useSessions", () => {
     });
 
     await act(async () => {
-      resolveNew(`${sessionRow("new", 200, "2026-12-02T12:00:00.000Z")}\n`);
+      resolveNew(
+        `${sessionRow("new", 200, new Date(Date.now() - 60_000).toISOString())}\n`,
+      );
       await newRefresh;
     });
     expect(result.current.totals.totalTokens).toBe(200);
 
     await act(async () => {
-      resolveOld(`${sessionRow("old", 100, "2026-12-02T11:00:00.000Z")}\n`);
+      resolveOld(
+        `${sessionRow("old", 100, new Date(Date.now() - 3_600_000).toISOString())}\n`,
+      );
       await oldRefresh;
     });
     expect(result.current.rows.map((row) => row.id)).toEqual(["new"]);
