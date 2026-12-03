@@ -4,6 +4,16 @@
 发版时在顶部新增一节，`## <版本号>` 行会被 release workflow 取作 GitHub Release
 正文。
 
+## 0.6.1
+
+2026-12-03。修复 0.6.0 在 Volta 管理的 CLI 环境下误报「未检测到
+tokenusage-cli：采集操作已禁用」：0.6.0 的 CLI 解析器只认 npm-prefix 布局
+（`.cmd` shim 旁必有 `node_modules/<pkg>`），而 Volta 的 bin 目录只有指向
+`volta run` 的 shim，真实包在镜像目录
+`<VOLTA_HOME>/tools/image/packages/<pkg>/node_modules/<pkg>`。现解析器在
+PATH 候选后追加 Volta 镜像目录根（`VOLTA_HOME`，缺省
+`%LOCALAPPDATA%\Volta`）。npm / pnpm / scoop 安装不受影响。
+
 ## 0.6.0
 
 2026-12-03。审计轮（2026-12-01/02）桌面端收口：安全加固、托盘低频轮询、监控盘
