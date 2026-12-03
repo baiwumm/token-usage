@@ -15,9 +15,10 @@ import type {
 import type { Filters } from "./filters";
 
 import { ArrowDownToLine } from "@gravity-ui/icons";
-import { useState } from "react";
 import {
   Button,
+  Dropdown,
+  Label,
   ListBox,
   Popover,
   Select,
@@ -38,6 +39,7 @@ export function DashboardFilterBar({
   activeDevices,
   copy,
   devicesLoading,
+  exportReady,
   exporting,
   filters,
   lastUpdatedAt,
@@ -52,6 +54,8 @@ export function DashboardFilterBar({
   activeDevices: DashboardDevice[];
   copy: DashboardCopy;
   devicesLoading: boolean;
+  /** Browser session token resolved — the export request cannot fire without it. */
+  exportReady: boolean;
   exporting: boolean;
   filters: Filters;
   lastUpdatedAt: number | null;
@@ -67,7 +71,6 @@ export function DashboardFilterBar({
   }) => void;
   onRefresh: () => void;
 }) {
-  const [exportOpen, setExportOpen] = useState(false);
   const exportItems: Array<{
     id: string;
     label: string;
@@ -161,8 +164,8 @@ export function DashboardFilterBar({
       />
 
       <div className="ml-auto flex items-center gap-1.5">
-        <Popover isOpen={exportOpen} onOpenChange={setExportOpen}>
-          <Tooltip delay={0}>
+        <Tooltip delay={0}>
+          <Dropdown>
             <Button
               isIconOnly
               aria-busy={exporting}
@@ -171,10 +174,9 @@ export function DashboardFilterBar({
                   ? copy.exportActions.exporting
                   : copy.exportActions.label
               }
-              isDisabled={exporting}
+              isDisabled={exporting || !exportReady}
               size="sm"
               variant="tertiary"
-              onPress={() => setExportOpen(true)}
             >
               {exporting ? (
                 <Spinner size="sm" />
@@ -182,25 +184,12 @@ export function DashboardFilterBar({
                 <ArrowDownToLine aria-hidden="true" className="size-4" />
               )}
             </Button>
-            <Tooltip.Content showArrow placement="bottom">
-              <Tooltip.Arrow />
-              <Typography type="body-xs">
-                {exporting
-                  ? copy.exportActions.exporting
-                  : copy.exportActions.label}
-              </Typography>
-            </Tooltip.Content>
-          </Tooltip>
-          <Popover.Content placement="bottom end">
-            <Popover.Dialog>
+            <Dropdown.Popover placement="bottom end">
               <Popover.Arrow />
-              <ListBox
-                aria-label={copy.exportActions.label}
-                selectionMode="none"
+              <Dropdown.Menu
                 onAction={(key) => {
                   const item = exportItems.find((entry) => entry.id === key);
 
-                  setExportOpen(false);
                   if (item)
                     onExport({
                       format: item.format,
@@ -209,18 +198,26 @@ export function DashboardFilterBar({
                 }}
               >
                 {exportItems.map((item) => (
-                  <ListBox.Item
+                  <Dropdown.Item
                     key={item.id}
                     id={item.id}
                     textValue={item.label}
                   >
-                    {item.label}
-                  </ListBox.Item>
+                    <Label>{item.label}</Label>
+                  </Dropdown.Item>
                 ))}
-              </ListBox>
-            </Popover.Dialog>
-          </Popover.Content>
-        </Popover>
+              </Dropdown.Menu>
+            </Dropdown.Popover>
+          </Dropdown>
+          <Tooltip.Content showArrow placement="bottom">
+            <Tooltip.Arrow />
+            <Typography type="body-xs">
+              {exporting
+                ? copy.exportActions.exporting
+                : copy.exportActions.label}
+            </Typography>
+          </Tooltip.Content>
+        </Tooltip>
         <ShareCardButton input={shareInput} />
         <RefreshButton
           lastUpdatedAt={lastUpdatedAt}

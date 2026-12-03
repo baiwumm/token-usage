@@ -833,6 +833,7 @@ export function DashboardClient() {
         activeDevices={activeDevices}
         copy={copy}
         devicesLoading={dashboardState.status === "loading"}
+        exportReady={accessToken != null}
         exporting={exporting}
         filters={filters}
         lastUpdatedAt={lastUpdatedAt}
