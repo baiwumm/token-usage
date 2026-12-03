@@ -172,9 +172,27 @@ enum CliLauncher {
     NodeJs(PathBuf),
 }
 
+/// Volta installs shim-only bin dirs: `bin/tokenusage.cmd` is two lines
+/// delegating to `volta run` — no package next to it — while the real
+/// package lives in the image dir under VOLTA_HOME (default
+/// `%LOCALAPPDATA%\Volta`). Returns the package roots to probe there.
+#[cfg(target_os = "windows")]
+fn volta_image_package_roots(volta_home: &std::path::Path) -> Vec<PathBuf> {
+    const PACKAGE: &str = "tokenusage-cli";
+
+    vec![volta_home
+        .join("tools")
+        .join("image")
+        .join("packages")
+        .join(PACKAGE)
+        .join("node_modules")
+        .join(PACKAGE)]
+}
+
 /// Find the launch target on PATH (covers custom npm prefixes and other
-/// package managers' bin dirs), then fall back to npm's default global
-/// prefix. Returns an error when no installation can be located.
+/// package managers' bin dirs), fall back to Volta's image dir (shim-only
+/// bin layout, 0.6.1), then to npm's default global prefix. Returns an
+/// error when no installation can be located.
 #[cfg(target_os = "windows")]
 fn resolve_windows_launcher() -> Result<CliLauncher, String> {
     const PACKAGE: &str = "tokenusage-cli";
@@ -192,6 +210,17 @@ fn resolve_windows_launcher() -> Result<CliLauncher, String> {
                 roots.push(dir.join("node_modules").join(PACKAGE));
             }
         }
+    }
+    // Volta's bin dir holds shim-only launchers whose sibling node_modules
+    // does not exist — probe the image dir (0.6.1; Volta machines reported
+    // the CLI as missing without this).
+    let volta_home = std::env::var_os("VOLTA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("LOCALAPPDATA").map(|local| PathBuf::from(local).join("Volta"))
+        });
+    if let Some(home) = volta_home {
+        roots.extend(volta_image_package_roots(&home));
     }
     if let Some(appdata) = std::env::var_os("APPDATA") {
         roots.push(
@@ -1879,6 +1908,55 @@ mod tests {
         assert!(cli_entry_from_package_json(&root).is_err());
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // --- 0.6.1: Volta machines reported 「未检测到 tokenusage-cli」 — Volta's
+    // bin dir holds shim-only launchers (`volta run %~n0`) with no sibling
+    // node_modules, so the npm-prefix roots never matched. The resolver must
+    // probe the image dir under VOLTA_HOME / %LOCALAPPDATA%\Volta. ---
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_volta_image_roots_resolve_the_image_layout() {
+        let home = std::env::temp_dir().join(format!(
+            "tu-desktop-volta-test-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        let package_dir = home
+            .join("tools")
+            .join("image")
+            .join("packages")
+            .join("tokenusage-cli")
+            .join("node_modules")
+            .join("tokenusage-cli");
+        std::fs::create_dir_all(&package_dir).unwrap();
+        std::fs::write(package_dir.join("entry.js"), "// entry").unwrap();
+        std::fs::write(
+            package_dir.join("package.json"),
+            r#"{"name":"tokenusage-cli","bin":{"tokenusage":"entry.js"}}"#,
+        )
+        .unwrap();
+
+        let roots = volta_image_package_roots(&home);
+        assert_eq!(roots.len(), 1);
+        let resolved = cli_entry_from_package_json(&roots[0]).unwrap();
+
+        assert_eq!(resolved, Some(package_dir.join("entry.js")));
+
+        // An empty Volta home yields a candidate whose absence the caller
+        // skips (Ok(None)), never a hard error.
+        let empty = std::env::temp_dir().join(format!(
+            "tu-desktop-volta-empty-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        std::fs::create_dir_all(&empty).unwrap();
+        // Missing package.json is the caller's "try next root" Err path.
+        assert!(cli_entry_from_package_json(&volta_image_package_roots(&empty)[0]).is_err());
+
+        let _ = std::fs::remove_dir_all(&home);
+        let _ = std::fs::remove_dir_all(&empty);
     }
 
     // --- is_tracker_read_allowed: the tracker bridge allowlist (T1.1, audit
