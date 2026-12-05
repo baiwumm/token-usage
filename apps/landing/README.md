@@ -155,7 +155,7 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
 | 安装命令 | `pnpm install --frozen-lockfile` |
 | 构建命令 | `pnpm build:landing:deploy` |
 | 输出目录 | `apps/landing/out` |
-| Node 版本 | `22.11.0`（平台唯一预装，见下「Node 版本坑」） |
+| Node 版本 | `24.18.0`（平台预装列表内，见下「构建运行时 Node 版本」） |
 | 环境变量 | 无 |
 
 其中安装命令、构建命令、输出目录、Node 版本已写在仓库根 `edgeone.json`，该文件会
@@ -201,21 +201,26 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
 `npx --yes pnpm@12.11.2 install --frozen-lockfile`：npx 只写用户缓存、不碰全局 bin，
 且显式锁定版本。升级根 `packageManager` 时需同步更新这里的版本号。
 
-构建期另有 **Node 版本坑**：`nodeVersion: 22.11.0` 默认**不启用** `require(esm)`，
-而 `magic-string@1.4.5` 只发布 ESM（`dist/index.mjs`），`@tailwindcss/node@4.3.5` 以
-CJS `require()` 加载它 → Turbopack 在 `globals.css` 上报
-`ERR_REQUIRE_ESM: require() of ES Module ... not supported`。Node 22.12+ 才默认开启，
-而 22.11.0 需要显式 `NODE_OPTIONS=--experimental-require-module`——**这一项必须留在
-`edgeone.json` 的 `buildCommand` 里**，与 `nodeVersion: 22.11.0` 是一对，删一个就崩。
+### 构建运行时 Node 版本
 
-**不要升级 `nodeVersion`**（2026-12-04 实测）：D4 曾把它改成 `22.19.0` 并去掉 `NODE_OPTIONS`，
-本机 Node 22.19.0 构建通过，但平台构建容器报
-`Switching error: Failed to switch to Node.js 22.19.0. You can find preinstalled version in
-'Project settings - Node.js Version'`——平台只预装 `22.11.0`，构建直接失败。后果是
-**线上静默冻结**：`deploy-landing.yml` 只把 main 镜像到 `landing-release`，它 green 不代表
-EdgeOne 构建成功，12-02 09:02 之后的每次部署都失败而无人察觉，线上停在 `830729a`。
-如果要换新版本，先在控制台「项目设置 · Node.js 版本」确认预装列表再改 `edgeone.json`，
-并检查部署记录。
+平台「项目设置 · Node.js 版本」的可选项（2026-12-04 实拍）：`24.18.0` / `24.11.0` /
+`24.5.0` / `22.21.1` / `22.17.1` / `22.11.0` / `20.18.0` / `18.20.4` / `16.20.2` /
+`14.21.3`。`edgeone.json` 的 `nodeVersion` 必须**落在这一列表里**，写列表外的版本会让
+构建在切换阶段直接失败（`Switching error: Failed to switch to Node.js X`），根本走不到
+安装 / 构建步骤。
+
+现固定 `24.18.0`：与 `.github/workflows/ci.yml` 和本机同为大版本 24，门禁与生产跑同一
+运行时。Node ≥ 22.12 默认开启 `require(esm)`，故**不需要**
+`NODE_OPTIONS=--experimental-require-module`；而 `magic-string` 只发布 ESM
+（`dist/index.mjs`，无 CJS 入口）、`@tailwindcss/node` 以 CJS `require()` 加载它，正好
+依赖这个默认值。若回退到列表里的 `22.11.0`，必须把
+`NODE_OPTIONS=--experimental-require-module` 加回 `buildCommand`，否则 Turbopack 在
+`globals.css` 上报 `ERR_REQUIRE_ESM`——**版本与 flag 是一对，删一个就崩**。
+
+**踩过的坑**：D4 把 `nodeVersion` 写成 `22.19.0`（不在预装列表）并去掉 flag，构建在切换
+阶段就失败；而 `deploy-landing.yml` 只把 main 镜像到 `landing-release`、从不校验平台的
+构建结果，于12-02 09:02 之后每次部署都失败而 CI 一路 green，线上静默冻结在 `830729a`
+两天。**改 `nodeVersion` 后必须去控制台看部署记录**，别只看 workflow 的绿勾。
 
 ### 域名与备案
 

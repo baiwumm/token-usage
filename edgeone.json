@@ -1,8 +1,8 @@
 {
   "installCommand": "npx --yes pnpm@12.11.2 install --frozen-lockfile",
-  "buildCommand": "NODE_OPTIONS=--experimental-require-module npx --yes pnpm@12.11.2 build:landing:deploy",
+  "buildCommand": "npx --yes pnpm@12.11.2 build:landing:deploy",
   "outputDirectory": "apps/landing/out",
-  "nodeVersion": "22.11.0",
+  "nodeVersion": "24.18.0",
   "redirects": [
     {
       "source": "$host",
