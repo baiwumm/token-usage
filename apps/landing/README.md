@@ -182,14 +182,10 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
 - **缓存头**：`/_next/static/*` 一年 `immutable`（文件名带内容哈希，安全）；其余资源与
   HTML 不设长缓存，重新部署即时生效。`/api/search` 是静态导出的无扩展名 JSON 文件，
   `edgeone.json` 对它显式固定 `Content-Type: application/json; charset=utf-8` 与
-  `max-age=0, must-revalidate`。**注意**：该配置在 2026-12-04 之前从未真正上线——Node 版本
-  升级导致 12-02 起所有部署失败，线上一直是 `830729a` 的旧产物。若部署后仍返回
-  `application/octet-stream`，就是下一条描述的平台限制，而非配置未生效：
-  EdgeOne 上该路径实际由 COS 静态回源（响应带 `x-cos-*` 头），平台 headers 配置不改写
-  回源对象的 Content-Type；fumadocs 客户端
-  只解析 body 不看 MIME（实测 body 为合法 JSON），功能零影响，若要在 EdgeOne 修正需
-  控制台规则引擎覆盖回源头或上边缘函数。`headers` / `redirects` 的 `source`
-  是 URL 路径通配符（`*` 不是文件 glob）；
+  `max-age=0, must-revalidate`。**2026-12-05 实测生效**：线上响应
+  `Content-Type: application/json; charset=utf-8`。之前“平台不改写回源 Content-Type”的
+  结论是错的，那次测量落在冻结的旧产物上（配置从未上线，见下文 Node 版本事故）。
+  `headers` / `redirects` 的 `source` 是 URL 路径通配符（`*` 不是文件 glob）；
 - 本项目一律走 Git 连接构建；「直接上传 `out/`」没有构建步骤，安装/构建/输出目录三项
   无意义，不作为部署路径。
 
