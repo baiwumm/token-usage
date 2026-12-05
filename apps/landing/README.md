@@ -155,7 +155,7 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
 | 安装命令 | `pnpm install --frozen-lockfile` |
 | 构建命令 | `pnpm build:landing:deploy` |
 | 输出目录 | `apps/landing/out` |
-| Node 版本 | `22.19.0`（D4 审计加固） |
+| Node 版本 | `22.11.0`（平台唯一预装，见下「Node 版本坑」） |
 | 环境变量 | 无 |
 
 其中安装命令、构建命令、输出目录、Node 版本已写在仓库根 `edgeone.json`，该文件会
@@ -182,9 +182,11 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
 - **缓存头**：`/_next/static/*` 一年 `immutable`（文件名带内容哈希，安全）；其余资源与
   HTML 不设长缓存，重新部署即时生效。`/api/search` 是静态导出的无扩展名 JSON 文件，
   `edgeone.json` 对它显式固定 `Content-Type: application/json; charset=utf-8` 与
-  `max-age=0, must-revalidate`。**已知外观性限制（2026-12-02 操作者拍板接受）**：
+  `max-age=0, must-revalidate`。**注意**：该配置在 2026-12-04 之前从未真正上线——Node 版本
+  升级导致 12-02 起所有部署失败，线上一直是 `830729a` 的旧产物。若部署后仍返回
+  `application/octet-stream`，就是下一条描述的平台限制，而非配置未生效：
   EdgeOne 上该路径实际由 COS 静态回源（响应带 `x-cos-*` 头），平台 headers 配置不改写
-  回源对象的 Content-Type，线上实测仍返回 `application/octet-stream`；fumadocs 客户端
+  回源对象的 Content-Type；fumadocs 客户端
   只解析 body 不看 MIME（实测 body 为合法 JSON），功能零影响，若要在 EdgeOne 修正需
   控制台规则引擎覆盖回源头或上边缘函数。`headers` / `redirects` 的 `source`
   是 URL 路径通配符（`*` 不是文件 glob）；
@@ -199,14 +201,21 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
 `npx --yes pnpm@12.11.2 install --frozen-lockfile`：npx 只写用户缓存、不碰全局 bin，
 且显式锁定版本。升级根 `packageManager` 时需同步更新这里的版本号。
 
-构建期另有 **Node 版本坑**：旧平台 `nodeVersion: 22.11.0` 默认**不启用** `require(esm)`，
-而 `magic-string@1.4.3` 只发布 ESM（`dist/index.mjs`），`@tailwindcss/node@4.3.4` 以
+构建期另有 **Node 版本坑**：`nodeVersion: 22.11.0` 默认**不启用** `require(esm)`，
+而 `magic-string@1.4.5` 只发布 ESM（`dist/index.mjs`），`@tailwindcss/node@4.3.5` 以
 CJS `require()` 加载它 → Turbopack 在 `globals.css` 上报
-`ERR_REQUIRE_ESM: require() of ES Module ... not supported`。Node 22.12+ 才默认开启。
-D4 已把构建运行时固定为 `22.19.0` 并移除 `NODE_OPTIONS=--experimental-require-module`；
-本机用 Node 22.19.0 执行同一 `pnpm build:landing:deploy` 链路验证通过。EdgeOne 官方文档
-当前只把 `22.11.0` 列为推荐预装版本，其他版本存在部署失败风险；首次升级部署需查看构建
-日志确认平台接受 `22.19.0`，若被拒绝应由操作者决定回退或联系平台，不在代码里静默回退。
+`ERR_REQUIRE_ESM: require() of ES Module ... not supported`。Node 22.12+ 才默认开启，
+而 22.11.0 需要显式 `NODE_OPTIONS=--experimental-require-module`——**这一项必须留在
+`edgeone.json` 的 `buildCommand` 里**，与 `nodeVersion: 22.11.0` 是一对，删一个就崩。
+
+**不要升级 `nodeVersion`**（2026-12-04 实测）：D4 曾把它改成 `22.19.0` 并去掉 `NODE_OPTIONS`，
+本机 Node 22.19.0 构建通过，但平台构建容器报
+`Switching error: Failed to switch to Node.js 22.19.0. You can find preinstalled version in
+'Project settings - Node.js Version'`——平台只预装 `22.11.0`，构建直接失败。后果是
+**线上静默冻结**：`deploy-landing.yml` 只把 main 镜像到 `landing-release`，它 green 不代表
+EdgeOne 构建成功，12-02 09:02 之后的每次部署都失败而无人察觉，线上停在 `830729a`。
+如果要换新版本，先在控制台「项目设置 · Node.js 版本」确认预装列表再改 `edgeone.json`，
+并检查部署记录。
 
 ### 域名与备案
 
