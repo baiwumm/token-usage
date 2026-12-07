@@ -30,6 +30,10 @@ debug.log
 # local env files
 .env*.local
 
+# Infisical CLI link (holds this machine's project-id; public repo must not ship it)
+.infisical.yaml
+.infisical.json
+
 # vercel
 .vercel
 

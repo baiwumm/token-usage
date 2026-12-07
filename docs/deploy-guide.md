@@ -25,6 +25,21 @@ Dashboard → **New project**，起名（如 `token-usage`），设置数据库�
 
 **完成条件**：三个值写入 `apps/web/.env.local`（从 `apps/web/.env.example` 拷贝）。
 
+### 可选：用 Infisical 管理环境变量（多机同步）
+
+想让家里和公司的两台开发机共用同一份密钥时，把值放 Infisical，本机不再手抄：
+
+```bash
+infisical login
+infisical init --project-id <生产 project 的 id>
+infisical secrets-manager secrets create --file=apps/web/.env.local --env=prod
+infisical run --env prod -- pnpm dev          # 注入式启动，不落盘
+```
+
+两个 project 分开建：`token-usage`（生产）与 `token-usage-demo`（demo，独立库）各用自己的
+`--projectId`，密钥永不可互换。`.infisical.yaml` 已 gitignore，第二台机器重新 `init` 即可。
+完整约束（哪些能同步、`~/.tokenusage/` 为何排除）见根 `AGENTS.md` 硬性约束 12。
+
 ## 2. 建库
 
 迁移在 `supabase/migrations/`，幂等，可重复执行。**唯一例外**：
