@@ -14,6 +14,9 @@ afterEach(() => {
 
 describe("projectsCaliber", () => {
   it("defaults to sessions and flips only on the exact hourly value", () => {
+    // 显式置空：本机用 `infisical run --env prod -- pnpm verify` 时，外壳里已经注入了
+    // NEXT_PUBLIC_PROJECTS_CALIBER，不能让「默认值」健壮性取决于跑测试时的环境。
+    vi.stubEnv("NEXT_PUBLIC_PROJECTS_CALIBER", "");
     expect(projectsCaliber()).toBe("sessions");
 
     vi.stubEnv("NEXT_PUBLIC_PROJECTS_CALIBER", "hourly");

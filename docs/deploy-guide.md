@@ -27,18 +27,52 @@ Dashboard → **New project**，起名（如 `token-usage`），设置数据库�
 
 ### 可选：用 Infisical 管理环境变量（多机同步）
 
-想让家里和公司的两台开发机共用同一份密钥时，把值放 Infisical，本机不再手抄：
+想让家里和公司的两台开发机共用同一份密钥时，把值放 Infisical，本机不再手抄。两个 project
+分开建，密钥**永不可互换**：
+
+| project | id | 用途 |
+| --- | --- | --- |
+| `token-usage` | `2bf8bb4f-186a-40d4-89a2-2c9a5a949802` | 生产；部署目录默认绑定它 |
+| `token-usage-demo` | `7d2b0191-60d8-410b-8944-d9f378e3eb9e` | demo 脚本；必须显式 `--projectId` |
+
+**每台新机器**先装 CLI（`npm i -g @infisical/cli`），然后（`.infisical.yaml` 已 gitignore，
+绑定的 project 不会随仓库同步）：
 
 ```bash
-infisical login
-infisical init --project-id <生产 project 的 id>
-infisical secrets-manager secrets create --file=apps/web/.env.local --env=prod
-infisical run --env prod -- pnpm dev          # 注入式启动，不落盘
+infisical login                                # 交互式；登录态按机器/配置档保存，Agent 不能代跑
+infisical init --project-id 2bf8bb4f-186a-40d4-89a2-2c9a5a949802   # 生产 id 见上表
+infisical run --env prod -- node -e "console.log(!!process.env.SUPABASE_SECRET_KEY)"   # 自检
 ```
 
-两个 project 分开建：`token-usage`（生产）与 `token-usage-demo`（demo，独立库）各用自己的
-`--projectId`，密钥永不可互换。`.infisical.yaml` 已 gitignore，第二台机器重新 `init` 即可。
-完整约束（哪些能同步、`~/.tokenusage/` 为何排除）见根 `AGENTS.md` 硬性约束 12。
+**首次上传**（一次性；`create` 是「键不存在才写」，**任一键已存在就整体失败**，改值要用
+`secrets-manager secrets update`）：
+
+```bash
+infisical secrets-manager secrets create --file=apps/web/.env.local --env prod
+```
+
+`--file` 会把文件里所有键都传上去，所以先确认没有 `VERCEL_OIDC_TOKEN`（`vercel env pull`
+的 12h 副产物，禁止入 vault）；新增/改单个键用 `secrets-manager secrets set` / `update`，
+别再整文件重传。
+
+**日常**一律注入式启动，不落盘（常用命令已固化，等价于在裸命令前加 `infisical run --env prod --`）：
+
+```bash
+pnpm secrets:check     # 按 .env.example 的必需键自检，只打印键名与 set/MISSING
+pnpm dev:secrets       # = infisical run --env prod -- pnpm dev
+pnpm build:secrets     # = … -- pnpm build
+pnpm verify:secrets    # = … -- pnpm verify
+infisical run --env prod -- node scripts/admin/create-user.cjs --email …   # 其余命令手动前置
+```
+
+注意事项：
+
+- `--env`（`-e`）默认是 `dev`，漏写会静默拿到另一个环境的密钥；`infisical run` 的注入值优先于
+  `apps/web/.env.local`（`@next/env` 只在键不存在时读文件），所以别手改那个文件当配置。
+- vault 只覆盖本机开发：Vercel 的生产变量仍在 Vercel 侧维护，改 vault 不会自动上线。
+- 第二台机器**不写 `apps/web/.env.local`**（第 1 步的完成条件只针对没有 vault 的部署），
+  全程靠 `*:secrets` 注入；必需键清单只看 `apps/web/.env.example`。
+- 完整约束（哪些能同步、`~/.tokenusage/` 为何排除）见根 `AGENTS.md` 硬性约束 12。
 
 ## 2. 建库
 

@@ -7,6 +7,7 @@
 
 | 路径 | 用途 | 何时用 |
 |---|---|---|
+| `admin/check-env.mjs` | 环境变量自检：按 `apps/web/.env.example` 的必需键检查注入结果，只打印键名与 set/MISSING（`pnpm secrets:check`） | 新机器接入 vault 后；密钥缺项报错时 |
 | `admin/create-user.cjs` | 管理员建号：邀请邮件模式或「直接建号 + 临时密码」模式 | 新部署或加人，见 `docs/invite-flow.md` |
 | `admin/achievements-calibrate.mjs` | 只读校准：用真实实例全历史算出 20 条成就的当前值与命中分布 | 调成就阈值前，见 `docs/achievements-plan.md` §4 |
 | `admin/achievement-assets/generate.mjs` | 成就徽章出图流水线（MiniMax → QA → 圆形裁切 → 量化） | 新增/重做成就插画，见同目录 `README.md` |

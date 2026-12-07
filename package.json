@@ -46,7 +46,11 @@
     "start": "pnpm --filter @token-usage/web start",
     "lint": "pnpm --filter @token-usage/web lint",
     "test": "pnpm -r test",
-    "verify": "pnpm --filter @token-usage/web verify && pnpm --filter tokenusage-cli test && pnpm --filter @token-usage/landing verify && pnpm --filter @token-usage/monitor-ui verify && pnpm --filter @token-usage/desktop verify"
+    "verify": "pnpm --filter @token-usage/web verify && pnpm --filter tokenusage-cli test && pnpm --filter @token-usage/landing verify && pnpm --filter @token-usage/monitor-ui verify && pnpm --filter @token-usage/desktop verify",
+    "secrets:check": "infisical run --env prod -- node scripts/admin/check-env.mjs",
+    "dev:secrets": "infisical run --env prod -- pnpm dev",
+    "build:secrets": "infisical run --env prod -- pnpm build",
+    "verify:secrets": "infisical run --env prod -- pnpm verify"
   },
   "devDependencies": {
     "jpeg-js": "0.4.4",

@@ -25,7 +25,8 @@ workspace）。开源、可自部署；每个实例只写自己的 Supabase，�
 | --- | --- |
 | 全部门禁（每次提交前） | `pnpm verify` |
 | Dev / Build | `pnpm dev` / `pnpm build` |
-| 带密钥 Dev / Build / 任意脚本 | `infisical run --env prod -- <命令>`（见硬性约束 12） |
+| 带密钥 Dev / Build / Verify | `pnpm dev:secrets` / `pnpm build:secrets` / `pnpm verify:secrets`（自检 `pnpm secrets:check`） |
+| 其它带密钥脚本 | `infisical run --env prod -- <命令>`（见硬性约束 12） |
 | 落地页 / 桌面端 dev | `pnpm dev:landing` / `pnpm dev:desktop` |
 | 单个测试文件 | `pnpm --filter @token-usage/web exec vitest run <file>` |
 
@@ -121,7 +122,15 @@ workspace）。开源、可自部署；每个实例只写自己的 Supabase，�
       **两个 project 的密钥永不可互换**，混用会污染真实用户数据。
     - 需要环境变量的命令一律前置 `infisical run --env prod --`，例如 `infisical run --env prod -- pnpm dev`、
       `infisical run --env prod -- pnpm verify`、`infisical run --env prod -- node scripts/admin/create-user.cjs --email …`。
-      目录已由 `.infisical.yaml` 绑定生产 project；**跑 demo 脚本必须显式传 `--projectId`**。
+      目录已由 `.infisical.yaml` 绑定生产 project；**跑 demo 脚本必须显式传 `--projectId`**（并与 `--env prod` 一起给）。
+    - 常用命令已固化：`pnpm dev:secrets` / `build:secrets` / `verify:secrets` / `secrets:check`
+      （等价于在裸命令前加 `infisical run --env prod --`）；其余命令仍手动前置，别靠 `.env.local` 兜底。
+    - `--env`（`-e`）默认是 `dev`，漏写会静默落到别的环境取密钥，每条命令都写全。
+    - 新机器一次性：先由操作者跑 `infisical login`（交互式，Agent 不得代跑），再
+      `infisical init --project-id <生产 id>`（两个 project 的 id 见 `docs/deploy-guide.md` §1）。
+    - `secrets-manager secrets create` 只写不存在的键（任一已存在则整体失败），改值用 `update`、
+      加单键用 `set`；整文件 `--file` 上传前先摘掉 `VERCEL_OIDC_TOKEN`。
+    - vault 只服务本机开发；Vercel 生产变量仍在 Vercel 侧维护，改 vault 不会自动上线。
     - 注入值优先于 `.env.local`：`@next/env` 只在键不存在时才读文件，所以两条路径可共存，不要为此改代码。
     - **禁止**把密钥写进仓库、聊天、日志或 new commit；**禁止**用 `infisical export` 覆盖 `apps/web/.env.local`
       （会与 `vercel env pull` 抢同一个文件）。需要落盘时输出到另一个文件名。
