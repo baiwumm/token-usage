@@ -130,6 +130,8 @@ workspace）。开源、可自部署；每个实例只写自己的 Supabase，�
       `infisical init --project-id <生产 id>`（两个 project 的 id 见 `docs/deploy-guide.md` §1）。
     - `secrets-manager secrets create` 只写不存在的键（任一已存在则整体失败），改值用 `update`、
       加单键用 `set`；整文件 `--file` 上传前先摘掉 `VERCEL_OIDC_TOKEN`。
+    - 删除键必须带 `--type shared`（`delete` 默认 `--type personal`，漏了会报 `Secret not found`
+      而键其实还在、注入照旧有值）；改完 vault 后**已启动的进程不会热更**，重启才拿到新值。
     - vault 只服务本机开发；Vercel 生产变量仍在 Vercel 侧维护，改 vault 不会自动上线。
     - 密钥只靠注入，本机不保留 `.env.local`（删了才不会漂移）。需要 Vercel 侧变量时才 `vercel env pull`
       生成一份——那是 Vercel 的值、不是 vault 的，用完可删；`@next/env` 只在键缺失时读文件，注入值仍优先。
