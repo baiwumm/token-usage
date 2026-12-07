@@ -67,8 +67,9 @@ infisical run --env prod -- node scripts/admin/create-user.cjs --email …   # �
 
 注意事项：
 
-- `--env`（`-e`）默认是 `dev`，漏写会静默拿到另一个环境的密钥；`infisical run` 的注入值优先于
-  `apps/web/.env.local`（`@next/env` 只在键不存在时读文件），所以别手改那个文件当配置。
+- `--env`（`-e`）默认是 `dev`，漏写会静默拿到另一个环境的密钥；密钥只靠注入，本机不保留
+  `apps/web/.env.local`（需要 Vercel 侧变量时才 `vercel env pull`）。日常用 `pnpm dev:secrets`
+  之类的前缀脚本，裸命令会直接报缺变量而不是偷偷用旧值。
 - vault 只覆盖本机开发：Vercel 的生产变量仍在 Vercel 侧维护，改 vault 不会自动上线。
 - 第二台机器**不写 `apps/web/.env.local`**（第 1 步的完成条件只针对没有 vault 的部署），
   全程靠 `*:secrets` 注入；必需键清单只看 `apps/web/.env.example`。

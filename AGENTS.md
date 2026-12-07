@@ -117,7 +117,7 @@ workspace）。开源、可自部署；每个实例只写自己的 Supabase，�
    `/u/<token>`）的图片请求 307 到 `/login` 并静默降级。成就插画因此固定在
    `public/achievement-art/` → `/achievement-art/<id>.png`；守卫见
    `apps/web/tests/unit/achievements-catalog.test.ts` 与 `tests/contract/route-guard.test.ts`。
-12. **环境变量真源是 Infisical**（`apps/web/.env.local` 只是本机缓存）：
+12. **环境变量真源是 Infisical**（本机不保留 `apps/web/.env.local`）：
     - 项目 `token-usage`（生产）与 `token-usage-demo`（demo，独立库）各在环境 `prod`。
       **两个 project 的密钥永不可互换**，混用会污染真实用户数据。
     - 需要环境变量的命令一律前置 `infisical run --env prod --`，例如 `infisical run --env prod -- pnpm dev`、
@@ -131,7 +131,8 @@ workspace）。开源、可自部署；每个实例只写自己的 Supabase，�
     - `secrets-manager secrets create` 只写不存在的键（任一已存在则整体失败），改值用 `update`、
       加单键用 `set`；整文件 `--file` 上传前先摘掉 `VERCEL_OIDC_TOKEN`。
     - vault 只服务本机开发；Vercel 生产变量仍在 Vercel 侧维护，改 vault 不会自动上线。
-    - 注入值优先于 `.env.local`：`@next/env` 只在键不存在时才读文件，所以两条路径可共存，不要为此改代码。
+    - 密钥只靠注入，本机不保留 `.env.local`（删了才不会漂移）。需要 Vercel 侧变量时才 `vercel env pull`
+      生成一份——那是 Vercel 的值、不是 vault 的，用完可删；`@next/env` 只在键缺失时读文件，注入值仍优先。
     - **禁止**把密钥写进仓库、聊天、日志或 new commit；**禁止**用 `infisical export` 覆盖 `apps/web/.env.local`
       （会与 `vercel env pull` 抢同一个文件）。需要落盘时输出到另一个文件名。
     - **禁止**把 `~/.tokenusage/`（CLI 设备令牌与 tracker 运行时）纳入同步：那是每台机器自己的身份，
