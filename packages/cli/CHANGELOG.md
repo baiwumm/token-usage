@@ -6,6 +6,13 @@
 > 0.4.x 之前的条目为压缩摘要；细节与当时的验收记录见 `docs/cli-release.md`
 > 与 `docs/archive/`。
 
+## Unreleased
+
+- **勘误：`0.10.0` 条目里的 `doctor --context-health` 从未发布**。该诊断（`1cffd55`）在
+  0.10.0 发版前已随上下文诊断卡片一起被 `0031dcb` 移除，0.10.0 的发布提交里既没有
+  `context-health.js` 也没有对应参数，所以 0.10.0 的说明不必再提它。现在传这个参数会按
+  未知选项拒绝：`Error: Unknown option: --context-health`，退出码 2。
+
 ## 0.10.1
 
 2026-12-03。0.10.0 补丁：修 Pi 系列采集运行时报错。实装 0.10.0 的用户建议升级。
