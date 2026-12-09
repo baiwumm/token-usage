@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 
 const SVG_CONTENT_TYPE = "image/svg+xml; charset=utf-8";
 const SVG_SUCCESS_CACHE =
-  "public, max-age=300, s-maxage=600, stale-while-revalidate=1800";
+  "public, max-age=300, s-maxage=1800, stale-while-revalidate=600";
 
 function svgResponse(svg: string, cacheControl: string): NextResponse {
   return new NextResponse(svg, {

@@ -72,7 +72,10 @@ HTML、JSON）永不包含 session 明细、提示词、正文、绝对路径、
 ### §2.2 响应
 
 - 成功：`200`，`Content-Type: image/svg+xml; charset=utf-8`，
-  `Cache-Control: public, max-age=300, s-maxage=600, stale-while-revalidate=1800`
+  `Cache-Control: public, max-age=300, s-maxage=1800, stale-while-revalidate=600`
+- Vercel 会消费 `s-maxage` 与 `stale-while-revalidate` 并从响应头剥离；浏览器实际看到
+  `max-age=300`，CDN 新鲜窗口 30 分钟、过期后最多再借旧图 10 分钟（2026-12-09 调整：
+  原 `s-maxage=600` 冷启动重算过慢；最坏吊销延迟仍为约 40 分钟，与调整前相同）
 - 业务降级（§2.3）：`200` 兜底 SVG + `Cache-Control: no-store` —— 徽章在 README
   里永远不呈现为破图
 - 方法守卫：`POST`/`PUT`/`DELETE` → `405` JSON `{error:"Method not allowed"}`；
@@ -748,7 +751,8 @@ export interface RenderOptions { style: BadgeStyle; theme: BadgeTheme }
 ## §8 缓存与滥用面
 
 - 成功响应按 §2.2 缓存；GitHub camo 尊重 Cache-Control（shields.io 同款打法）。吊销 / 删除
-  之后的旧图最多按 CDN 窗口（`s-maxage=600` + `stale-while-revalidate=1800`）滞后消失
+  之后的旧图最多按 CDN 窗口（`s-maxage=1800` + `stale-while-revalidate=600`，合计约
+  40 分钟）滞后消失
 - 单飞加载防击穿：badge 自有缓存键 `(user_id, scope, project, range)`——徽章行内值与查询串
   最终都归一到这四个维度，style/theme 只影响渲染不进缓存键；配置变更调用
   `invalidateBadgeData(userId)`

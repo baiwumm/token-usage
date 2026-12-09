@@ -77,7 +77,7 @@ const BADGE_URL = "http://localhost/api/badge";
 const DATA_URL = "http://localhost/api/badge/data";
 const APP_URL = "http://localhost/api/app/badge";
 const SVG_SUCCESS_CACHE =
-  "public, max-age=300, s-maxage=600, stale-while-revalidate=1800";
+  "public, max-age=300, s-maxage=1800, stale-while-revalidate=600";
 const JSON_SUCCESS_CACHE =
   "public, max-age=300, s-maxage=600, stale-while-revalidate=1800";
 
