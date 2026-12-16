@@ -486,6 +486,13 @@ async function parseRolloutIncremental({
     }
     return acodeEventDedup;
   };
+  let joycodeEventDedup = null;
+  const getJoycodeEventDedup = () => {
+    if (!joycodeEventDedup) {
+      joycodeEventDedup = createRolloutEventDedup({ cursorKey: "joycodeHashes" });
+    }
+    return joycodeEventDedup;
+  };
   let cursorSessionPaths = null;
   if (syncDiagnostics) {
     const codexParseCandidates = (Array.isArray(rolloutFiles) ? rolloutFiles : []).reduce((count, entry) => {
@@ -588,7 +595,7 @@ async function parseRolloutIncremental({
     const prevOffset = sameInode ? prev.offset || 0 : 0;
     const truncated = sameInode && prevOffset > st.size;
     const rebuildingCodexBaseline = Boolean(
-      (fileSource === DEFAULT_SOURCE || fileSource === "acode") &&
+      (fileSource === DEFAULT_SOURCE || fileSource === "acode" || fileSource === "joycode") &&
       sameInode &&
       !truncated &&
       prevOffset > 0 &&
@@ -625,7 +632,7 @@ async function parseRolloutIncremental({
       && prevOffset !== st.size;
 
     const codexProjectFastPath =
-      projectEnabled && (fileSource === DEFAULT_SOURCE || fileSource === "acode");
+      projectEnabled && (fileSource === DEFAULT_SOURCE || fileSource === "acode" || fileSource === "joycode");
     const projectOffset = sameInode && !truncated ? Number(prev.projectOffset || 0) : 0;
     const projectUpToDate =
       codexProjectFastPath &&
@@ -680,7 +687,9 @@ async function parseRolloutIncremental({
       ? codexEventDedup
       : fileSource === "acode"
         ? getAcodeEventDedup()
-        : null;
+        : fileSource === "joycode"
+          ? getJoycodeEventDedup()
+          : null;
     const codexEventTracker = rolloutEventDedup
       ? (compressedSnapshotRescan
           || needsHistoricalRolloutDedup({
@@ -810,6 +819,7 @@ async function parseRolloutIncremental({
     : 0;
   codexEventDedup.persist();
   acodeEventDedup?.persist();
+  joycodeEventDedup?.persist();
   if (syncDiagnostics) {
     syncDiagnostics.codex_hash_count = codexEventDedup.size();
   }
@@ -2643,8 +2653,9 @@ async function parseRolloutRecords({
   let eventsAggregated = 0;
   let scannedEndOffset = startOffset;
   let committedEndOffset = startOffset;
-  // Compaction records (issue #652, rules in codex-usage-record.js). Codex only.
-  const usageRecordState = source === DEFAULT_SOURCE && compactionResponseIds
+  // Compaction records (issue #652, rules in codex-usage-record.js). Codex and
+  // JoyCode (Codex-compatible rollout writer).
+  const usageRecordState = (source === DEFAULT_SOURCE || source === "joycode") && compactionResponseIds
     ? createUsageRecordState(previousUsageRecordState)
     : null;
 
@@ -2854,7 +2865,7 @@ async function parseRolloutRecords({
     if (!delta || isAllZeroUsage(delta)) continue;
     delta.conversation_count = 1;
 
-    // Forked Codex and Acode rollouts replay the parent session's entire token history
+    // Forked Codex, Acode and JoyCode rollouts replay the parent session's entire token history
     // into the child file the moment the fork is created. The date guard below
     // (current_date < rolloutDate) catches cross-day forks, but same-day forks
     // share the parent's current_date and slip through it. The replay is written
@@ -2874,7 +2885,7 @@ async function parseRolloutRecords({
     let forkedReplaySkip = false;
     if (
       isForkedRollout &&
-      (source === DEFAULT_SOURCE || source === "acode") &&
+      (source === DEFAULT_SOURCE || source === "acode" || source === "joycode") &&
       replayPrefixActive
     ) {
       const tokenMs = Date.parse(tokenTimestamp);
@@ -2918,12 +2929,12 @@ async function parseRolloutRecords({
     // are still counted. Key = sessionUUID:eventTimestamp (both stable across the
     // rewrite and across a sessions/ -> archived_sessions/ move).
     //
-    // Apply event deduplication only to Codex and Acode. Every Code and other sources
+    // Apply event deduplication only to Codex, Acode and JoyCode. Every Code and other sources
     // reread events to realign models.
     const codexEvents = typeof seenCodexEvents === "function"
       ? seenCodexEvents()
       : seenCodexEvents;
-    if (codexEvents && (source === "codex" || source === "acode")) {
+    if (codexEvents && (source === "codex" || source === "acode" || source === "joycode")) {
       const dedupKey = `${sessionId || filePath}:${tokenTimestamp}`;
       if (codexEvents.has(dedupKey)) continue;
       codexEvents.add(dedupKey);

@@ -105,6 +105,31 @@ test("loomy deepseek-v4.1-flash-1017 resolves via curated fuzzy", () => {
 // which has no entry either, so the row stays deliberately unpriced and the
 // doctor surfaces it via the pricing.coverage warn (same discipline as
 // freebuff's unknown model).
+// JoyCode desktop reports Codex-style usage where reasoning is already inside
+// output_tokens. The model id carries JoyCode's `-agent` suffix; the curated
+// fuzzy rule for the deepseek-v4.1-flash family still prices it. Reasoning
+// must not be billed a second time.
+test("joycode reasoning stays inside output and deepseek agent id resolves via curated fuzzy", () => {
+  const info = getModelPricingInfo("DeepSeek-V4.1-Flash-1017-agent", { source: "joycode" });
+  assert.equal(info.status, "priced");
+  assert.equal(info.source, "curated:fuzzy");
+  assert.deepEqual(
+    { input: info.input, output: info.output, cache_read: info.cache_read },
+    { input: 0.3, output: 1.2, cache_read: 0.006 },
+  );
+  const base = {
+    source: "joycode",
+    model: "DeepSeek-V4.1-Flash-1017-agent",
+    input_tokens: 1000,
+    cached_input_tokens: 0,
+    cache_creation_input_tokens: 0,
+    output_tokens: 100,
+  };
+  const withReasoning = computeRowCost({ ...base, reasoning_output_tokens: 80 });
+  const withoutReasoning = computeRowCost({ ...base, reasoning_output_tokens: 0 });
+  assert.ok(Math.abs(withReasoning - withoutReasoning) < 1e-12);
+});
+
 test("scix dsflash-high stays unpriced for the coverage warn", () => {
   const info = getModelPricingInfo("dsflash-high", { source: "scix" });
   assert.equal(info.status, "unpriced");

@@ -400,6 +400,7 @@ const AUTO_SYNC_SOURCE_ALIASES = new Map([
   ["everycode", "every-code"],
   ["kilo", "kilo-cli"],
   ["kilo-code", "kilocode"],
+  ["joycode-desktop", "joycode"],
   ["kimi_code", "kimi-code"],
   ["loomy-desktop", "loomy"],
   ["phanthycode", "phanthy-code"],
@@ -431,6 +432,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "goose",
   "grok",
   "hermes",
+  "joycode",
   "kilo-cli",
   "kilocode",
   "kiro",
@@ -473,6 +475,7 @@ const BACKGROUND_AUTO_SYNC_SOURCES = new Set([
   "acode",
   "codex",
   "every-code",
+  "joycode",
   "muse",
   "reasonix",
 ]);
@@ -1124,6 +1127,45 @@ async function cmdSync(argv, context = {}) {
           sources.push({
             source: "acode",
             sessionsDir: path.join(acodePaths.wsl, "archived_sessions"),
+            deep: true,
+          });
+        }
+      }
+    }
+    if (sourceAllowed("joycode")) {
+      // JoyCode desktop/CLI writes Codex-compatible rollouts under ~/.joycode.
+      const joycodeNativeValue =
+        process.env.TOKENUSAGE_JOYCODE_HOME || path.join(home, ".joycode");
+      const joycodePaths = resolveInstallPaths({
+        nativeValue: joycodeNativeValue,
+        wslDir: ".joycode",
+        requireAnyChild: ["sessions", "archived_sessions"],
+        union: true,
+      });
+      if (joycodePaths.native) {
+        sources.push({
+          source: "joycode",
+          sessionsDir: path.join(joycodePaths.native, "sessions"),
+          inventoryCacheKey: "joycodeDayInventoryCache",
+        });
+        if (!isBackgroundLightweightSync) {
+          sources.push({
+            source: "joycode",
+            sessionsDir: path.join(joycodePaths.native, "archived_sessions"),
+            deep: true,
+          });
+        }
+      }
+      if (joycodePaths.wsl) {
+        sources.push({
+          source: "joycode",
+          sessionsDir: path.join(joycodePaths.wsl, "sessions"),
+          inventoryCacheKey: "joycodeDayInventoryCache",
+        });
+        if (!isBackgroundLightweightSync) {
+          sources.push({
+            source: "joycode",
+            sessionsDir: path.join(joycodePaths.wsl, "archived_sessions"),
             deep: true,
           });
         }

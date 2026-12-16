@@ -37,6 +37,9 @@ const CANONICAL_RULES: Array<[test: string, id: string]> = [
   // alias table).
   ["bohrium", "scix"],
   ["scix", "scix"],
+  // JoyCode desktop (Codex-compatible rollout format).
+  ["joycode-desktop", "joycode"],
+  ["joycode", "joycode"],
   ["amp", "amp"],
   ["warp", "warp"],
   ["step-code", "stepcode"],
@@ -84,6 +87,7 @@ const SOURCE_LABELS: Record<string, string> = {
   "phanthy-code": "Phanthy Code",
   loomy: "Loomy",
   scix: "Scix",
+  joycode: "JoyCode",
   amp: "Amp",
   warp: "Warp Agent",
   stepcode: "StepCode",
@@ -145,6 +149,7 @@ const SOURCE_LOGOS: Record<string, string> = {
   "phanthy-code": "phanthy-code.png",
   loomy: "loomy.png",
   scix: "scix.png",
+  joycode: "joycode.png",
   amp: "amp.svg",
   warp: "warp.svg",
   kiro: "kiro.svg",

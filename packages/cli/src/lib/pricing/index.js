@@ -359,6 +359,7 @@ function computeRowCost(row) {
   const reasoningIncludedInOutput =
     row.source === "codex" ||
     row.source === "acode" ||
+    row.source === "joycode" ||
     row.source === "every-code" ||
     row.source === "omo" ||
     row.source === "stepcode" ||

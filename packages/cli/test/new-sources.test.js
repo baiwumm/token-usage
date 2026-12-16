@@ -22,6 +22,8 @@ const {
   warpUsageToTotals,
   resolveStepCodeSessionFiles,
   parseStepCodeIncremental,
+  parseRolloutIncremental,
+  listRolloutFiles,
 } = require("../src/lib/rollout");
 const {
   discoverSessionFiles,
@@ -634,6 +636,121 @@ test("new source resolvers never treat a directory as the database file", async 
       resolveLoomyNativeDbPath({ home: dir, env: { TOKENUSAGE_LOOMY_HOME: direct } }),
       direct,
     );
+  });
+});
+
+test("JoyCode reads Codex-compatible rollouts, splits cached input, and stays idempotent", async () => {
+  await withTempDir(async (dir) => {
+    const sessionsDir = path.join(dir, ".joycode", "sessions");
+    const dayDir = path.join(sessionsDir, "2026", "12", "16");
+    fs.mkdirSync(dayDir, { recursive: true });
+    const filePath = path.join(
+      dayDir,
+      "rollout-2026-12-16T11-09-20-01a27cd3-6e40-7d73-b1d5-01ab21bf5ed4.jsonl",
+    );
+    const ts1 = "2026-12-16T03:09:24.674Z";
+    const ts2 = "2026-12-16T03:10:24.674Z";
+    const usage1 = {
+      input_tokens: 1000,
+      cached_input_tokens: 200,
+      cache_write_input_tokens: 0,
+      output_tokens: 50,
+      reasoning_output_tokens: 20,
+      total_tokens: 1050,
+    };
+    const usage2 = {
+      input_tokens: 1500,
+      cached_input_tokens: 1200,
+      cache_write_input_tokens: 0,
+      output_tokens: 80,
+      reasoning_output_tokens: 30,
+      total_tokens: 1580,
+    };
+    const total2 = {
+      input_tokens: 2500,
+      cached_input_tokens: 1400,
+      cache_write_input_tokens: 0,
+      output_tokens: 130,
+      reasoning_output_tokens: 50,
+      total_tokens: 2630,
+    };
+    const lines = [
+      {
+        timestamp: "2026-12-16T03:09:21.221Z",
+        type: "session_meta",
+        payload: {
+          session_id: "01a27cd3-6e40-7d73-b1d5-01ab21bf5ed4",
+          id: "01a27cd3-6e40-7d73-b1d5-01ab21bf5ed4",
+          cwd: "E:\\personal-project\\token-usage",
+          originator: "joycode-desktop",
+          cli_version: "0.162.1",
+          model_provider: "jdcloud",
+        },
+      },
+      {
+        timestamp: "2026-12-16T03:09:21.297Z",
+        type: "turn_context",
+        payload: {
+          turn_id: "turn-1",
+          cwd: "E:\\personal-project\\token-usage",
+          model: "DeepSeek-V4.1-Flash-1017-agent",
+        },
+      },
+      {
+        timestamp: ts1,
+        type: "token_usage_record",
+        payload: { response_id: "resp-1", usage: usage1 },
+      },
+      {
+        timestamp: "2026-12-16T03:09:25.302Z",
+        type: "event_msg",
+        payload: { type: "token_count", info: { total_token_usage: usage1, last_token_usage: usage1 } },
+      },
+      {
+        timestamp: ts2,
+        type: "token_usage_record",
+        payload: { response_id: "resp-2", usage: usage2 },
+      },
+      {
+        timestamp: "2026-12-16T03:10:25.302Z",
+        type: "event_msg",
+        payload: { type: "token_count", info: { total_token_usage: total2, last_token_usage: usage2 } },
+      },
+    ];
+    fs.writeFileSync(filePath, `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
+
+    const discovered = await listRolloutFiles(sessionsDir);
+    assert.deepEqual(discovered, [filePath]);
+
+    const queuePath = path.join(dir, "queue.jsonl");
+    const cursors = {};
+    const firstPass = await parseRolloutIncremental({
+      rolloutFiles: [{ path: filePath, source: "joycode" }],
+      cursors,
+      queuePath,
+      source: "joycode",
+    });
+    const secondPass = await parseRolloutIncremental({
+      rolloutFiles: [{ path: filePath, source: "joycode" }],
+      cursors,
+      queuePath,
+      source: "joycode",
+    });
+    const rows = readQueue(queuePath).filter((row) => row.total_tokens > 0);
+
+    assert.equal(firstPass.eventsAggregated, 2);
+    assert.equal(secondPass.eventsAggregated, 0);
+    assert.equal(rows.length, 1);
+    const row = rows[0];
+    assert.equal(row.source, "joycode");
+    assert.equal(row.model, "DeepSeek-V4.1-Flash-1017-agent");
+    assert.equal(row.hour_start, "2026-12-16T03:00:00.000Z");
+    assert.equal(row.input_tokens, 1100);
+    assert.equal(row.cached_input_tokens, 1400);
+    assert.equal(row.output_tokens, 130);
+    assert.equal(row.reasoning_output_tokens, 50);
+    assert.equal(row.total_tokens, 2630);
+    assert.equal(row.conversation_count, 2);
   });
 });
 

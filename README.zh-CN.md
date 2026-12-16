@@ -175,8 +175,8 @@ prompt、助手正文、工具参数、命令输出、diff、会话标题与本�
 
 ### 支持哪些 AI 编码工具？
 
-53 个本地来源 + 3 个账户级来源（共 56 个），覆盖 Claude Code、Codex、Cursor、GitHub Copilot、
-Gemini、Qoder、Kiro、Zed、TRAE、Qwen Code、Qwen Work（千问办公）、Phanthy Code、Loomy、Scix（玻尔·科学空间）、Amp、Warp Agent、StepCode 等。权威清单以 `tokenusage sync --help` 为准；
+54 个本地来源 + 3 个账户级来源（共 57 个），覆盖 Claude Code、Codex、Cursor、GitHub Copilot、
+Gemini、Qoder、Kiro、Zed、TRAE、Qwen Code、Qwen Work（千问办公）、Phanthy Code、Loomy、Scix（玻尔·科学空间）、JoyCode、Amp、Warp Agent、StepCode 等。权威清单以 `tokenusage sync --help` 为准；
 未使用的工具不会被扫描。
 
 ### 需要改造工具或挂代理吗？

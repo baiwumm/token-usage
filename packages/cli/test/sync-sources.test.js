@@ -65,6 +65,14 @@ test("scix and its Bohrium branding alias resolve to scix", () => {
   assert.match(formatSyncSourceList(), /\bscix\b/);
 });
 
+test("joycode and its desktop alias resolve to joycode", () => {
+  assert.equal(normalizeSyncSource("joycode"), "joycode");
+  assert.equal(normalizeSyncSource("joycode-desktop"), "joycode");
+  assert.equal(parseSyncSourceArg("joycode-desktop"), "joycode");
+  assert.equal(resolveManualSourceScope({ source: "joycode" }), "joycode");
+  assert.match(formatSyncSourceList(), /\bjoycode\b/);
+});
+
 test("unknown ids still fail loudly instead of degrading to a full scan", () => {
   assert.equal(normalizeSyncSource("totally-unknown-cli"), null);
   assert.throws(() => parseSyncSourceArg("totally-unknown-cli"), /Unknown --source value/);

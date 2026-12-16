@@ -840,6 +840,15 @@ async function cmdStatus(argv = []) {
   const acodeActive = formatResolvedPaths(acodePaths, ["sessions", "archived_sessions"]);
   const acodeInstalled = acodeActive.length > 0;
 
+  const joycodePaths = resolveInstallPaths({
+    nativeValue: process.env.TOKENUSAGE_JOYCODE_HOME || path.join(home, ".joycode"),
+    wslDir: ".joycode",
+    requireAnyChild: ["sessions", "archived_sessions"],
+    union: true,
+  });
+  const joycodeActive = formatResolvedPaths(joycodePaths, ["sessions", "archived_sessions"]);
+  const joycodeInstalled = joycodeActive.length > 0;
+
   // Kimi (passive sessions scan)
   const kimiPaths = resolveInstallPaths({
     nativeValue: path.join(home, ".kimi"),
@@ -1213,6 +1222,9 @@ async function cmdStatus(argv = []) {
         acode: acodeInstalled
           ? { installed: true, detail: acodeActive.join(" | ") }
           : { installed: false },
+        joycode: joycodeInstalled
+          ? { installed: true, detail: joycodeActive.join(" | ") }
+          : { installed: false },
         kimi_code: kimiInstalled || kimiCodeInstalled
           ? { installed: true, files: kimiWireFiles.length + kimiCodeWireFiles.length }
           : { installed: false },
@@ -1571,6 +1583,9 @@ async function cmdStatus(argv = []) {
       codexRecordOnlyWarning ? `- ⚠ ${codexRecordOnlyWarning}` : null,
       acodeInstalled
         ? `- AStudio: sessions found (${acodeActive.join(" | ")})`
+        : null,
+      joycodeInstalled
+        ? `- JoyCode: sessions found (${joycodeActive.join(" | ")})`
         : null,
       kilocodeInstalled
         ? `- Kilo Code (VS Code extension): passive reader (${kilocodeTaskFiles.length} task${kilocodeTaskFiles.length !== 1 ? "s" : ""} across ${new Set(kilocodeTaskFiles.map((t) => t.ide)).size} IDE${new Set(kilocodeTaskFiles.map((t) => t.ide)).size !== 1 ? "s" : ""})`
