@@ -121,6 +121,9 @@ const {
   resolveGrokBuildSessions,
   resolveHermesPath,
   resolveHermesDbPath,
+  resolveQwenSessionFiles,
+  resolveAmpThreadFiles,
+  resolveWarpDbPaths,
   resolveCopilotSessionStorePaths,
   describeCopilotSessionStoreDb,
   resolveCopilotAppDbPath,
@@ -137,7 +140,7 @@ const {
 } = require("../lib/trae-cn-config");
 const wsl = require("../lib/wsl-probe");
 const { getWslMode, isInvalidWslMode, shouldProbeWsl, discoverWslHome } = wsl;
-const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath } = require("../lib/install-resolver");
+const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath } = require("../lib/install-resolver");
 const {
   describeScanRootOrigin,
   describeScanRootState,
@@ -720,6 +723,31 @@ async function cmdStatus(argv = []) {
   });
   const opencodeDbActive = formatResolvedPaths(opencodeDbPaths, "opencode.db");
   const opencodeInstalled = opencodeStorageActive.length > 0 || opencodeDbActive.length > 0;
+
+  // Qwen Code — passive scan of ~/.qwen/projects/**/chats/*.jsonl.
+  const qwenFiles = await resolveQwenSessionFiles(process.env).catch(() => []);
+  const qwenInstalled = qwenFiles.length > 0;
+
+  // Amp — passive reader of ~/.local/share/amp/threads/**/*.json.
+  const ampFiles = await resolveAmpThreadFiles(process.env).catch(() => []);
+  const ampInstalled = ampFiles.length > 0;
+
+  // Warp Agent — passive reader of warp.sqlite.
+  const warpDbPaths = resolveWarpDbPaths(process.env);
+  const warpInstalled = warpDbPaths.length > 0;
+  const warpDbPath = warpDbPaths.join(" | ");
+
+  // Qwen Work CN — OpenCode-fork SQLite DB (bundled harness runtime).
+  const qwenWorkNativeValue = resolveQwenWorkNativeDbPath({ home });
+  const qwenWorkActive = formatResolvedPaths(resolveInstallPaths({ nativeValue: qwenWorkNativeValue }));
+  const qwenWorkInstalled = qwenWorkActive.length > 0;
+  const qwenWorkDbPath = qwenWorkActive.join(" | ");
+
+  // Phanthy Code — OpenCode-fork SQLite DB (~/.local/share/phanthy-codeo/opencode.db).
+  const phanthyCodeNativeValue = resolvePhanthyCodeNativeDbPath({ home });
+  const phanthyCodeActive = formatResolvedPaths(resolveInstallPaths({ nativeValue: phanthyCodeNativeValue }));
+  const phanthyCodeInstalled = phanthyCodeActive.length > 0;
+  const phanthyCodeDbPath = phanthyCodeActive.join(" | ");
 
   // Every Code (passive sessions scan)
   const codePaths = resolveInstallPaths({
@@ -1315,6 +1343,21 @@ async function cmdStatus(argv = []) {
               usage_opt_in: traeCnUsageOptIn,
             }
           : { installed: false },
+        qwen: qwenInstalled
+          ? { installed: true, files: qwenFiles.length }
+          : { installed: false },
+        amp: ampInstalled
+          ? { installed: true, files: ampFiles.length }
+          : { installed: false },
+        warp: warpInstalled
+          ? { installed: true, detail: warpDbPath }
+          : { installed: false },
+        qwenwork: qwenWorkInstalled
+          ? { installed: true, detail: qwenWorkDbPath }
+          : { installed: false },
+        "phanthy-code": phanthyCodeInstalled
+          ? { installed: true, detail: phanthyCodeDbPath }
+          : { installed: false },
         grok_build: grokInstalled
           ? {
               installed: true,
@@ -1468,6 +1511,21 @@ async function cmdStatus(argv = []) {
         : null,
       opencodeInstalled
         ? `- OpenCode: passive reader (storage: ${opencodeStorageActive.join(" | ") || "not found"}, DB: ${opencodeDbActive.join(" | ") || "not found"})`
+        : null,
+      qwenInstalled
+        ? `- Qwen Code: passive reader (${qwenFiles.length} session jsonl file${qwenFiles.length !== 1 ? "s" : ""} found)`
+        : null,
+      ampInstalled
+        ? `- Amp: passive reader (${ampFiles.length} thread file${ampFiles.length !== 1 ? "s" : ""} found)`
+        : null,
+      warpInstalled
+        ? `- Warp Agent: passive reader (${warpDbPath})`
+        : null,
+      qwenWorkInstalled
+        ? `- Qwen Work: passive reader (${qwenWorkDbPath})`
+        : null,
+      phanthyCodeInstalled
+        ? `- Phanthy Code: passive reader (${phanthyCodeDbPath})`
         : null,
       codeInstalled
         ? `- Every Code: sessions found (${codeActive.join(" | ")})`
