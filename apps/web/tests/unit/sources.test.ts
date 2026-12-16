@@ -25,16 +25,20 @@ describe("canonicalSource", () => {
     expect(canonicalSource("astudio")).toBe("acode");
   });
 
-  it("folds MiniMax source ids onto the minimax id", () => {
-    expect(canonicalSource("minimax-code")).toBe("minimax");
+  it("keeps MiniMax Code separate from the MiniMax model vendor id", () => {
+    expect(canonicalSource("minimax-code")).toBe("minimax-code");
     expect(canonicalSource("MiniMax")).toBe("minimax");
   });
 });
 
 describe("source logo and label", () => {
-  it("resolves the MiniMax mark and display label", () => {
-    expect(sourceLogoFile("minimax-code")).toBe("/brand-logos/minimax.svg");
-    expect(sourceDisplayLabel("minimax-code")).toBe("MiniMax");
+  it("resolves the MiniMax Code product mark and the MiniMax vendor mark", () => {
+    expect(sourceLogoFile("minimax-code")).toBe(
+      "/brand-logos/minimax-code.png",
+    );
+    expect(sourceDisplayLabel("minimax-code")).toBe("MiniMax Code");
+    expect(sourceLogoFile("minimax")).toBe("/brand-logos/minimax.svg");
+    expect(sourceDisplayLabel("minimax")).toBe("MiniMax");
   });
 
   it("resolves the Claude marks and the CLI-aligned AStudio label", () => {
@@ -54,7 +58,7 @@ describe("source logo and label", () => {
 
   it("resolves the Qwen, Amp, Warp and StepCode marks and labels", () => {
     expect(sourceDisplayLabel("qwen")).toBe("Qwen Code");
-    expect(sourceLogoFile("qwen")).toBe("/brand-logos/qwen.svg");
+    expect(sourceLogoFile("qwen")).toBe("/brand-logos/qwen-code.png");
     expect(canonicalSource("qwenwork")).toBe("qwenwork");
     expect(canonicalSource("qwen-work")).toBe("qwenwork");
     expect(sourceDisplayLabel("qwenwork")).toBe("Qwen Work");
@@ -80,10 +84,10 @@ describe("source logo and label", () => {
     expect(sourceDisplayLabel("amp")).toBe("Amp");
     expect(sourceLogoFile("amp")).toBe("/brand-logos/amp.svg");
     expect(sourceDisplayLabel("warp")).toBe("Warp Agent");
-    expect(sourceLogoFile("warp")).toBe("/brand-logos/warp.svg");
+    expect(sourceLogoFile("warp")).toBe("/brand-logos/warp.png");
     expect(canonicalSource("step-code")).toBe("stepcode");
     expect(sourceDisplayLabel("stepcode")).toBe("StepCode");
-    expect(sourceLogoFile("stepcode")).toBe("/brand-logos/stepfun.png");
+    expect(sourceLogoFile("stepcode")).toBe("/brand-logos/stepfun.svg");
   });
 
   it("labels sources that have no brand file instead of exposing the raw id", () => {
@@ -123,9 +127,9 @@ describe("modelLogoFile", () => {
   });
 
   it("resolves vendor-less SKUs through the route that serves them", () => {
-    expect(modelLogoFile("big-pickle")).toBe("/brand-logos/opencode.svg");
-    expect(modelLogoFile("union-alpha")).toBe("/brand-logos/opencode.svg");
-    expect(modelLogoFile("x-preview-f-free")).toBe("/brand-logos/opencode.svg");
+    expect(modelLogoFile("big-pickle")).toBe("/brand-logos/opencode.png");
+    expect(modelLogoFile("union-alpha")).toBe("/brand-logos/opencode.png");
+    expect(modelLogoFile("x-preview-f-free")).toBe("/brand-logos/opencode.png");
     expect(modelLogoFile("cline-free/deepseek-v4.1-flash")).toBe(
       "/brand-logos/cline.png",
     );
@@ -146,8 +150,8 @@ describe("modelLogoFile", () => {
 
 describe("darkLogoFile", () => {
   it("names the dark twin of every registered light file", () => {
-    expect(darkLogoFile("/brand-logos/stepfun.png")).toBe(
-      "/brand-logos/stepfun-dark.png",
+    expect(darkLogoFile("/brand-logos/stepfun.svg")).toBe(
+      "/brand-logos/stepfun-dark.svg",
     );
     expect(darkLogoFile("/brand-logos/codex.svg")).toBe(
       "/brand-logos/codex-dark.svg",

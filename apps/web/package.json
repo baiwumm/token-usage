@@ -29,14 +29,15 @@
 		"url": "https://github.com/baiwumm/token-usage/issues"
 	},
 	"scripts": {
-		"dev": "next dev",
-		"build": "next build",
+		"sync:brand-logos": "node ../../scripts/sync-brand-logos.mjs web",
+		"dev": "pnpm sync:brand-logos && next dev",
+		"build": "pnpm sync:brand-logos && next build",
 		"start": "next start",
 		"lint": "eslint . --max-warnings=0",
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"clean:.next": "node -e \"require('node:fs').rmSync('.next', { recursive: true, force: true })\"",
-		"verify": "pnpm clean:.next && pnpm lint && pnpm exec tsc --noEmit && pnpm test && pnpm build",
+		"verify": "pnpm sync:brand-logos && pnpm clean:.next && pnpm lint && pnpm exec tsc --noEmit && pnpm test && pnpm build",
 		"lint:fix": "eslint . --fix"
 	},
 	"dependencies": {

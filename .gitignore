@@ -54,6 +54,12 @@ bun.lockb
 # achievement asset pipeline scratch output
 scripts/admin/achievement-assets/.work/
 
+# brand logos: assets/brand-logos/ is the single canonical source, mirrored
+# into each consumer's public dir by scripts/sync-brand-logos.mjs at dev/build
+apps/web/public/brand-logos/
+apps/desktop/public/brand-logos/
+packages/monitor-ui/public/brand-logos/
+
 # desktop (tauri) build artifacts
 apps/desktop/dist/
 apps/desktop/src-tauri/target/

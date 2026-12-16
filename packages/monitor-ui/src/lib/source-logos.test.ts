@@ -15,7 +15,8 @@ describe("canonicalSource", () => {
     expect(canonicalSource("trae-cn")).toBe("trae");
     expect(canonicalSource("qoder-cn")).toBe("qoder");
     expect(canonicalSource("claude-code")).toBe("claude");
-    expect(canonicalSource("minimax-code")).toBe("minimax");
+    expect(canonicalSource("minimax-code")).toBe("minimax-code");
+    expect(canonicalSource("minimax")).toBe("minimax");
     expect(canonicalSource("workbuddy")).toBe("workbuddy");
     expect(canonicalSource("")).toBe("unknown");
   });
@@ -36,12 +37,19 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
     // 由 CI viewer smoke 断言真实 URL）。
     expect(sourceLogoFile("trae-cn")).toBe("/brand-logos/trae.svg");
     expect(sourceLogoFile("dsh")).toBe("/brand-logos/deepseek.svg");
+    expect(sourceDisplayLabel("minimax-code")).toBe("MiniMax Code");
+    expect(sourceLogoFile("minimax-code")).toBe(
+      "/brand-logos/minimax-code.png",
+    );
+    expect(modelLogoFile("MiniMax-M3.1-Flash")).toBe(
+      "/brand-logos/minimax.svg",
+    );
     expect(sourceLogoFile("mystery-cli")).toBe(null);
   });
 
   it("maps Qwen, Amp, Warp and StepCode to their marks", () => {
     expect(sourceDisplayLabel("qwen")).toBe("Qwen Code");
-    expect(sourceLogoFile("qwen")).toBe("/brand-logos/qwen.svg");
+    expect(sourceLogoFile("qwen")).toBe("/brand-logos/qwen-code.png");
     expect(canonicalSource("qwenwork")).toBe("qwenwork");
     expect(canonicalSource("qwen-work")).toBe("qwenwork");
     expect(sourceDisplayLabel("qwenwork")).toBe("Qwen Work");
@@ -67,10 +75,10 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
     expect(sourceDisplayLabel("amp")).toBe("Amp");
     expect(sourceLogoFile("amp")).toBe("/brand-logos/amp.svg");
     expect(sourceDisplayLabel("warp")).toBe("Warp Agent");
-    expect(sourceLogoFile("warp")).toBe("/brand-logos/warp.svg");
+    expect(sourceLogoFile("warp")).toBe("/brand-logos/warp.png");
     expect(canonicalSource("step-code")).toBe("stepcode");
     expect(sourceDisplayLabel("stepcode")).toBe("StepCode");
-    expect(sourceLogoFile("stepcode")).toBe("/brand-logos/stepfun.png");
+    expect(sourceLogoFile("stepcode")).toBe("/brand-logos/stepfun.svg");
   });
 
   it("only hands out dark twins that are registered", () => {
@@ -81,8 +89,8 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
     expect(darkLogoFile("./brand-logos/codex.svg")).toBe(
       "/brand-logos/codex-dark.svg",
     );
-    expect(darkLogoFile("/brand-logos/stepfun.png")).toBe(
-      "/brand-logos/stepfun-dark.png",
+    expect(darkLogoFile("/brand-logos/stepfun.svg")).toBe(
+      "/brand-logos/stepfun-dark.svg",
     );
     expect(darkLogoFile("/brand-logos/gemini.svg")).toBe(null);
     expect(darkLogoFile("/brand-logos/missing.svg")).toBe(null);

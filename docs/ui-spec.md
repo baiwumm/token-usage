@@ -175,10 +175,12 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
      该列），行首来源名与卡内行同一开关。数据取 `model-breakdown`，随设备筛选。
    - 两卡下方为积分消耗卡：逐来源列出上报了 credits 的积分用量与占比（仅积分制来源会携带；
      范围内无 credits 数据时整卡隐藏）——积分是独立维度，永不并入 Token、计费 Token 或成本口径。
-   - 来源 / 模型图标走 `components/source-icon.tsx`：`public/brand-logos/`（品牌商标，登记在根
+   - 来源 / 模型图标走 `components/source-icon.tsx`：品牌 Logo 唯一源在
+     `assets/brand-logos/`（构建前由 `scripts/sync-brand-logos.mjs` 同步到 `apps/web`、
+     `apps/desktop`、`packages/monitor-ui` 的 `public/brand-logos/`；品牌商标登记在根
      `THIRD_PARTY_NOTICES.md`）优先，source 全称映射 + 模型名前缀映射，仍无映射时回落到该行的
-     来源标（模型行传 `source` 属性），两者都无才退 deterministic 色块；新增品牌 = 放 logo 文件 +
-     在 `SOURCE_LOGOS` / `MODEL_PREFIX_LOGOS` 登记。暗色变体：深色主题下看不清的标放同扩展名的
+     来源标（模型行传 `source` 属性），两者都无才退 deterministic 色块；新增品牌 = 放 logo 文件
+     到 `assets/brand-logos/` + 在 `SOURCE_LOGOS` / `MODEL_PREFIX_LOGOS` 登记。暗色变体：深色主题下看不清的标放同扩展名的
      `<name>-dark.<ext>`，并把浅色文件名加进 `sources.ts` 的 `DARK_LOGO_FILES`（未登记的 `-dark`
      文件不生效）。
    - 名称 / Token / 占比 / 成本 / 积分这类明细表壳统一为
@@ -830,7 +832,7 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
   公开页那枚用 `ChartLineArrowUp` 图标（对齐 web 端公开页入口）；三枚按钮均以 `<Tooltip delay={0}>`
   包裹并带箭头，`placement="bottom"`；logo 为指向根路径 `/` 的普通链接（回到顶部由右下角
   回到顶部按钮承担）；无副标题、无文字 CTA、无章节锚点）→ Hero（真实数据快照计数器 + 364 格年热力图纹样，
-  热力图与左侧文案垂直居中，下方为 16 枚来源 logo 双行反向循环；左侧文案先点明跨设备、跨模型
+  热力图与左侧文案垂直居中，下方为 24 枚来源 logo 双行反向循环；左侧文案先点明跨设备、跨模型
   用量难看清的痛点；双栏下方通栏给 5 条短收益点（数据自主 / 多设备 / 无需改造 / 仅元数据 / 成本拆解），
   `lg` 五列、`sm` 两列，不堆卡片，再往下才是真实数据统计；双 CTA =「立即部署」滚动到自部署段 +
   「Deploy to Vercel」一键链接）→ 宣传片卡（16:9 封面 + 播放按钮，点击才加载

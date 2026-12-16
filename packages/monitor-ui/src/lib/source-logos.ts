@@ -50,6 +50,10 @@ const CANONICAL_RULES: Array<[test: string, id: string]> = [
   ["deepseek", "deepseek"],
   ["kilo-cli", "kilo"],
   ["kilocode", "kilo"],
+  // MiniMax Code desktop has its own product mark; MiniMax models keep the
+  // vendor mark (`minimax.svg`). Keep the specific rule before the generic
+  // minimax prefix.
+  ["minimax-code", "minimax-code"],
   ["minimax", "minimax"],
 ];
 
@@ -113,6 +117,7 @@ const SOURCE_LABELS: Record<string, string> = {
   unsloth: "Unsloth",
   zed: "Zed",
   minimax: "MiniMax",
+  "minimax-code": "MiniMax Code",
   freebuff: "Freebuff",
 };
 
@@ -123,7 +128,7 @@ const SOURCE_LOGOS: Record<string, string> = {
   claude: "claude-code.svg",
   "claude-science": "claude-code.svg",
   "workbuddy-ai": "workbuddy.svg",
-  opencode: "opencode.svg",
+  opencode: "opencode.png",
   cursor: "cursor.svg",
   trae: "trae.svg",
   qoder: "qoder.svg",
@@ -142,14 +147,14 @@ const SOURCE_LOGOS: Record<string, string> = {
   workbuddy: "workbuddy.svg",
   codebuddy: "codebuddy.svg",
   "command-code": "commandcode.svg",
-  qwen: "qwen.svg",
+  qwen: "qwen-code.png",
   qwenwork: "qwenwork.png",
   "phanthy-code": "phanthy-code.png",
   loomy: "loomy.png",
   scix: "scix.png",
   joycode: "joycode.png",
   amp: "amp.svg",
-  warp: "warp.svg",
+  warp: "warp.png",
   kiro: "kiro.svg",
   devin: "devin.svg",
   lmstudio: "lmstudio.svg",
@@ -159,11 +164,12 @@ const SOURCE_LOGOS: Record<string, string> = {
   kilo: "kilo.svg",
   acode: "acode.png",
   anythingllm: "anythingllm.svg",
-  unsloth: "unsloth.svg",
+  unsloth: "unsloth.png",
   zed: "zed.svg",
-  stepfun: "stepfun.png",
-  stepcode: "stepfun.png",
+  stepfun: "stepfun.svg",
+  stepcode: "stepfun.svg",
   minimax: "minimax.svg",
+  "minimax-code": "minimax-code.png",
   freebuff: "freebuff.png",
 };
 
@@ -183,10 +189,8 @@ const DARK_LOGO_FILES = new Set<string>([
   "devin.svg",
   "grok.svg",
   "hermes.svg",
-  "kiro.svg",
   "mimo.svg",
-  "qoder.svg",
-  "stepfun.png",
+  "stepfun.svg",
   "zcode.svg",
   "zed.svg",
 ]);
@@ -248,7 +252,7 @@ const MODEL_PREFIX_LOGOS: Array<[prefix: string, file: string]> = [
   ["gpt", "codex.svg"],
   ["composer", "cursor.svg"],
   ["claude", "claude-code.svg"],
-  ["step", "stepfun.png"],
+  ["step", "stepfun.svg"],
   ["minimax", "minimax.svg"],
   ["hy", "hunyuan.svg"], // Tencent Hunyuan: hy3, hy4-preview.
   ["nemotron", "nvidia.svg"],
@@ -257,9 +261,9 @@ const MODEL_PREFIX_LOGOS: Array<[prefix: string, file: string]> = [
   // Cline's own gateway routes carry the "cline-free/" prefix.
   ["cline-free/", "cline.png"],
   // OpenCode Zen stealth SKUs have no vendor of their own.
-  ["big-pickle", "opencode.svg"],
-  ["union-alpha", "opencode.svg"],
-  ["x-preview", "opencode.svg"],
+  ["big-pickle", "opencode.png"],
+  ["union-alpha", "opencode.png"],
+  ["x-preview", "opencode.png"],
   // dsh route behind a renamed MiniMax M3.1 Flash.
   ["space-bunny", "minimax.svg"],
   ["doubao", "volcano-ark.svg"],

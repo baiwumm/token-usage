@@ -1,12 +1,13 @@
 # scripts/
 
-运维与资产生成脚本。**不参与 `pnpm verify`**（web / cli / landing / desktop 的构建与测试都不依赖这里）。
+运维与资产生成脚本。默认**不参与 `pnpm verify`**；唯一例外是 `sync-brand-logos.mjs`，web / desktop / monitor-ui 的 dev/build/verify 会调用它同步品牌 Logo。
 每个文件只承担一件事，一次性脚本用完即删或移入 `archive/`。
 
 ## 活脚本（还会被用到）
 
 | 路径 | 用途 | 何时用 |
 |---|---|---|
+| `sync-brand-logos.mjs` | 把 `assets/brand-logos/`（唯一源）镜像到 `apps/web`、`apps/desktop`、`packages/monitor-ui` 的 `public/brand-logos/`（生成目录不入库；`pnpm sync:brand-logos` 可手动全量同步） | 改完 Logo 后、各 app dev/build/verify 自动调用 |
 | `admin/check-env.mjs` | 环境变量自检：按 `apps/web/.env.example` 的必需键检查注入结果，只打印键名与 set/MISSING（`pnpm secrets:check`） | 新机器接入 vault 后；密钥缺项报错时 |
 | `admin/create-user.cjs` | 管理员建号：邀请邮件模式或「直接建号 + 临时密码」模式 | 新部署或加人，见 `docs/invite-flow.md` |
 | `admin/achievements-calibrate.mjs` | 只读校准：用真实实例全历史算出 20 条成就的当前值与命中分布 | 调成就阈值前，见 `docs/achievements-plan.md` §4 |

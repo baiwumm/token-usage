@@ -28,13 +28,14 @@
 		"url": "https://github.com/baiwumm/token-usage/issues"
 	},
 	"scripts": {
-		"dev": "vite",
-		"build": "vite build",
+		"sync:brand-logos": "node ../../scripts/sync-brand-logos.mjs desktop",
+		"dev": "pnpm sync:brand-logos && vite",
+		"build": "pnpm sync:brand-logos && vite build",
 		"preview": "vite preview",
 		"lint": "eslint . --max-warnings=0",
 		"test": "vitest run",
 		"tauri": "tauri",
-		"verify": "pnpm lint && pnpm exec tsc --noEmit && pnpm test && pnpm build",
+		"verify": "pnpm sync:brand-logos && pnpm lint && pnpm exec tsc --noEmit && pnpm test && pnpm build",
 		"lint:fix": "eslint . --fix"
 	},
 	"dependencies": {

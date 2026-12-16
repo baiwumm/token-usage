@@ -1,9 +1,10 @@
 {
 	"installCommand": "pnpm install --frozen-lockfile",
+	"buildCommand": "pnpm sync:brand-logos && next build",
 	"git": {
 		"deploymentEnabled": {
 			"preview": false
 		}
 	},
-	"ignoreCommand": "git cat-file -e \"${VERCEL_GIT_PREVIOUS_SHA:-HEAD^}\" 2>/dev/null || exit 1; git diff --quiet \"${VERCEL_GIT_PREVIOUS_SHA:-HEAD^}\" HEAD -- . ../../pnpm-lock.yaml ../../pnpm-workspace.yaml ../../package.json ../../.npmrc"
+	"ignoreCommand": "git cat-file -e \"${VERCEL_GIT_PREVIOUS_SHA:-HEAD^}\" 2>/dev/null || exit 1; git diff --quiet \"${VERCEL_GIT_PREVIOUS_SHA:-HEAD^}\" HEAD -- . ../../assets/brand-logos ../../pnpm-lock.yaml ../../pnpm-workspace.yaml ../../package.json ../../.npmrc"
 }

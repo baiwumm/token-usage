@@ -242,7 +242,7 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
   首屏不加载该文件；README 里内嵌的同一条片子是 GitHub user-attachments 副本，换片时两处一起换。
 - `public/video/token-usage-promo-cover.webp`：宣传片封面（1920×1080，WebP quality 80，约 68KB），
   由 `.video-work/token-usage-film/covers/cover-16x9.png` 压缩，供首页视频卡使用。
-- `public/brand-logos/`、`public/achievement-art/`：从 apps/web public 复制的
-  子集，更新时两边同步。
+- `public/brand-logos/`、`public/achievement-art/`：从 `assets/brand-logos/` 与 apps/web public
+  选用的子集，更新时从唯一源同步。
 - `public/beian/icp.png` / `public/beian/police.png`：页脚备案图标（14px 展示），
   取自操作者站点通用素材；换号时只改 `src/lib/copy.ts` 的 `footer.beian` 文案。
