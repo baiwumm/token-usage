@@ -734,8 +734,12 @@ async function cmdStatus(argv = []) {
   const ampFiles = await resolveAmpThreadFiles(process.env).catch(() => []);
   const ampInstalled = ampFiles.length > 0;
 
-  // Warp Agent — passive reader of warp.sqlite.
-  const warpDbPaths = resolveWarpDbPaths(process.env);
+  // Warp Agent — passive reader of warp.sqlite. An explicit WARP_DB_PATH is
+  // returned by the resolver without an existence check, so filter here or a
+  // stale env var would report installed:true for a missing file.
+  const warpDbPaths = resolveWarpDbPaths(process.env).filter((p) => {
+    try { return fssync.existsSync(p); } catch (_e) { return false; }
+  });
   const warpInstalled = warpDbPaths.length > 0;
   const warpDbPath = warpDbPaths.join(" | ");
 

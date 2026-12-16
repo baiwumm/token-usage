@@ -112,6 +112,22 @@ function resolveMimoNativeDbPath({
   return candidates.find((p) => existsSync(p)) || candidates[0];
 }
 
+// An env override may point at the data directory itself or directly at the
+// DB file. Only a regular file counts as the DB: an existing directory whose
+// DB file has not been created yet must not be mistaken for the database
+// (status would report installed:true and sync would try to open a directory).
+function resolveNativeDbCandidate(root, fileName, { isOverride = false, existsSync, statSync }) {
+  let rootExists = false;
+  try { rootExists = Boolean(existsSync(root)); } catch (_e) { /* treat as missing */ }
+  if (rootExists) {
+    try { if (statSync(root).isFile()) return root; } catch (_e) { /* fall through */ }
+  } else if (isOverride && path.extname(root).toLowerCase() === path.extname(fileName).toLowerCase()) {
+    // A missing override that already names the DB file stays a file path.
+    return root;
+  }
+  return path.join(root, fileName);
+}
+
 // Qwen Work CN (千问办公 desktop) is an OpenCode fork. Its bundled harness
 // runtime keeps the OpenCode SQLite database under
 // ~/.qwenworkcn/.harness/flash-cli/qwenwork/qwenwork.db. The env override
@@ -123,12 +139,12 @@ function resolveQwenWorkNativeDbPath({
   deps = {},
 } = {}) {
   const existsSync = deps.existsSync || fssync.existsSync;
+  const statSync = deps.statSync || fssync.statSync;
   const override = typeof env.TOKENUSAGE_QWENWORK_HOME === "string" ? env.TOKENUSAGE_QWENWORK_HOME.trim() : "";
   const root = override
     ? path.resolve(override)
     : path.join(home, ".qwenworkcn", ".harness", "flash-cli", "qwenwork");
-  const candidates = [path.join(root, "qwenwork.db"), root];
-  return candidates.find((p) => existsSync(p)) || candidates[0];
+  return resolveNativeDbCandidate(root, "qwenwork.db", { isOverride: Boolean(override), existsSync, statSync });
 }
 
 // Phanthy Code ships an OpenCode-fork kernel (`phanthy-codeo`) whose SQLite
@@ -141,12 +157,12 @@ function resolvePhanthyCodeNativeDbPath({
   deps = {},
 } = {}) {
   const existsSync = deps.existsSync || fssync.existsSync;
+  const statSync = deps.statSync || fssync.statSync;
   const override = typeof env.TOKENUSAGE_PHANTHY_CODE_HOME === "string" ? env.TOKENUSAGE_PHANTHY_CODE_HOME.trim() : "";
   const root = override
     ? path.resolve(override)
     : path.join(home, ".local", "share", "phanthy-codeo");
-  const candidates = [path.join(root, "opencode.db"), root];
-  return candidates.find((p) => existsSync(p)) || candidates[0];
+  return resolveNativeDbCandidate(root, "opencode.db", { isOverride: Boolean(override), existsSync, statSync });
 }
 
 function hasAnyChild(p, children, existsSync) {
@@ -200,6 +216,7 @@ function ensureFlatCursor(cursors, providerName, env, preferredKey) {
 
 module.exports = {
   resolveInstallPaths,
+  resolveNativeDbCandidate,
   resolveZcodeNativeDbPath,
   resolveMimoNativeDbPath,
   resolveQwenWorkNativeDbPath,

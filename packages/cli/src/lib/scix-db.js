@@ -3,6 +3,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { readSqliteJsonRows } = require("./sqlite-reader");
 const { parseOpencodeDbIncremental } = require("./rollout");
+const { resolveNativeDbCandidate } = require("./install-resolver");
 
 // ── Scix desktop (`~/.bohrium/brain.db`) ───────────────────────────────────
 //
@@ -32,8 +33,9 @@ const { parseOpencodeDbIncremental } = require("./rollout");
 //   leaves the machine (`requestCapture` is just {bytes, sha256}).
 // * The `events` table has NO timestamp column (time lives inside the JSON)
 //   and `seq` restarts per session, so the SQL cannot filter incrementally.
-//   That is fine: the call rows are tiny, the reader re-reads them all and the
-//   shared kernel dedups per entry id (= callId) via its cursor.
+//   That is fine: the call rows are tiny, one scan over the two call event
+//   types is enough, and the shared kernel dedups per entry id (= callId) via
+//   its cursor.
 // * Project attribution: `sessions.workspace_path` is a real project directory
 //   for workspace conversations and a synthetic path under
 //   `~/.bohrium/desktop/prod/sessions/<uuid>` for the desktop home session —
@@ -43,33 +45,28 @@ const { parseOpencodeDbIncremental } = require("./rollout");
 //   carry `workspace_path` too, so their usage is captured under the parent
 //   workspace with no extra work.
 // * Aborted/in-flight calls either lack a `model/call-end` row or carry an
-//   all-zero usage — both are skipped.
+//   all-zero usage — both are skipped. A row carrying only `totalTokens` (no
+//   per-channel counters) is still real usage and is kept as input.
 //
 // Everything downstream — per-call dedup, signed delta, half-hour buckets,
 // project buckets — is the shared OpenCode kernel (`parseOpencodeDbIncremental`),
 // so this source needs no contract, migration or queue changes.
 
-const SCIX_CALL_STARTS_SQL = `
+const SCIX_CALL_EVENTS_SQL = `
 SELECT
-  json_extract(data, '$.data.callId') AS call_id,
-  json_extract(data, '$.data.provider') AS provider,
-  json_extract(data, '$.data.model') AS model
-FROM events
-WHERE type = 'model/call-start'
-ORDER BY rowid ASC
-`;
-
-const SCIX_CALL_ENDS_SQL = `
-SELECT
+  type AS type,
   session_id AS session_id,
   json_extract(data, '$.data.callId') AS call_id,
+  json_extract(data, '$.data.provider') AS provider,
+  json_extract(data, '$.data.model') AS model,
   json_extract(data, '$.time') AS completed_at,
   json_extract(data, '$.data.usage.inputTokens') AS input_tokens,
   json_extract(data, '$.data.usage.outputTokens') AS output_tokens,
   json_extract(data, '$.data.usage.cacheReadTokens') AS cache_read_tokens,
-  json_extract(data, '$.data.usage.cacheWriteTokens') AS cache_write_tokens
+  json_extract(data, '$.data.usage.cacheWriteTokens') AS cache_write_tokens,
+  json_extract(data, '$.data.usage.totalTokens') AS total_tokens
 FROM events
-WHERE type = 'model/call-end'
+WHERE type IN ('model/call-start', 'model/call-end')
 ORDER BY rowid ASC
 `;
 
@@ -84,10 +81,10 @@ function resolveScixNativeDbPath({
   deps = {},
 } = {}) {
   const existsSync = deps.existsSync || fssync.existsSync;
+  const statSync = deps.statSync || fssync.statSync;
   const override = typeof env.TOKENUSAGE_SCIX_HOME === "string" ? env.TOKENUSAGE_SCIX_HOME.trim() : "";
   const root = override ? path.resolve(override) : path.join(home, ".bohrium");
-  const candidates = [path.join(root, "brain.db"), root];
-  return candidates.find((p) => existsSync(p)) || candidates[0];
+  return resolveNativeDbCandidate(root, "brain.db", { isOverride: Boolean(override), existsSync, statSync });
 }
 
 function toNonNegativeInt(value) {
@@ -105,30 +102,34 @@ function firstNonEmpty(value) {
  * expects. `inputTokens` already excludes cache reads (totalTokens = input +
  * output + cacheRead, verified 469/469), so nothing is split here — the
  * inverse of the Loomy normalization. Returns null when the row carries no
- * readable counter at all (aborted request, provider reported nothing).
+ * readable counter at all (aborted request, provider reported nothing). A row
+ * carrying only `totalTokens` is still real usage and is kept as input.
  */
 function normalizeScixUsage(row) {
   const input = toNonNegativeInt(row?.input_tokens);
   const output = toNonNegativeInt(row?.output_tokens);
   const cacheRead = toNonNegativeInt(row?.cache_read_tokens);
   const cacheWrite = toNonNegativeInt(row?.cache_write_tokens);
+  const totalTokens = toNonNegativeInt(row?.total_tokens);
 
-  const tokens = {
+  const sum = input + output + cacheRead + cacheWrite;
+  if (sum <= 0) {
+    if (totalTokens <= 0) return null;
+    return { input: totalTokens, output: 0, reasoning: 0, cache: { read: 0, write: 0 } };
+  }
+  return {
     input,
     output,
     reasoning: 0,
     cache: { read: cacheRead, write: cacheWrite },
   };
-  const sum = input + output + cacheRead + cacheWrite;
-  if (sum <= 0) return null;
-  return tokens;
 }
 
 /**
  * Read Scix's usage-bearing call events in the entry shape the shared OpenCode
  * kernel consumes: `{ id, sessionID, data: { role, modelID, providerID,
- * tokens, time, path } }`. The call-start pass supplies model attribution, the
- * call-end pass supplies usage, and `sessions` supplies the working directory.
+ * tokens, time, path } }`. One pass over the call-start/call-end rows supplies
+ * model attribution and usage; `sessions` supplies the working directory.
  */
 function readScixDbMessages(dbPath, sqliteOptions = {}) {
   if (!dbPath || !fssync.existsSync(dbPath)) return [];
@@ -147,8 +148,10 @@ function readScixDbMessages(dbPath, sqliteOptions = {}) {
     if (sessionId && workspace) workspaceBySession.set(sessionId, workspace);
   }
 
+  const eventRows = readSqliteJsonRows(dbPath, SCIX_CALL_EVENTS_SQL, readOptions) || [];
   const metaByCallId = new Map();
-  for (const row of readSqliteJsonRows(dbPath, SCIX_CALL_STARTS_SQL, readOptions) || []) {
+  for (const row of eventRows) {
+    if (row?.type !== "model/call-start") continue;
     const callId = firstNonEmpty(row?.call_id);
     if (!callId) continue;
     metaByCallId.set(callId, {
@@ -158,7 +161,8 @@ function readScixDbMessages(dbPath, sqliteOptions = {}) {
   }
 
   const entries = [];
-  for (const row of readSqliteJsonRows(dbPath, SCIX_CALL_ENDS_SQL, readOptions) || []) {
+  for (const row of eventRows) {
+    if (row?.type !== "model/call-end") continue;
     const tokens = normalizeScixUsage(row);
     if (!tokens) continue;
     const callId = firstNonEmpty(row?.call_id);

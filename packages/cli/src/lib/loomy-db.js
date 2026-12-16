@@ -3,6 +3,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { readSqliteJsonRows } = require("./sqlite-reader");
 const { parseOpencodeDbIncremental } = require("./rollout");
+const { resolveNativeDbCandidate } = require("./install-resolver");
 
 // ── Loomy desktop (`~/.loomy/data/loomy.sqlite`) ───────────────────────────
 //
@@ -102,12 +103,12 @@ function resolveLoomyNativeDbPath({
   deps = {},
 } = {}) {
   const existsSync = deps.existsSync || fssync.existsSync;
+  const statSync = deps.statSync || fssync.statSync;
   const override = typeof env.TOKENUSAGE_LOOMY_HOME === "string" ? env.TOKENUSAGE_LOOMY_HOME.trim() : "";
   const root = override
     ? path.resolve(override)
     : path.join(home, ".loomy", "data");
-  const candidates = [path.join(root, "loomy.sqlite"), root];
-  return candidates.find((p) => existsSync(p)) || candidates[0];
+  return resolveNativeDbCandidate(root, "loomy.sqlite", { isOverride: Boolean(override), existsSync, statSync });
 }
 
 function toNonNegativeInt(value) {
@@ -133,9 +134,14 @@ function cleanModelId(value) {
 
 /**
  * Split Loomy's inclusive usage counters into the disjoint columns the shared
- * kernel expects. `inputTokens` already contains `cacheReadTokens` (and, in
- * theory, `cacheWriteTokens`); the reasoning channel does not exist in this
- * schema. Returns null when the row carries no readable counter at all.
+ * kernel expects. `inputTokens` always contains `cacheReadTokens`; the
+ * reasoning channel does not exist in this schema. `cacheWriteTokens` sits
+ * inside `inputTokens` for the current sparkharness shape (`totalTokens =
+ * inputTokens + outputTokens`, verified live with cacheWrite always 0), but a
+ * harness that reports cache writes separately gives `totalTokens = inputTokens
+ * + outputTokens + cacheWriteTokens` — `totalTokens` disambiguates the two so
+ * real prompt tokens are never subtracted away. Returns null when the row
+ * carries no readable counter at all.
  */
 function normalizeLoomyUsage(usage) {
   const record = parseJsonObject(usage);
@@ -145,20 +151,28 @@ function normalizeLoomyUsage(usage) {
   const cacheRead = toNonNegativeInt(record.cacheReadTokens);
   const cacheWrite = toNonNegativeInt(record.cacheWriteTokens);
   const totalTokens = toNonNegativeInt(record.totalTokens);
+  const cacheWriteIncludedInInput =
+    totalTokens > 0 ? totalTokens === inputTokens + outputTokens : true;
 
-  const input = Math.max(0, inputTokens - cacheRead - cacheWrite);
-  const tokens = {
+  const input = Math.max(
+    0,
+    inputTokens - cacheRead - (cacheWriteIncludedInInput ? cacheWrite : 0),
+  );
+  const sum = input + outputTokens + cacheRead + cacheWrite;
+  // A row whose counters are all zero (aborted request, provider reported
+  // nothing) is not usage. Skipping keeps the dedup index small; the kernel
+  // would drop the all-zero delta anyway. A row carrying only `totalTokens`
+  // is still real usage — keep it as input instead of dropping the call.
+  if (sum <= 0) {
+    if (totalTokens <= 0) return null;
+    return { input: totalTokens, output: 0, reasoning: 0, cache: { read: 0, write: 0 } };
+  }
+  return {
     input,
     output: outputTokens,
     reasoning: 0,
     cache: { read: cacheRead, write: cacheWrite },
   };
-  // A row whose counters are all zero (aborted request, provider reported
-  // nothing) is not usage. Skipping keeps the dedup index small; the kernel
-  // would drop the all-zero delta anyway.
-  const sum = input + outputTokens + cacheRead + cacheWrite;
-  if (sum <= 0 && totalTokens <= 0) return null;
-  return tokens;
 }
 
 function firstNonEmpty(value) {

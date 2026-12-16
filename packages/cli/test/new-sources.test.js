@@ -246,6 +246,17 @@ test("Loomy reads usage_json rows, splits inclusive input, and stays idempotent"
       normalizeLoomyUsage(JSON.stringify({ inputTokens: 100, outputTokens: 5, cacheReadTokens: 90, cacheWriteTokens: 5, totalTokens: 105 })),
       { input: 5, output: 5, reasoning: 0, cache: { read: 90, write: 5 } },
     );
+    // A harness that reports cache writes separately gives
+    // totalTokens = inputTokens + outputTokens + cacheWriteTokens: do not
+    // subtract cacheWrite from input in that shape.
+    assert.deepEqual(
+      normalizeLoomyUsage(JSON.stringify({ inputTokens: 100, outputTokens: 5, cacheReadTokens: 90, cacheWriteTokens: 5, totalTokens: 110 })),
+      { input: 10, output: 5, reasoning: 0, cache: { read: 90, write: 5 } },
+    );
+    assert.deepEqual(
+      normalizeLoomyUsage(JSON.stringify({ totalTokens: 500 })),
+      { input: 500, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    );
     assert.equal(normalizeLoomyUsage("{}"), null);
 
     const dbMessages = readLoomyDbMessages(dbPath);
@@ -546,6 +557,10 @@ test("Scix reads brain.db call events, keeps disjoint input as-is, and stays ide
       normalizeScixUsage({ input_tokens: 100, output_tokens: 5, cache_read_tokens: 90, cache_write_tokens: 5 }),
       { input: 100, output: 5, reasoning: 0, cache: { read: 90, write: 5 } },
     );
+    assert.deepEqual(
+      normalizeScixUsage({ input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, total_tokens: 321 }),
+      { input: 321, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    );
     assert.equal(normalizeScixUsage({ input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 }), null);
 
     const dbMessages = readScixDbMessages(dbPath);
@@ -584,5 +599,68 @@ test("Scix reads brain.db call events, keeps disjoint input as-is, and stays ide
     assert.equal(desktop.source, "scix");
     assert.equal(desktop.input_tokens, 2048);
     assert.equal(desktop.output_tokens, 32);
+  });
+});
+
+test("new source resolvers never treat a directory as the database file", async () => {
+  await withTempDir(async (dir) => {
+    const dataDir = path.join(dir, "data");
+    fs.mkdirSync(dataDir, { recursive: true });
+    assert.equal(
+      resolveQwenWorkNativeDbPath({ home: dir, env: { TOKENUSAGE_QWENWORK_HOME: dataDir } }),
+      path.join(dataDir, "qwenwork.db"),
+    );
+    assert.equal(
+      resolvePhanthyCodeNativeDbPath({ home: dir, env: { TOKENUSAGE_PHANTHY_CODE_HOME: dataDir } }),
+      path.join(dataDir, "opencode.db"),
+    );
+    assert.equal(
+      resolveLoomyNativeDbPath({ home: dir, env: { TOKENUSAGE_LOOMY_HOME: dataDir } }),
+      path.join(dataDir, "loomy.sqlite"),
+    );
+    assert.equal(
+      resolveScixNativeDbPath({ home: dir, env: { TOKENUSAGE_SCIX_HOME: dataDir } }),
+      path.join(dataDir, "brain.db"),
+    );
+    // Default paths are DB file paths even when the app directory is missing.
+    assert.equal(
+      resolveScixNativeDbPath({ home: dir, env: {} }),
+      path.join(dir, ".bohrium", "brain.db"),
+    );
+    // An override pointing directly at an existing DB file still wins.
+    const direct = path.join(dir, "custom.sqlite");
+    fs.writeFileSync(direct, "");
+    assert.equal(
+      resolveLoomyNativeDbPath({ home: dir, env: { TOKENUSAGE_LOOMY_HOME: direct } }),
+      direct,
+    );
+  });
+});
+
+test("Scix keeps totalTokens-only usage rows as input", { skip: !DatabaseSync }, async () => {
+  await withTempDir(async (dir) => {
+    const dbPath = path.join(dir, "brain.db");
+    const db = new DatabaseSync(dbPath);
+    db.exec(`
+      CREATE TABLE events (session_id TEXT, seq INTEGER, run_id TEXT, type TEXT, data TEXT);
+      CREATE TABLE sessions (id TEXT PRIMARY KEY, workspace_path TEXT);
+    `);
+    const ts = Date.UTC(2026, 11, 16, 2, 0, 0);
+    db.prepare("INSERT INTO sessions (id, workspace_path) VALUES (?, ?)").run("ses-t", "E:\\proj");
+    const insertEvent = db.prepare("INSERT INTO events (session_id, seq, run_id, type, data) VALUES (?, ?, ?, ?, ?)");
+    insertEvent.run("ses-t", 1, null, "model/call-start", JSON.stringify({
+      type: "model/call-start", seq: 1, time: ts,
+      data: { callId: "call-total", provider: "scix", model: "dsflash-high", purpose: "agent" },
+    }));
+    insertEvent.run("ses-t", 2, null, "model/call-end", JSON.stringify({
+      type: "model/call-end", seq: 2, time: ts + 100,
+      data: { callId: "call-total", status: "completed", usage: { totalTokens: 321 } },
+    }));
+    db.close();
+
+    const entries = readScixDbMessages(dbPath);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].id, "call-total");
+    assert.deepEqual(entries[0].data.tokens, { input: 321, output: 0, reasoning: 0, cache: { read: 0, write: 0 } });
   });
 });
