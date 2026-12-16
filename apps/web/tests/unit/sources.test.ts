@@ -59,6 +59,12 @@ describe("source logo and label", () => {
     expect(canonicalSource("qwen-work")).toBe("qwenwork");
     expect(sourceDisplayLabel("qwenwork")).toBe("Qwen Work");
     expect(sourceLogoFile("qwenwork")).toBe("/brand-logos/qwenwork.png");
+    expect(canonicalSource("phanthy-code")).toBe("phanthy-code");
+    expect(canonicalSource("phanthycode")).toBe("phanthy-code");
+    expect(sourceDisplayLabel("phanthy-code")).toBe("Phanthy Code");
+    expect(sourceLogoFile("phanthy-code")).toBe(
+      "/brand-logos/phanthy-code.png",
+    );
     expect(sourceDisplayLabel("amp")).toBe("Amp");
     expect(sourceLogoFile("amp")).toBe("/brand-logos/amp.svg");
     expect(sourceDisplayLabel("warp")).toBe("Warp Agent");

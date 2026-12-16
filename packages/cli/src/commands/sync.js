@@ -60,7 +60,7 @@ const { buildLauncherPrelude, resolveLauncher, launcherCommand } = require("../l
 const { ensureRuntimeCopyFresh } = require("../lib/runtime-refresh");
 const { cliEntryPath } = require("../lib/scheduled-task");
 
-const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, ensureFlatCursor } = require("../lib/install-resolver");
+const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath, ensureFlatCursor } = require("../lib/install-resolver");
 const { multiInstallParse, mergeBothFileSources } = require("../lib/multi-install-parser");
 const { resolveDumateDbPaths, parseDumateIncremental } = require("../lib/dumate");
 const wsl = require("../lib/wsl-probe");
@@ -396,6 +396,7 @@ const AUTO_SYNC_SOURCE_ALIASES = new Map([
   ["kilo", "kilo-cli"],
   ["kilo-code", "kilocode"],
   ["kimi_code", "kimi-code"],
+  ["phanthycode", "phanthy-code"],
   ["qwen-work", "qwenwork"],
   ["roo-code", "roocode"],
   ["step-code", "stepcode"],
@@ -437,6 +438,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "omp",
   "opencode",
   "openclaw",
+  "phanthy-code",
   "pi",
   // The parser existed but the id was missing here, so normalizeSyncSource()
   // rejected `--source prime-agent` and every auto/background run skipped the
@@ -2190,6 +2192,25 @@ async function cmdSync(argv, context = {}) {
       }
     }
 
+    // ── Phanthy Code — OpenCode-fork kernel (`phanthy-codeo`) SQLite DB ──
+    // Same message.data.tokens shape as OpenCode. providerID is `phanthy`, so
+    // every assistant message row counts (same policy as opencode/qwenwork).
+    let phanthyCodeResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("phanthy-code")) {
+      const phanthyCodeNativeValue = resolvePhanthyCodeNativeDbPath({ home });
+      const phanthyCodePaths = resolveInstallPaths({ nativeValue: phanthyCodeNativeValue });
+      if (phanthyCodePaths.native || phanthyCodePaths.wsl) {
+        if (progress?.enabled) progress.start(`Parsing Phanthy Code ${renderBar(0)} | buckets 0`);
+        try {
+          phanthyCodeResult = await multiInstallParse({
+            paths: phanthyCodePaths, parserFn: parseOpencodeDbForInstall, providerName: "phanthy-code",
+            cursors, getParams: (p) => ({ dbPath: p, readFn: readOpencodeDbMessages, source: "phanthy-code", cursorKey: "phanthycode" }),
+            queuePath, projectQueuePath, onProgress: makeProviderProgress("Phanthy Code"),
+          });
+        } catch (err) { warnProviderParseFailure("Phanthy Code", err, opts); }
+      }
+    }
+
     // ── Amp — passive ~/.local/share/amp/threads/**/*.json reader ──
     let ampResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
     if (sourceAllowed("amp")) {
@@ -3858,6 +3879,7 @@ async function cmdSync(argv, context = {}) {
       commandCodeResult.recordsProcessed +
       qwenResult.recordsProcessed +
       qwenWorkResult.recordsProcessed +
+      phanthyCodeResult.recordsProcessed +
       ampResult.recordsProcessed +
       warpResult.recordsProcessed +
       droidResult.recordsProcessed;
@@ -3911,6 +3933,7 @@ async function cmdSync(argv, context = {}) {
       commandCodeResult.bucketsQueued +
       qwenResult.bucketsQueued +
       qwenWorkResult.bucketsQueued +
+      phanthyCodeResult.bucketsQueued +
       ampResult.bucketsQueued +
       warpResult.bucketsQueued +
       droidResult.bucketsQueued;

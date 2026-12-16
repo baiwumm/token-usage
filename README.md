@@ -187,8 +187,8 @@ never uploaded. The boundary is locked by a field whitelist in `packages/cli/tes
 
 ### Which AI coding tools are supported?
 
-50 local sources plus 3 account-level sources (53 total), including Claude Code, Codex, Cursor,
-GitHub Copilot, Gemini, Qoder, Kiro, Zed, TRAE, Qwen Code, Qwen Work, Amp, Warp Agent and StepCode. The authoritative list is
+51 local sources plus 3 account-level sources (54 total), including Claude Code, Codex, Cursor,
+GitHub Copilot, Gemini, Qoder, Kiro, Zed, TRAE, Qwen Code, Qwen Work, Phanthy Code, Amp, Warp Agent and StepCode. The authoritative list is
 `tokenusage sync --help`; only tools you actually use are scanned.
 
 ### Do I need to change my tools or route requests through a proxy?

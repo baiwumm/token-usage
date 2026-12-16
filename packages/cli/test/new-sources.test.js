@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
 
-const { resolveQwenWorkNativeDbPath } = require("../src/lib/install-resolver");
+const { resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath } = require("../src/lib/install-resolver");
 const {
   readOpencodeDbMessages,
   parseOpencodeDbIncremental,
@@ -151,6 +151,52 @@ test("Qwen Work CN reads its OpenCode-fork SQLite DB once and stays idempotent",
     assert.equal(rows[0].output_tokens, 36);
     assert.equal(rows[0].reasoning_output_tokens, 22);
     assert.equal(rows[0].total_tokens, 36281);
+  });
+});
+
+test("Phanthy Code reads its OpenCode-fork SQLite DB once and stays idempotent", { skip: !DatabaseSync }, async () => {
+  await withTempDir(async (dir) => {
+    const dataDir = path.join(dir, "phanthy-codeo");
+    fs.mkdirSync(dataDir, { recursive: true });
+    const dbPath = path.join(dataDir, "opencode.db");
+    const db = new DatabaseSync(dbPath);
+    db.exec("CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, data TEXT NOT NULL)");
+    const insert = db.prepare("INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?)");
+    const ts = Date.UTC(2026, 11, 15, 10, 0, 0);
+    insert.run("msg-1", "ses-1", ts, ts + 1000, JSON.stringify({
+      role: "assistant",
+      modelID: "deepseek-v4.1-flash-1214",
+      providerID: "phanthy",
+      tokens: { total: 32915, input: 31029, output: 161, reasoning: 61, cache: { write: 0, read: 1664 } },
+      time: { created: ts, completed: ts + 1000 },
+    }));
+    db.close();
+
+    const env = { TOKENUSAGE_PHANTHY_CODE_HOME: dataDir };
+    assert.equal(resolvePhanthyCodeNativeDbPath({ home: dir, env }), dbPath);
+    const dbMessages = readOpencodeDbMessages(dbPath);
+    assert.equal(dbMessages.length, 1);
+
+    const queuePath = path.join(dir, "queue.jsonl");
+    const cursors = {};
+    const first = await parseOpencodeDbIncremental({
+      dbMessages, dbPath, source: "phanthy-code", cursorKey: "phanthycode", cursors, queuePath,
+    });
+    const second = await parseOpencodeDbIncremental({
+      dbMessages, dbPath, source: "phanthy-code", cursorKey: "phanthycode", cursors, queuePath,
+    });
+    const rows = readQueue(queuePath).filter((r) => r.total_tokens > 0);
+
+    assert.equal(first.eventsAggregated, 1);
+    assert.equal(second.eventsAggregated, 0);
+    assert.ok(rows.length >= 1);
+    assert.equal(rows[0].source, "phanthy-code");
+    assert.equal(rows[0].model, "deepseek-v4.1-flash-1214");
+    assert.equal(rows[0].input_tokens, 31029);
+    assert.equal(rows[0].cached_input_tokens, 1664);
+    assert.equal(rows[0].output_tokens, 161);
+    assert.equal(rows[0].reasoning_output_tokens, 61);
+    assert.equal(rows[0].total_tokens, 32915);
   });
 });
 

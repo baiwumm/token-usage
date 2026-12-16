@@ -41,6 +41,14 @@ test("qwenwork and its hyphenated alias resolve to qwenwork", () => {
   assert.match(formatSyncSourceList(), /\bqwenwork\b/);
 });
 
+test("phanthy-code and its alias resolve to phanthy-code", () => {
+  assert.equal(normalizeSyncSource("phanthy-code"), "phanthy-code");
+  assert.equal(normalizeSyncSource("phanthycode"), "phanthy-code");
+  assert.equal(parseSyncSourceArg("phanthycode"), "phanthy-code");
+  assert.equal(resolveManualSourceScope({ source: "phanthy-code" }), "phanthy-code");
+  assert.match(formatSyncSourceList(), /\bphanthy-code\b/);
+});
+
 test("unknown ids still fail loudly instead of degrading to a full scan", () => {
   assert.equal(normalizeSyncSource("totally-unknown-cli"), null);
   assert.throws(() => parseSyncSourceArg("totally-unknown-cli"), /Unknown --source value/);

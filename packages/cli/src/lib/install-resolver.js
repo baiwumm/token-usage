@@ -131,6 +131,24 @@ function resolveQwenWorkNativeDbPath({
   return candidates.find((p) => existsSync(p)) || candidates[0];
 }
 
+// Phanthy Code ships an OpenCode-fork kernel (`phanthy-codeo`) whose SQLite
+// database lives under ~/.local/share/phanthy-codeo/opencode.db on every
+// platform, Windows included. TOKENUSAGE_PHANTHY_CODE_HOME points at the data
+// directory itself (or directly at the .db file) for tests and custom installs.
+function resolvePhanthyCodeNativeDbPath({
+  home = os.homedir(),
+  env = process.env,
+  deps = {},
+} = {}) {
+  const existsSync = deps.existsSync || fssync.existsSync;
+  const override = typeof env.TOKENUSAGE_PHANTHY_CODE_HOME === "string" ? env.TOKENUSAGE_PHANTHY_CODE_HOME.trim() : "";
+  const root = override
+    ? path.resolve(override)
+    : path.join(home, ".local", "share", "phanthy-codeo");
+  const candidates = [path.join(root, "opencode.db"), root];
+  return candidates.find((p) => existsSync(p)) || candidates[0];
+}
+
 function hasAnyChild(p, children, existsSync) {
   const ex = existsSync || fssync.existsSync;
   return children.some((c) => { try { return ex(path.join(p, c)); } catch (_e) { return false; } });
@@ -185,6 +203,7 @@ module.exports = {
   resolveZcodeNativeDbPath,
   resolveMimoNativeDbPath,
   resolveQwenWorkNativeDbPath,
+  resolvePhanthyCodeNativeDbPath,
   ensureNamespacedCursors,
   ensureFlatCursor,
 };
