@@ -62,6 +62,7 @@ const { cliEntryPath } = require("../lib/scheduled-task");
 
 const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath, ensureFlatCursor } = require("../lib/install-resolver");
 const { resolveLoomyNativeDbPath, readLoomyDbMessages, parseLoomyDbIncremental } = require("../lib/loomy-db");
+const { resolveScixNativeDbPath, readScixDbMessages, parseScixDbIncremental } = require("../lib/scix-db");
 const { multiInstallParse, mergeBothFileSources } = require("../lib/multi-install-parser");
 const { resolveDumateDbPaths, parseDumateIncremental } = require("../lib/dumate");
 const wsl = require("../lib/wsl-probe");
@@ -390,6 +391,9 @@ const AUTO_SYNC_SOURCE_ALIASES = new Map([
   // The integration is labelled AStudio everywhere in the CLI; `acode` is only
   // the collector id, so both spellings must reach the same scanner.
   ["astudio", "acode"],
+  // Scix is branded 玻尔·科学空间 (Bohrium) in Chinese materials; both
+  // spellings must reach the same scanner.
+  ["bohrium", "scix"],
   ["code", "every-code"],
   ["commandcode", "command-code"],
   ["deepseek", "dsh"],
@@ -453,6 +457,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "qwenwork",
   "reasonix",
   "roocode",
+  "scix",
   "stepcode",
   "trae-cn",
   "trae",
@@ -1955,6 +1960,28 @@ async function cmdSync(argv, context = {}) {
       };
     }
 
+    async function parseScixDbForInstall({ dbPath, cursors, queuePath, projectQueuePath, onProgress, ...rest }) {
+      if (!dbPath || !fssync.existsSync(dbPath)) {
+        return { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+      }
+      const dbMessages = readScixDbMessages(dbPath);
+      if (dbMessages.length === 0) return { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+      const result = await parseScixDbIncremental({
+        dbMessages,
+        dbPath,
+        cursors,
+        queuePath,
+        projectQueuePath,
+        onProgress,
+        ...rest,
+      });
+      return {
+        recordsProcessed: result.messagesProcessed || 0,
+        eventsAggregated: result.eventsAggregated || 0,
+        bucketsQueued: result.bucketsQueued || 0,
+      };
+    }
+
     async function parseOpencodeDbForInstall({ dbPath, readFn, source, cursorKey, ...rest }) {
       if (!dbPath || !fssync.existsSync(dbPath)) {
         return { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
@@ -2254,6 +2281,27 @@ async function cmdSync(argv, context = {}) {
             queuePath, projectQueuePath, onProgress: makeProviderProgress("Loomy"),
           });
         } catch (err) { warnProviderParseFailure("Loomy", err, opts); }
+      }
+    }
+
+    // ── Scix desktop — `~/.bohrium/brain.db` call events ──
+    // Not an OpenCode fork: the brain sidecar appends one call-start/call-end
+    // event pair per model call (disjoint usage, joined by callId — see
+    // lib/scix-db.js); the reader feeds the shared incremental kernel
+    // (per-call dedup + project attribution).
+    let scixResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("scix")) {
+      const scixNativeValue = resolveScixNativeDbPath({ home });
+      const scixPaths = resolveInstallPaths({ nativeValue: scixNativeValue });
+      if (scixPaths.native || scixPaths.wsl) {
+        if (progress?.enabled) progress.start(`Parsing Scix ${renderBar(0)} | buckets 0`);
+        try {
+          scixResult = await multiInstallParse({
+            paths: scixPaths, parserFn: parseScixDbForInstall, providerName: "scix",
+            cursors, getParams: (p) => ({ dbPath: p }),
+            queuePath, projectQueuePath, onProgress: makeProviderProgress("Scix"),
+          });
+        } catch (err) { warnProviderParseFailure("Scix", err, opts); }
       }
     }
 
@@ -3927,6 +3975,7 @@ async function cmdSync(argv, context = {}) {
       qwenWorkResult.recordsProcessed +
       phanthyCodeResult.recordsProcessed +
       loomyResult.recordsProcessed +
+      scixResult.recordsProcessed +
       ampResult.recordsProcessed +
       warpResult.recordsProcessed +
       droidResult.recordsProcessed;
@@ -3982,6 +4031,7 @@ async function cmdSync(argv, context = {}) {
       qwenWorkResult.bucketsQueued +
       phanthyCodeResult.bucketsQueued +
       loomyResult.bucketsQueued +
+      scixResult.bucketsQueued +
       ampResult.bucketsQueued +
       warpResult.bucketsQueued +
       droidResult.bucketsQueued;

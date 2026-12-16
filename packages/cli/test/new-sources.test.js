@@ -8,6 +8,7 @@ const { test } = require("node:test");
 
 const { resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath } = require("../src/lib/install-resolver");
 const { resolveLoomyNativeDbPath, readLoomyDbMessages, normalizeLoomyUsage, parseLoomyDbIncremental } = require("../src/lib/loomy-db");
+const { resolveScixNativeDbPath, readScixDbMessages, normalizeScixUsage, parseScixDbIncremental } = require("../src/lib/scix-db");
 const {
   readOpencodeDbMessages,
   parseOpencodeDbIncremental,
@@ -492,5 +493,96 @@ test("StepCode parses sessions incrementally, skips compaction, attributes proje
     assert.equal("project_ref" in uploaded, false, "project_ref must stay local-only");
     assert.equal(uploaded.models.length, 1);
     assert.equal(uploaded.models[0].model, "step-5");
+  });
+});
+
+test("Scix reads brain.db call events, keeps disjoint input as-is, and stays idempotent", { skip: !DatabaseSync }, async () => {
+  await withTempDir(async (dir) => {
+    const dataDir = path.join(dir, "data");
+    fs.mkdirSync(dataDir, { recursive: true });
+    const dbPath = path.join(dataDir, "brain.db");
+    const db = new DatabaseSync(dbPath);
+    // brain.db stores the FULL event envelope JSON in `data`; `seq` restarts
+    // per session and there is no timestamp column.
+    db.exec(`
+      CREATE TABLE events (session_id TEXT, seq INTEGER, run_id TEXT, type TEXT, data TEXT);
+      CREATE TABLE sessions (id TEXT PRIMARY KEY, kind TEXT, agent_id TEXT, workspace_path TEXT);
+    `);
+    const hour = Date.UTC(2026, 11, 16, 2, 0, 0);
+    const startEvent = (sessionId, seq, callId) => JSON.stringify({
+      type: "model/call-start", seq, time: hour + seq, data: { callId, provider: "scix", model: "dsflash-high", purpose: "agent" },
+    });
+    const endEvent = (sessionId, seq, callId, time, usage) => JSON.stringify({
+      type: "model/call-end", seq, time, data: { callId, status: "completed", finishReason: "tool-calls", usage },
+    });
+    const insertEvent = db.prepare("INSERT INTO events (session_id, seq, run_id, type, data) VALUES (?, ?, ?, ?, ?)");
+    db.prepare("INSERT INTO sessions (id, kind, agent_id, workspace_path) VALUES (?, ?, ?, ?)")
+      .run("ses-main", "user", "default", "E:\\personal-project\\better-admin");
+    db.prepare("INSERT INTO sessions (id, kind, agent_id, workspace_path) VALUES (?, ?, ?, ?)")
+      .run("ses-sub", "user", "default", "E:\\personal-project\\better-admin");
+    db.prepare("INSERT INTO sessions (id, kind, agent_id, workspace_path) VALUES (?, ?, ?, ?)")
+      .run("ses-home", "user", "default", "C:\\Users\\x\\.bohrium\\desktop\\prod\\sessions\\f39170ce");
+
+    // Disjoint counters: totalTokens = input + output + cacheRead (no split).
+    insertEvent.run("ses-main", 14, null, "model/call-start", startEvent("ses-main", 14, "call-1"));
+    insertEvent.run("ses-main", 15, null, "model/call-end", endEvent("ses-main", 15, "call-1", hour + 900, { inputTokens: 163, outputTokens: 86, totalTokens: 249 }));
+    insertEvent.run("ses-main", 20, null, "model/call-start", startEvent("ses-main", 20, "call-2"));
+    insertEvent.run("ses-main", 21, null, "model/call-end", endEvent("ses-main", 21, "call-2", hour + 1900, { inputTokens: 11617, outputTokens: 527, totalTokens: 16880, cacheReadTokens: 4736 }));
+    // Subagent run: its own session id, same workspace, same hour bucket.
+    insertEvent.run("ses-sub", 3, null, "model/call-start", startEvent("ses-sub", 3, "call-3"));
+    insertEvent.run("ses-sub", 4, null, "model/call-end", endEvent("ses-sub", 4, "call-3", hour + 2500, { inputTokens: 100, outputTokens: 50, totalTokens: 150 }));
+    // Desktop home conversation: synthetic workspace, next hour bucket.
+    insertEvent.run("ses-home", 1, null, "model/call-start", startEvent("ses-home", 1, "call-4"));
+    insertEvent.run("ses-home", 2, null, "model/call-end", endEvent("ses-home", 2, "call-4", hour + 3_600_000, { inputTokens: 2048, outputTokens: 32, totalTokens: 2080 }));
+    // In-flight call-start (no call-end yet) and an all-zero call-end are not usage.
+    insertEvent.run("ses-main", 30, null, "model/call-start", startEvent("ses-main", 30, "call-5"));
+    insertEvent.run("ses-main", 31, null, "model/call-end", endEvent("ses-main", 31, "call-6", hour + 3000, { inputTokens: 0, outputTokens: 0, totalTokens: 0 }));
+    db.close();
+
+    const env = { TOKENUSAGE_SCIX_HOME: dataDir };
+    assert.equal(resolveScixNativeDbPath({ home: dir, env }), dbPath);
+    // Disjoint mapping: input stays input (the inverse of the Loomy split).
+    assert.deepEqual(
+      normalizeScixUsage({ input_tokens: 100, output_tokens: 5, cache_read_tokens: 90, cache_write_tokens: 5 }),
+      { input: 100, output: 5, reasoning: 0, cache: { read: 90, write: 5 } },
+    );
+    assert.equal(normalizeScixUsage({ input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 }), null);
+
+    const dbMessages = readScixDbMessages(dbPath);
+    assert.equal(dbMessages.length, 4);
+    const [first, second, sub, home] = dbMessages;
+    assert.equal(first.id, "call-1");
+    assert.equal(first.sessionID, "ses-main");
+    assert.deepEqual(first.data.tokens, { input: 163, output: 86, reasoning: 0, cache: { read: 0, write: 0 } });
+    assert.equal(first.data.modelID, "dsflash-high");
+    assert.equal(first.data.providerID, "scix");
+    assert.equal(first.data.path.cwd, "E:\\personal-project\\better-admin");
+    assert.deepEqual(second.data.tokens, { input: 11617, output: 527, reasoning: 0, cache: { read: 4736, write: 0 } });
+    assert.equal(sub.sessionID, "ses-sub");
+    assert.equal(sub.data.path.cwd, "E:\\personal-project\\better-admin");
+    assert.equal(home.sessionID, "ses-home");
+    assert.equal(home.data.path.cwd, "C:\\Users\\x\\.bohrium\\desktop\\prod\\sessions\\f39170ce");
+
+    const queuePath = path.join(dir, "queue.jsonl");
+    const cursors = {};
+    const firstPass = await parseScixDbIncremental({ dbMessages, dbPath, cursors, queuePath });
+    const secondPass = await parseScixDbIncremental({ dbMessages, dbPath, cursors, queuePath });
+    const rows = readQueue(queuePath).filter((r) => r.total_tokens > 0);
+
+    assert.equal(firstPass.eventsAggregated, 4);
+    assert.equal(secondPass.eventsAggregated, 0);
+    assert.ok(rows.length >= 2);
+    const primary = rows.find((r) => r.total_tokens === 17279);
+    assert.ok(primary, "first-hour bucket must aggregate calls 1-3");
+    assert.equal(primary.source, "scix");
+    assert.equal(primary.model, "dsflash-high");
+    assert.equal(primary.input_tokens, 11880);
+    assert.equal(primary.cached_input_tokens, 4736);
+    assert.equal(primary.output_tokens, 663);
+    const desktop = rows.find((r) => r.total_tokens === 2080);
+    assert.ok(desktop, "second-hour desktop bucket must stand alone");
+    assert.equal(desktop.source, "scix");
+    assert.equal(desktop.input_tokens, 2048);
+    assert.equal(desktop.output_tokens, 32);
   });
 });

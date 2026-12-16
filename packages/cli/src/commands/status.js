@@ -142,6 +142,7 @@ const wsl = require("../lib/wsl-probe");
 const { getWslMode, isInvalidWslMode, shouldProbeWsl, discoverWslHome } = wsl;
 const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath } = require("../lib/install-resolver");
 const { resolveLoomyNativeDbPath } = require("../lib/loomy-db");
+const { resolveScixNativeDbPath } = require("../lib/scix-db");
 const {
   describeScanRootOrigin,
   describeScanRootState,
@@ -756,6 +757,12 @@ async function cmdStatus(argv = []) {
   const loomyInstalled = loomyActive.length > 0;
   const loomyDbPath = loomyActive.join(" | ");
 
+  // Scix desktop — brain.db call events (`~/.bohrium/brain.db`).
+  const scixNativeValue = resolveScixNativeDbPath({ home });
+  const scixActive = formatResolvedPaths(resolveInstallPaths({ nativeValue: scixNativeValue }));
+  const scixInstalled = scixActive.length > 0;
+  const scixDbPath = scixActive.join(" | ");
+
   // Every Code (passive sessions scan)
   const codePaths = resolveInstallPaths({
     nativeValue: process.env.CODE_HOME || path.join(home, ".code"),
@@ -1368,6 +1375,9 @@ async function cmdStatus(argv = []) {
         loomy: loomyInstalled
           ? { installed: true, detail: loomyDbPath }
           : { installed: false },
+        scix: scixInstalled
+          ? { installed: true, detail: scixDbPath }
+          : { installed: false },
         grok_build: grokInstalled
           ? {
               installed: true,
@@ -1538,6 +1548,7 @@ async function cmdStatus(argv = []) {
         ? `- Phanthy Code: passive reader (${phanthyCodeDbPath})`
         : null,
       loomyInstalled ? `- Loomy: passive reader (${loomyDbPath})` : null,
+      scixInstalled ? `- Scix: passive reader (${scixDbPath})` : null,
       codeInstalled
         ? `- Every Code: sessions found (${codeActive.join(" | ")})`
         : null,

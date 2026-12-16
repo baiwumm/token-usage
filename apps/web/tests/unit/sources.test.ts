@@ -69,6 +69,10 @@ describe("source logo and label", () => {
     expect(canonicalSource("loomy-desktop")).toBe("loomy");
     expect(sourceDisplayLabel("loomy")).toBe("Loomy");
     expect(sourceLogoFile("loomy")).toBe("/brand-logos/loomy.png");
+    expect(canonicalSource("scix")).toBe("scix");
+    expect(canonicalSource("bohrium")).toBe("scix");
+    expect(sourceDisplayLabel("scix")).toBe("Scix");
+    expect(sourceLogoFile("scix")).toBe("/brand-logos/scix.png");
     expect(sourceDisplayLabel("amp")).toBe("Amp");
     expect(sourceLogoFile("amp")).toBe("/brand-logos/amp.svg");
     expect(sourceDisplayLabel("warp")).toBe("Warp Agent");

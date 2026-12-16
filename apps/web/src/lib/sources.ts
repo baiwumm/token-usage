@@ -33,6 +33,10 @@ const CANONICAL_RULES: Array<[test: string, id: string]> = [
   // Loomy desktop (the agent shell itself, not a harness it embeds).
   ["loomy-desktop", "loomy"],
   ["loomy", "loomy"],
+  // Scix desktop (玻尔·科学空间; the Bohrium brand alias matches the CLI-side
+  // alias table).
+  ["bohrium", "scix"],
+  ["scix", "scix"],
   ["amp", "amp"],
   ["warp", "warp"],
   ["step-code", "stepcode"],
@@ -79,6 +83,7 @@ const SOURCE_LABELS: Record<string, string> = {
   qwenwork: "Qwen Work",
   "phanthy-code": "Phanthy Code",
   loomy: "Loomy",
+  scix: "Scix",
   amp: "Amp",
   warp: "Warp Agent",
   stepcode: "StepCode",
@@ -139,6 +144,7 @@ const SOURCE_LOGOS: Record<string, string> = {
   qwenwork: "qwenwork.png",
   "phanthy-code": "phanthy-code.png",
   loomy: "loomy.png",
+  scix: "scix.png",
   amp: "amp.svg",
   warp: "warp.svg",
   kiro: "kiro.svg",

@@ -57,6 +57,14 @@ test("loomy and its desktop alias resolve to loomy", () => {
   assert.match(formatSyncSourceList(), /\bloomy\b/);
 });
 
+test("scix and its Bohrium branding alias resolve to scix", () => {
+  assert.equal(normalizeSyncSource("scix"), "scix");
+  assert.equal(normalizeSyncSource("bohrium"), "scix");
+  assert.equal(parseSyncSourceArg("bohrium"), "scix");
+  assert.equal(resolveManualSourceScope({ source: "scix" }), "scix");
+  assert.match(formatSyncSourceList(), /\bscix\b/);
+});
+
 test("unknown ids still fail loudly instead of degrading to a full scan", () => {
   assert.equal(normalizeSyncSource("totally-unknown-cli"), null);
   assert.throws(() => parseSyncSourceArg("totally-unknown-cli"), /Unknown --source value/);

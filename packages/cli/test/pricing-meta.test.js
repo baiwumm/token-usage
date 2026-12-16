@@ -99,6 +99,21 @@ test("loomy deepseek-v4.1-flash-1017 resolves via curated fuzzy", () => {
   );
 });
 
+// Scix routes its own vendor models (玻尔·科学空间 membership, not per-token
+// billing). `dsflash-high` is the internal id a live DB carried (UI label
+// "DeepSeek V4.1 Flash 1214"); the LiteLLM suffix strip lands on "dsflash",
+// which has no entry either, so the row stays deliberately unpriced and the
+// doctor surfaces it via the pricing.coverage warn (same discipline as
+// freebuff's unknown model).
+test("scix dsflash-high stays unpriced for the coverage warn", () => {
+  const info = getModelPricingInfo("dsflash-high", { source: "scix" });
+  assert.equal(info.status, "unpriced");
+  assert.deepEqual(
+    { input: info.input, output: info.output, cache_read: info.cache_read, cache_write: info.cache_write },
+    { input: 0, output: 0, cache_read: 0, cache_write: 0 },
+  );
+});
+
 // Free preview aliases and free SKUs must resolve to an explicit $0 instead of
 // staying unpriced (which would add the ">= lower bound" caveat to totals).
 test("free preview aliases and free suffixes stay at $0", () => {
