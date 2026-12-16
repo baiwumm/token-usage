@@ -90,6 +90,14 @@ describe("source logo and label", () => {
     expect(sourceLogoFile("stepcode")).toBe("/brand-logos/stepfun.svg");
   });
 
+  it("resolves the DevEco Code mark and aliases", () => {
+    expect(canonicalSource("deveco")).toBe("deveco");
+    expect(canonicalSource("deveco-code")).toBe("deveco");
+    expect(canonicalSource("deveco-cli")).toBe("deveco");
+    expect(sourceDisplayLabel("deveco")).toBe("DevEco Code");
+    expect(sourceLogoFile("deveco")).toBe("/brand-logos/deveco.svg");
+  });
+
   it("labels sources that have no brand file instead of exposing the raw id", () => {
     expect(sourceDisplayLabel("workbuddy-ai")).toBe("WorkBuddy AI");
     expect(sourceLogoFile("workbuddy-ai")).toBe("/brand-logos/workbuddy.svg");

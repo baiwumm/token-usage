@@ -33,6 +33,10 @@ const CANONICAL_RULES: Array<[test: string, id: string]> = [
   ["qwen", "qwen"],
   ["phanthycode", "phanthy-code"],
   ["phanthy-code", "phanthy-code"],
+  // DevEco Code (Huawei's OpenCode fork, CLI `deveco`).
+  ["deveco-code", "deveco"],
+  ["deveco-cli", "deveco"],
+  ["deveco", "deveco"],
   // Loomy desktop (the agent shell itself, not a harness it embeds).
   ["loomy-desktop", "loomy"],
   ["loomy", "loomy"],
@@ -86,6 +90,7 @@ const SOURCE_LABELS: Record<string, string> = {
   qwen: "Qwen Code",
   qwenwork: "Qwen Work",
   "phanthy-code": "Phanthy Code",
+  deveco: "DevEco Code",
   loomy: "Loomy",
   scix: "Scix",
   joycode: "JoyCode",
@@ -150,6 +155,7 @@ const SOURCE_LOGOS: Record<string, string> = {
   qwen: "qwen-code.png",
   qwenwork: "qwenwork.png",
   "phanthy-code": "phanthy-code.png",
+  deveco: "deveco.svg",
   loomy: "loomy.png",
   scix: "scix.png",
   joycode: "joycode.png",

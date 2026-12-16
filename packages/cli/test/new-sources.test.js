@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
 
-const { resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath } = require("../src/lib/install-resolver");
+const { resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath, resolveDevecoNativeDbPath } = require("../src/lib/install-resolver");
 const { resolveLoomyNativeDbPath, readLoomyDbMessages, normalizeLoomyUsage, parseLoomyDbIncremental } = require("../src/lib/loomy-db");
 const { resolveScixNativeDbPath, readScixDbMessages, normalizeScixUsage, parseScixDbIncremental } = require("../src/lib/scix-db");
 const {
@@ -201,6 +201,57 @@ test("Phanthy Code reads its OpenCode-fork SQLite DB once and stays idempotent",
     assert.equal(rows[0].output_tokens, 161);
     assert.equal(rows[0].reasoning_output_tokens, 61);
     assert.equal(rows[0].total_tokens, 32915);
+  });
+});
+
+test("DevEco Code reads its OpenCode-fork SQLite DB once and stays idempotent", { skip: !DatabaseSync }, async () => {
+  await withTempDir(async (dir) => {
+    const dataDir = path.join(dir, "deveco");
+    fs.mkdirSync(dataDir, { recursive: true });
+    const dbPath = path.join(dataDir, "deveco-stable.db");
+    const db = new DatabaseSync(dbPath);
+    db.exec("CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, data TEXT NOT NULL)");
+    const insert = db.prepare("INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?)");
+    const ts = Date.UTC(2026, 11, 14, 11, 39, 0);
+    insert.run("msg-1", "ses-1", ts, ts + 1000, JSON.stringify({
+      role: "assistant",
+      modelID: "DeepSeek-V4.1-Flash-1017",
+      providerID: "deveco",
+      path: { cwd: "E:\\\\company-project\\\\partner-manager-antd-v3" },
+      tokens: { total: 26324, input: 1, output: 9, reasoning: 0, cache: { write: 0, read: 26314 } },
+      time: { created: ts, completed: ts + 1000 },
+    }));
+    db.close();
+
+    assert.equal(
+      resolveDevecoNativeDbPath({ home: dir, env: {} }),
+      path.join(dir, ".local", "share", "deveco", "deveco-stable.db"),
+    );
+    const env = { TOKENUSAGE_DEVECO_HOME: dataDir };
+    assert.equal(resolveDevecoNativeDbPath({ home: dir, env }), dbPath);
+    const dbMessages = readOpencodeDbMessages(dbPath);
+    assert.equal(dbMessages.length, 1);
+    assert.equal(dbMessages[0].data.path.cwd, "E:\\\\company-project\\\\partner-manager-antd-v3");
+
+    const queuePath = path.join(dir, "queue.jsonl");
+    const cursors = {};
+    const first = await parseOpencodeDbIncremental({
+      dbMessages, dbPath, source: "deveco", cursorKey: "deveco", cursors, queuePath,
+    });
+    const second = await parseOpencodeDbIncremental({
+      dbMessages, dbPath, source: "deveco", cursorKey: "deveco", cursors, queuePath,
+    });
+    const rows = readQueue(queuePath).filter((r) => r.total_tokens > 0);
+
+    assert.equal(first.eventsAggregated, 1);
+    assert.equal(second.eventsAggregated, 0);
+    assert.ok(rows.length >= 1);
+    assert.equal(rows[0].source, "deveco");
+    assert.equal(rows[0].model, "DeepSeek-V4.1-Flash-1017");
+    assert.equal(rows[0].input_tokens, 1);
+    assert.equal(rows[0].cached_input_tokens, 26314);
+    assert.equal(rows[0].output_tokens, 9);
+    assert.equal(rows[0].total_tokens, 26324);
   });
 });
 

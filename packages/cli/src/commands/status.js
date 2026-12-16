@@ -140,7 +140,7 @@ const {
 } = require("../lib/trae-cn-config");
 const wsl = require("../lib/wsl-probe");
 const { getWslMode, isInvalidWslMode, shouldProbeWsl, discoverWslHome } = wsl;
-const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath } = require("../lib/install-resolver");
+const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath, resolveDevecoNativeDbPath } = require("../lib/install-resolver");
 const { resolveLoomyNativeDbPath } = require("../lib/loomy-db");
 const { resolveScixNativeDbPath } = require("../lib/scix-db");
 const {
@@ -754,6 +754,12 @@ async function cmdStatus(argv = []) {
   const phanthyCodeActive = formatResolvedPaths(resolveInstallPaths({ nativeValue: phanthyCodeNativeValue }));
   const phanthyCodeInstalled = phanthyCodeActive.length > 0;
   const phanthyCodeDbPath = phanthyCodeActive.join(" | ");
+
+  // DevEco Code — OpenCode-fork SQLite DB (~/.local/share/deveco/deveco-stable.db).
+  const devecoNativeValue = resolveDevecoNativeDbPath({ home });
+  const devecoActive = formatResolvedPaths(resolveInstallPaths({ nativeValue: devecoNativeValue }));
+  const devecoInstalled = devecoActive.length > 0;
+  const devecoDbPath = devecoActive.join(" | ");
 
   // Loomy desktop — usage_json SQLite DB (`~/.loomy/data/loomy.sqlite`).
   const loomyNativeValue = resolveLoomyNativeDbPath({ home });
@@ -1388,6 +1394,9 @@ async function cmdStatus(argv = []) {
         "phanthy-code": phanthyCodeInstalled
           ? { installed: true, detail: phanthyCodeDbPath }
           : { installed: false },
+        deveco: devecoInstalled
+          ? { installed: true, detail: devecoDbPath }
+          : { installed: false },
         loomy: loomyInstalled
           ? { installed: true, detail: loomyDbPath }
           : { installed: false },
@@ -1563,6 +1572,7 @@ async function cmdStatus(argv = []) {
       phanthyCodeInstalled
         ? `- Phanthy Code: passive reader (${phanthyCodeDbPath})`
         : null,
+      devecoInstalled ? `- DevEco Code: passive reader (${devecoDbPath})` : null,
       loomyInstalled ? `- Loomy: passive reader (${loomyDbPath})` : null,
       scixInstalled ? `- Scix: passive reader (${scixDbPath})` : null,
       codeInstalled

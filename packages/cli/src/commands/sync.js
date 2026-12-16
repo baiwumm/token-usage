@@ -60,7 +60,7 @@ const { buildLauncherPrelude, resolveLauncher, launcherCommand } = require("../l
 const { ensureRuntimeCopyFresh } = require("../lib/runtime-refresh");
 const { cliEntryPath } = require("../lib/scheduled-task");
 
-const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath, ensureFlatCursor } = require("../lib/install-resolver");
+const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath, resolveDevecoNativeDbPath, ensureFlatCursor } = require("../lib/install-resolver");
 const { resolveLoomyNativeDbPath, readLoomyDbMessages, parseLoomyDbIncremental } = require("../lib/loomy-db");
 const { resolveScixNativeDbPath, readScixDbMessages, parseScixDbIncremental } = require("../lib/scix-db");
 const { multiInstallParse, mergeBothFileSources } = require("../lib/multi-install-parser");
@@ -397,6 +397,8 @@ const AUTO_SYNC_SOURCE_ALIASES = new Map([
   ["code", "every-code"],
   ["commandcode", "command-code"],
   ["deepseek", "dsh"],
+  ["deveco-code", "deveco"],
+  ["deveco-cli", "deveco"],
   ["everycode", "every-code"],
   ["kilo", "kilo-cli"],
   ["kilo-code", "kilocode"],
@@ -422,6 +424,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "copilot",
   "craft",
   "cursor",
+  "deveco",
   "devin",
   "droid",
   "dumate",
@@ -2305,6 +2308,25 @@ async function cmdSync(argv, context = {}) {
       }
     }
 
+    // ── DevEco Code — OpenCode-fork SQLite DB (`~/.local/share/deveco/deveco-stable.db`) ──
+    // Same message.data.tokens shape as OpenCode. providerID is `deveco`, and
+    // message.data.path.cwd gives project attribution through the shared kernel.
+    let devecoResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("deveco")) {
+      const devecoNativeValue = resolveDevecoNativeDbPath({ home });
+      const devecoPaths = resolveInstallPaths({ nativeValue: devecoNativeValue });
+      if (devecoPaths.native || devecoPaths.wsl) {
+        if (progress?.enabled) progress.start(`Parsing DevEco Code ${renderBar(0)} | buckets 0`);
+        try {
+          devecoResult = await multiInstallParse({
+            paths: devecoPaths, parserFn: parseOpencodeDbForInstall, providerName: "deveco",
+            cursors, getParams: (p) => ({ dbPath: p, readFn: readOpencodeDbMessages, source: "deveco", cursorKey: "deveco" }),
+            queuePath, projectQueuePath, onProgress: makeProviderProgress("DevEco Code"),
+          });
+        } catch (err) { warnProviderParseFailure("DevEco Code", err, opts); }
+      }
+    }
+
     // ── Loomy desktop — `~/.loomy/data/loomy.sqlite` usage_json rows ──
     // Not an OpenCode fork: the desktop writes one row per model request with a
     // `usage_json` column (inclusive input, see lib/loomy-db.js), so the reader
@@ -4016,6 +4038,7 @@ async function cmdSync(argv, context = {}) {
       qwenResult.recordsProcessed +
       qwenWorkResult.recordsProcessed +
       phanthyCodeResult.recordsProcessed +
+      devecoResult.recordsProcessed +
       loomyResult.recordsProcessed +
       scixResult.recordsProcessed +
       ampResult.recordsProcessed +
@@ -4072,6 +4095,7 @@ async function cmdSync(argv, context = {}) {
       qwenResult.bucketsQueued +
       qwenWorkResult.bucketsQueued +
       phanthyCodeResult.bucketsQueued +
+      devecoResult.bucketsQueued +
       loomyResult.bucketsQueued +
       scixResult.bucketsQueued +
       ampResult.bucketsQueued +

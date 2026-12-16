@@ -72,6 +72,11 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
     expect(canonicalSource("joycode-desktop")).toBe("joycode");
     expect(sourceDisplayLabel("joycode")).toBe("JoyCode");
     expect(sourceLogoFile("joycode")).toBe("/brand-logos/joycode.png");
+    expect(canonicalSource("deveco")).toBe("deveco");
+    expect(canonicalSource("deveco-code")).toBe("deveco");
+    expect(canonicalSource("deveco-cli")).toBe("deveco");
+    expect(sourceDisplayLabel("deveco")).toBe("DevEco Code");
+    expect(sourceLogoFile("deveco")).toBe("/brand-logos/deveco.svg");
     expect(sourceDisplayLabel("amp")).toBe("Amp");
     expect(sourceLogoFile("amp")).toBe("/brand-logos/amp.svg");
     expect(sourceDisplayLabel("warp")).toBe("Warp Agent");

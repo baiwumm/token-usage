@@ -49,6 +49,15 @@ test("phanthy-code and its alias resolve to phanthy-code", () => {
   assert.match(formatSyncSourceList(), /\bphanthy-code\b/);
 });
 
+test("deveco and its code/cli aliases resolve to deveco", () => {
+  assert.equal(normalizeSyncSource("deveco"), "deveco");
+  assert.equal(normalizeSyncSource("deveco-code"), "deveco");
+  assert.equal(normalizeSyncSource("deveco-cli"), "deveco");
+  assert.equal(parseSyncSourceArg("deveco-code"), "deveco");
+  assert.equal(resolveManualSourceScope({ source: "deveco-cli" }), "deveco");
+  assert.match(formatSyncSourceList(), /\bdeveco\b/);
+});
+
 test("loomy and its desktop alias resolve to loomy", () => {
   assert.equal(normalizeSyncSource("loomy"), "loomy");
   assert.equal(normalizeSyncSource("loomy-desktop"), "loomy");

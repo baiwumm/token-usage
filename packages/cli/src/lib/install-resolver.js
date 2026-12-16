@@ -165,6 +165,24 @@ function resolvePhanthyCodeNativeDbPath({
   return resolveNativeDbCandidate(root, "opencode.db", { isOverride: Boolean(override), existsSync, statSync });
 }
 
+// DevEco Code (Huawei's OpenCode fork, CLI command `deveco`) keeps its SQLite
+// database under ~/.local/share/deveco/deveco-stable.db on every platform,
+// Windows included. TOKENUSAGE_DEVECO_HOME points at the data directory itself
+// (or directly at the .db file) for tests and custom installs.
+function resolveDevecoNativeDbPath({
+  home = os.homedir(),
+  env = process.env,
+  deps = {},
+} = {}) {
+  const existsSync = deps.existsSync || fssync.existsSync;
+  const statSync = deps.statSync || fssync.statSync;
+  const override = typeof env.TOKENUSAGE_DEVECO_HOME === "string" ? env.TOKENUSAGE_DEVECO_HOME.trim() : "";
+  const root = override
+    ? path.resolve(override)
+    : path.join(home, ".local", "share", "deveco");
+  return resolveNativeDbCandidate(root, "deveco-stable.db", { isOverride: Boolean(override), existsSync, statSync });
+}
+
 function hasAnyChild(p, children, existsSync) {
   const ex = existsSync || fssync.existsSync;
   return children.some((c) => { try { return ex(path.join(p, c)); } catch (_e) { return false; } });
@@ -221,6 +239,7 @@ module.exports = {
   resolveMimoNativeDbPath,
   resolveQwenWorkNativeDbPath,
   resolvePhanthyCodeNativeDbPath,
+  resolveDevecoNativeDbPath,
   ensureNamespacedCursors,
   ensureFlatCursor,
 };
