@@ -70,6 +70,21 @@ test("u2-flash and step-5-preview resolve via curated exact", () => {
   assert.equal(costWithReasoning, costWithoutReasoning);
 });
 
+// Qwen Work CN routes GLM-5.4 through its bundled harness; pin the Z.ai /
+// OpenRouter list price (verified 2026-12-15) so Qwen Work cost is not zero.
+test("glm-5.4 resolves via curated exact and fuzzy for versioned ids", () => {
+  const exact = getModelPricingInfo("glm-5.4", { source: "qwenwork" });
+  assert.equal(exact.status, "priced");
+  assert.equal(exact.source, "curated:exact");
+  assert.deepEqual(
+    { input: exact.input, output: exact.output, cache_read: exact.cache_read },
+    { input: 1.4, output: 4.4, cache_read: 0.26 },
+  );
+  const versioned = getModelPricingInfo("glm-5.4-261123", { source: "qwenwork" });
+  assert.equal(versioned.status, "priced");
+  assert.equal(versioned.source, "curated:fuzzy");
+});
+
 // Free preview aliases and free SKUs must resolve to an explicit $0 instead of
 // staying unpriced (which would add the ">= lower bound" caveat to totals).
 test("free preview aliases and free suffixes stay at $0", () => {

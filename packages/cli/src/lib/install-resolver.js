@@ -112,6 +112,25 @@ function resolveMimoNativeDbPath({
   return candidates.find((p) => existsSync(p)) || candidates[0];
 }
 
+// Qwen Work CN (千问办公 desktop) is an OpenCode fork. Its bundled harness
+// runtime keeps the OpenCode SQLite database under
+// ~/.qwenworkcn/.harness/flash-cli/qwenwork/qwenwork.db. The env override
+// points at the qwenwork directory itself (or directly at the .db file) so
+// tests and custom installs stay deterministic.
+function resolveQwenWorkNativeDbPath({
+  home = os.homedir(),
+  env = process.env,
+  deps = {},
+} = {}) {
+  const existsSync = deps.existsSync || fssync.existsSync;
+  const override = typeof env.TOKENUSAGE_QWENWORK_HOME === "string" ? env.TOKENUSAGE_QWENWORK_HOME.trim() : "";
+  const root = override
+    ? path.resolve(override)
+    : path.join(home, ".qwenworkcn", ".harness", "flash-cli", "qwenwork");
+  const candidates = [path.join(root, "qwenwork.db"), root];
+  return candidates.find((p) => existsSync(p)) || candidates[0];
+}
+
 function hasAnyChild(p, children, existsSync) {
   const ex = existsSync || fssync.existsSync;
   return children.some((c) => { try { return ex(path.join(p, c)); } catch (_e) { return false; } });
@@ -165,6 +184,7 @@ module.exports = {
   resolveInstallPaths,
   resolveZcodeNativeDbPath,
   resolveMimoNativeDbPath,
+  resolveQwenWorkNativeDbPath,
   ensureNamespacedCursors,
   ensureFlatCursor,
 };

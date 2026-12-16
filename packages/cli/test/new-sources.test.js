@@ -6,7 +6,10 @@ const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
 
+const { resolveQwenWorkNativeDbPath } = require("../src/lib/install-resolver");
 const {
+  readOpencodeDbMessages,
+  parseOpencodeDbIncremental,
   extractQwenRecord,
   qwenUsageToTotals,
   parseQwenIncremental,
@@ -99,6 +102,55 @@ test("Qwen incremental parser dedups replayed uuid records", async () => {
     assert.equal(rows.length, 1);
     assert.equal(rows[0].source, "qwen");
     assert.equal(rows[0].total_tokens, 135);
+  });
+});
+
+let DatabaseSync;
+try { ({ DatabaseSync } = require("node:sqlite")); } catch { /* older Node */ }
+
+test("Qwen Work CN reads its OpenCode-fork SQLite DB once and stays idempotent", { skip: !DatabaseSync }, async () => {
+  await withTempDir(async (dir) => {
+    const qwenWorkDir = path.join(dir, "qwenwork");
+    fs.mkdirSync(qwenWorkDir, { recursive: true });
+    const dbPath = path.join(qwenWorkDir, "qwenwork.db");
+    const db = new DatabaseSync(dbPath);
+    db.exec("CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, data TEXT NOT NULL)");
+    const insert = db.prepare("INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?)");
+    const ts = Date.UTC(2026, 11, 15, 2, 0, 0);
+    insert.run("msg-1", "ses-1", ts, ts + 1000, JSON.stringify({
+      role: "assistant",
+      modelID: "glm-5.4",
+      providerID: "zai",
+      tokens: { total: 36281, input: 36095, output: 36, reasoning: 22, cache: { write: 0, read: 128 } },
+      time: { created: ts, completed: ts + 1000 },
+    }));
+    db.close();
+
+    const env = { TOKENUSAGE_QWENWORK_HOME: qwenWorkDir };
+    assert.equal(resolveQwenWorkNativeDbPath({ home: dir, env }), dbPath);
+    const dbMessages = readOpencodeDbMessages(dbPath);
+    assert.equal(dbMessages.length, 1);
+
+    const queuePath = path.join(dir, "queue.jsonl");
+    const cursors = {};
+    const first = await parseOpencodeDbIncremental({
+      dbMessages, dbPath, source: "qwenwork", cursorKey: "qwenwork", cursors, queuePath,
+    });
+    const second = await parseOpencodeDbIncremental({
+      dbMessages, dbPath, source: "qwenwork", cursorKey: "qwenwork", cursors, queuePath,
+    });
+    const rows = readQueue(queuePath).filter((r) => r.total_tokens > 0);
+
+    assert.equal(first.eventsAggregated, 1);
+    assert.equal(second.eventsAggregated, 0);
+    assert.ok(rows.length >= 1);
+    assert.equal(rows[0].source, "qwenwork");
+    assert.equal(rows[0].model, "glm-5.4");
+    assert.equal(rows[0].input_tokens, 36095);
+    assert.equal(rows[0].cached_input_tokens, 128);
+    assert.equal(rows[0].output_tokens, 36);
+    assert.equal(rows[0].reasoning_output_tokens, 22);
+    assert.equal(rows[0].total_tokens, 36281);
   });
 });
 

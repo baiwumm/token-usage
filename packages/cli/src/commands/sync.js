@@ -60,7 +60,7 @@ const { buildLauncherPrelude, resolveLauncher, launcherCommand } = require("../l
 const { ensureRuntimeCopyFresh } = require("../lib/runtime-refresh");
 const { cliEntryPath } = require("../lib/scheduled-task");
 
-const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, ensureFlatCursor } = require("../lib/install-resolver");
+const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, ensureFlatCursor } = require("../lib/install-resolver");
 const { multiInstallParse, mergeBothFileSources } = require("../lib/multi-install-parser");
 const { resolveDumateDbPaths, parseDumateIncremental } = require("../lib/dumate");
 const wsl = require("../lib/wsl-probe");
@@ -396,6 +396,7 @@ const AUTO_SYNC_SOURCE_ALIASES = new Map([
   ["kilo", "kilo-cli"],
   ["kilo-code", "kilocode"],
   ["kimi_code", "kimi-code"],
+  ["qwen-work", "qwenwork"],
   ["roo-code", "roocode"],
   ["step-code", "stepcode"],
 ]);
@@ -444,6 +445,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "qoder",
   "qoder-cn",
   "qwen",
+  "qwenwork",
   "reasonix",
   "roocode",
   "stepcode",
@@ -2168,6 +2170,26 @@ async function cmdSync(argv, context = {}) {
       }
     }
 
+    // ── Qwen Work CN (千问办公 desktop — OpenCode-fork SQLite) ──
+    // Reads the bundled harness DB directly. Its providerIDs are the routed
+    // vendor (`anthropic` / `zai`), not Claude/Codex logs, so every assistant
+    // message row counts (same policy as opencode, not zcode's vendor blocklist).
+    let qwenWorkResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("qwenwork")) {
+      const qwenWorkNativeValue = resolveQwenWorkNativeDbPath({ home });
+      const qwenWorkPaths = resolveInstallPaths({ nativeValue: qwenWorkNativeValue });
+      if (qwenWorkPaths.native || qwenWorkPaths.wsl) {
+        if (progress?.enabled) progress.start(`Parsing Qwen Work ${renderBar(0)} | buckets 0`);
+        try {
+          qwenWorkResult = await multiInstallParse({
+            paths: qwenWorkPaths, parserFn: parseOpencodeDbForInstall, providerName: "qwenwork",
+            cursors, getParams: (p) => ({ dbPath: p, readFn: readOpencodeDbMessages, source: "qwenwork", cursorKey: "qwenwork" }),
+            queuePath, projectQueuePath, onProgress: makeProviderProgress("Qwen Work"),
+          });
+        } catch (err) { warnProviderParseFailure("Qwen Work", err, opts); }
+      }
+    }
+
     // ── Amp — passive ~/.local/share/amp/threads/**/*.json reader ──
     let ampResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
     if (sourceAllowed("amp")) {
@@ -3835,6 +3857,7 @@ async function cmdSync(argv, context = {}) {
       dshResult.recordsProcessed +
       commandCodeResult.recordsProcessed +
       qwenResult.recordsProcessed +
+      qwenWorkResult.recordsProcessed +
       ampResult.recordsProcessed +
       warpResult.recordsProcessed +
       droidResult.recordsProcessed;
@@ -3887,6 +3910,7 @@ async function cmdSync(argv, context = {}) {
       dshResult.bucketsQueued +
       commandCodeResult.bucketsQueued +
       qwenResult.bucketsQueued +
+      qwenWorkResult.bucketsQueued +
       ampResult.bucketsQueued +
       warpResult.bucketsQueued +
       droidResult.bucketsQueued;

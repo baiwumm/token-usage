@@ -26,6 +26,10 @@ const CANONICAL_RULES: Array<[test: string, id: string]> = [
   ["gemini", "gemini"],
   ["command_code", "command-code"],
   ["command-code", "command-code"],
+  // Qwen Work CN (千问办公 desktop) is its own product id — the generic `qwen`
+  // prefix rule below would otherwise swallow it. It ships Qwen's green mark.
+  ["qwen-work", "qwenwork"],
+  ["qwenwork", "qwenwork"],
   ["qwen", "qwen"],
   ["amp", "amp"],
   ["warp", "warp"],
@@ -64,6 +68,7 @@ const SOURCE_LABELS: Record<string, string> = {
   codebuddy: "CodeBuddy",
   "command-code": "Command Code",
   qwen: "Qwen Code",
+  qwenwork: "Qwen Work",
   amp: "Amp",
   warp: "Warp Agent",
   stepcode: "StepCode",
@@ -122,6 +127,7 @@ const SOURCE_LOGOS: Record<string, string> = {
   codebuddy: "codebuddy.svg",
   "command-code": "commandcode.svg",
   qwen: "qwen.svg",
+  qwenwork: "qwenwork.png",
   amp: "amp.svg",
   warp: "warp.svg",
   kiro: "kiro.svg",

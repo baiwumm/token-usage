@@ -42,6 +42,10 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
   it("maps Qwen, Amp, Warp and StepCode to their marks", () => {
     expect(sourceDisplayLabel("qwen")).toBe("Qwen Code");
     expect(sourceLogoFile("qwen")).toBe("/brand-logos/qwen.svg");
+    expect(canonicalSource("qwenwork")).toBe("qwenwork");
+    expect(canonicalSource("qwen-work")).toBe("qwenwork");
+    expect(sourceDisplayLabel("qwenwork")).toBe("Qwen Work");
+    expect(sourceLogoFile("qwenwork")).toBe("/brand-logos/qwenwork.png");
     expect(sourceDisplayLabel("amp")).toBe("Amp");
     expect(sourceLogoFile("amp")).toBe("/brand-logos/amp.svg");
     expect(sourceDisplayLabel("warp")).toBe("Warp Agent");
