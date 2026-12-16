@@ -85,6 +85,20 @@ test("glm-5.4 resolves via curated exact and fuzzy for versioned ids", () => {
   assert.equal(versioned.source, "curated:fuzzy");
 });
 
+// Loomy desktop reports the vendor model id from its own config, not the
+// harness. `deepseek-v4.1-flash-1017` is what a live DB carried; the curated
+// fuzzy rule for the `deepseek-v4.1-flash` family is what prices it (cost stays
+// the ordinary token × list price estimate, same as every other local source).
+test("loomy deepseek-v4.1-flash-1017 resolves via curated fuzzy", () => {
+  const info = getModelPricingInfo("deepseek-v4.1-flash-1017", { source: "loomy" });
+  assert.equal(info.status, "priced");
+  assert.equal(info.source, "curated:fuzzy");
+  assert.deepEqual(
+    { input: info.input, output: info.output, cache_read: info.cache_read },
+    { input: 0.3, output: 1.2, cache_read: 0.006 },
+  );
+});
+
 // Free preview aliases and free SKUs must resolve to an explicit $0 instead of
 // staying unpriced (which would add the ">= lower bound" caveat to totals).
 test("free preview aliases and free suffixes stay at $0", () => {

@@ -7,6 +7,7 @@ const path = require("node:path");
 const { test } = require("node:test");
 
 const { resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath } = require("../src/lib/install-resolver");
+const { resolveLoomyNativeDbPath, readLoomyDbMessages, normalizeLoomyUsage, parseLoomyDbIncremental } = require("../src/lib/loomy-db");
 const {
   readOpencodeDbMessages,
   parseOpencodeDbIncremental,
@@ -197,6 +198,83 @@ test("Phanthy Code reads its OpenCode-fork SQLite DB once and stays idempotent",
     assert.equal(rows[0].output_tokens, 161);
     assert.equal(rows[0].reasoning_output_tokens, 61);
     assert.equal(rows[0].total_tokens, 32915);
+  });
+});
+
+test("Loomy reads usage_json rows, splits inclusive input, and stays idempotent", { skip: !DatabaseSync }, async () => {
+  await withTempDir(async (dir) => {
+    const dataDir = path.join(dir, "data");
+    fs.mkdirSync(dataDir, { recursive: true });
+    const dbPath = path.join(dataDir, "loomy.sqlite");
+    const db = new DatabaseSync(dbPath);
+    db.exec(`
+      CREATE TABLE messages (id TEXT PRIMARY KEY, conversation_id TEXT, role TEXT, status TEXT, created_at INTEGER, usage_json TEXT);
+      CREATE TABLE conversations (id TEXT PRIMARY KEY, created_at INTEGER, project_id TEXT, model_selection_json TEXT);
+      CREATE TABLE projects (id TEXT PRIMARY KEY, directory TEXT);
+      CREATE TABLE runs (id TEXT PRIMARY KEY, conversation_id TEXT, harness TEXT, config_json TEXT, workspace_dir TEXT, created_at INTEGER);
+    `);
+    const hour = Date.UTC(2026, 11, 16, 2, 0, 0);
+    db.prepare("INSERT INTO projects (id, directory) VALUES (?, ?)")
+      .run("proj-1", "E:\\personal-project\\token-usage");
+    db.prepare("INSERT INTO conversations (id, created_at, project_id, model_selection_json) VALUES (?, ?, ?, ?)")
+      .run("conv-1", hour, "proj-1", JSON.stringify({ providerId: "official", modelId: "deepseek-v4.1-flash-1017" }));
+    // Second conversation: no project row, model selection left on "auto" — the
+    // run snapshot has to supply both the working directory and the model.
+    db.prepare("INSERT INTO conversations (id, created_at, project_id, model_selection_json) VALUES (?, ?, ?, ?)")
+      .run("conv-2", hour + 3_600_000, null, JSON.stringify({ providerId: "official", modelId: "auto" }));
+    db.prepare("INSERT INTO runs (id, conversation_id, harness, config_json, workspace_dir, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run("run-1", "conv-1", "sparkharness", JSON.stringify({ defaults: { harnessProfileId: "sparkharness" }, harnessProfiles: { sparkharness: { modelId: "deepseek-v4.1-flash-1017", providerId: "official" } } }), "C:\\Users\\x\\.loomy\\workspaces\\default", hour);
+    db.prepare("INSERT INTO runs (id, conversation_id, harness, config_json, workspace_dir, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run("run-2", "conv-2", "sparkharness", JSON.stringify({ defaults: { harnessProfileId: "sparkharness" }, harnessProfiles: { sparkharness: { modelId: "deepseek-v4.2-pro", providerId: "official" } } }), "E:\\personal-project\\margin", hour + 3_600_000);
+    const insertMessage = db.prepare("INSERT INTO messages (id, conversation_id, role, status, created_at, usage_json) VALUES (?, ?, ?, ?, ?, ?)");
+    // Inclusive prompt counters: 12,335 total prompt of which 12,032 is cache read.
+    insertMessage.run("msg-1", "conv-1", "assistant", "streaming", hour, JSON.stringify({
+      inputTokens: 12335, outputTokens: 78, totalTokens: 12413, cacheReadTokens: 12032, cacheWriteTokens: 0, firstTokenMs: 1264, generationMs: 402,
+    }));
+    insertMessage.run("msg-2", "conv-2", "assistant", "completed", hour + 3_600_000, JSON.stringify({
+      inputTokens: 2048, outputTokens: 32, totalTokens: 2080, cacheReadTokens: 0, cacheWriteTokens: 0, firstTokenMs: 700, generationMs: 900,
+    }));
+    // User rows and empty usage payloads are never usage.
+    insertMessage.run("msg-3", "conv-1", "user", "completed", hour, null);
+    insertMessage.run("msg-4", "conv-1", "assistant", "completed", hour, "{}");
+    db.close();
+
+    const env = { TOKENUSAGE_LOOMY_HOME: dataDir };
+    assert.equal(resolveLoomyNativeDbPath({ home: dir, env }), dbPath);
+    assert.deepEqual(
+      normalizeLoomyUsage(JSON.stringify({ inputTokens: 100, outputTokens: 5, cacheReadTokens: 90, cacheWriteTokens: 5, totalTokens: 105 })),
+      { input: 5, output: 5, reasoning: 0, cache: { read: 90, write: 5 } },
+    );
+    assert.equal(normalizeLoomyUsage("{}"), null);
+
+    const dbMessages = readLoomyDbMessages(dbPath);
+    assert.equal(dbMessages.length, 2);
+    const [first, second] = dbMessages;
+    assert.equal(first.id, "msg-1");
+    assert.equal(first.sessionID, "conv-1");
+    assert.deepEqual(first.data.tokens, { input: 303, output: 78, reasoning: 0, cache: { read: 12032, write: 0 } });
+    assert.equal(first.data.modelID, "deepseek-v4.1-flash-1017");
+    assert.equal(first.data.providerID, "official");
+    assert.equal(first.data.path.cwd, "E:\\personal-project\\token-usage");
+    // conv-2 has no project row and an "auto" selection: run fallbacks apply.
+    assert.equal(second.data.modelID, "deepseek-v4.2-pro");
+    assert.equal(second.data.path.cwd, "E:\\personal-project\\margin");
+
+    const queuePath = path.join(dir, "queue.jsonl");
+    const cursors = {};
+    const firstPass = await parseLoomyDbIncremental({ dbMessages, dbPath, cursors, queuePath });
+    const secondPass = await parseLoomyDbIncremental({ dbMessages, dbPath, cursors, queuePath });
+    const rows = readQueue(queuePath).filter((r) => r.total_tokens > 0);
+
+    assert.equal(firstPass.eventsAggregated, 2);
+    assert.equal(secondPass.eventsAggregated, 0);
+    const primary = rows.find((r) => r.model === "deepseek-v4.1-flash-1017");
+    assert.ok(primary);
+    assert.equal(primary.source, "loomy");
+    assert.equal(primary.input_tokens, 303);
+    assert.equal(primary.cached_input_tokens, 12032);
+    assert.equal(primary.output_tokens, 78);
+    assert.equal(primary.total_tokens, 12413);
   });
 });
 

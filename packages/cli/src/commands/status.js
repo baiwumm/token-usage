@@ -141,6 +141,7 @@ const {
 const wsl = require("../lib/wsl-probe");
 const { getWslMode, isInvalidWslMode, shouldProbeWsl, discoverWslHome } = wsl;
 const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath } = require("../lib/install-resolver");
+const { resolveLoomyNativeDbPath } = require("../lib/loomy-db");
 const {
   describeScanRootOrigin,
   describeScanRootState,
@@ -748,6 +749,12 @@ async function cmdStatus(argv = []) {
   const phanthyCodeActive = formatResolvedPaths(resolveInstallPaths({ nativeValue: phanthyCodeNativeValue }));
   const phanthyCodeInstalled = phanthyCodeActive.length > 0;
   const phanthyCodeDbPath = phanthyCodeActive.join(" | ");
+
+  // Loomy desktop — usage_json SQLite DB (`~/.loomy/data/loomy.sqlite`).
+  const loomyNativeValue = resolveLoomyNativeDbPath({ home });
+  const loomyActive = formatResolvedPaths(resolveInstallPaths({ nativeValue: loomyNativeValue }));
+  const loomyInstalled = loomyActive.length > 0;
+  const loomyDbPath = loomyActive.join(" | ");
 
   // Every Code (passive sessions scan)
   const codePaths = resolveInstallPaths({
@@ -1358,6 +1365,9 @@ async function cmdStatus(argv = []) {
         "phanthy-code": phanthyCodeInstalled
           ? { installed: true, detail: phanthyCodeDbPath }
           : { installed: false },
+        loomy: loomyInstalled
+          ? { installed: true, detail: loomyDbPath }
+          : { installed: false },
         grok_build: grokInstalled
           ? {
               installed: true,
@@ -1527,6 +1537,7 @@ async function cmdStatus(argv = []) {
       phanthyCodeInstalled
         ? `- Phanthy Code: passive reader (${phanthyCodeDbPath})`
         : null,
+      loomyInstalled ? `- Loomy: passive reader (${loomyDbPath})` : null,
       codeInstalled
         ? `- Every Code: sessions found (${codeActive.join(" | ")})`
         : null,

@@ -61,6 +61,7 @@ const { ensureRuntimeCopyFresh } = require("../lib/runtime-refresh");
 const { cliEntryPath } = require("../lib/scheduled-task");
 
 const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath, ensureFlatCursor } = require("../lib/install-resolver");
+const { resolveLoomyNativeDbPath, readLoomyDbMessages, parseLoomyDbIncremental } = require("../lib/loomy-db");
 const { multiInstallParse, mergeBothFileSources } = require("../lib/multi-install-parser");
 const { resolveDumateDbPaths, parseDumateIncremental } = require("../lib/dumate");
 const wsl = require("../lib/wsl-probe");
@@ -396,6 +397,7 @@ const AUTO_SYNC_SOURCE_ALIASES = new Map([
   ["kilo", "kilo-cli"],
   ["kilo-code", "kilocode"],
   ["kimi_code", "kimi-code"],
+  ["loomy-desktop", "loomy"],
   ["phanthycode", "phanthy-code"],
   ["qwen-work", "qwenwork"],
   ["roo-code", "roocode"],
@@ -431,6 +433,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "kimi",
   "kimi-code",
   "lmstudio",
+  "loomy",
   "mimo",
   "minimax-code",
   "muse",
@@ -1930,6 +1933,28 @@ async function cmdSync(argv, context = {}) {
       }
     }
 
+    async function parseLoomyDbForInstall({ dbPath, cursors, queuePath, projectQueuePath, onProgress, ...rest }) {
+      if (!dbPath || !fssync.existsSync(dbPath)) {
+        return { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+      }
+      const dbMessages = readLoomyDbMessages(dbPath);
+      if (dbMessages.length === 0) return { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+      const result = await parseLoomyDbIncremental({
+        dbMessages,
+        dbPath,
+        cursors,
+        queuePath,
+        projectQueuePath,
+        onProgress,
+        ...rest,
+      });
+      return {
+        recordsProcessed: result.messagesProcessed || 0,
+        eventsAggregated: result.eventsAggregated || 0,
+        bucketsQueued: result.bucketsQueued || 0,
+      };
+    }
+
     async function parseOpencodeDbForInstall({ dbPath, readFn, source, cursorKey, ...rest }) {
       if (!dbPath || !fssync.existsSync(dbPath)) {
         return { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
@@ -2208,6 +2233,27 @@ async function cmdSync(argv, context = {}) {
             queuePath, projectQueuePath, onProgress: makeProviderProgress("Phanthy Code"),
           });
         } catch (err) { warnProviderParseFailure("Phanthy Code", err, opts); }
+      }
+    }
+
+    // ── Loomy desktop — `~/.loomy/data/loomy.sqlite` usage_json rows ──
+    // Not an OpenCode fork: the desktop writes one row per model request with a
+    // `usage_json` column (inclusive input, see lib/loomy-db.js), so the reader
+    // lives there and feeds the shared incremental kernel (per-message delta +
+    // project attribution).
+    let loomyResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("loomy")) {
+      const loomyNativeValue = resolveLoomyNativeDbPath({ home });
+      const loomyPaths = resolveInstallPaths({ nativeValue: loomyNativeValue });
+      if (loomyPaths.native || loomyPaths.wsl) {
+        if (progress?.enabled) progress.start(`Parsing Loomy ${renderBar(0)} | buckets 0`);
+        try {
+          loomyResult = await multiInstallParse({
+            paths: loomyPaths, parserFn: parseLoomyDbForInstall, providerName: "loomy",
+            cursors, getParams: (p) => ({ dbPath: p }),
+            queuePath, projectQueuePath, onProgress: makeProviderProgress("Loomy"),
+          });
+        } catch (err) { warnProviderParseFailure("Loomy", err, opts); }
       }
     }
 
@@ -3880,6 +3926,7 @@ async function cmdSync(argv, context = {}) {
       qwenResult.recordsProcessed +
       qwenWorkResult.recordsProcessed +
       phanthyCodeResult.recordsProcessed +
+      loomyResult.recordsProcessed +
       ampResult.recordsProcessed +
       warpResult.recordsProcessed +
       droidResult.recordsProcessed;
@@ -3934,6 +3981,7 @@ async function cmdSync(argv, context = {}) {
       qwenResult.bucketsQueued +
       qwenWorkResult.bucketsQueued +
       phanthyCodeResult.bucketsQueued +
+      loomyResult.bucketsQueued +
       ampResult.bucketsQueued +
       warpResult.bucketsQueued +
       droidResult.bucketsQueued;
