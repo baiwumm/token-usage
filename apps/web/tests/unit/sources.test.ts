@@ -111,13 +111,22 @@ describe("source logo and label", () => {
     expect(sourceLogoFile("catpaw")).toBe("/brand-logos/catpaw.png");
   });
 
-  it("labels sources that have no brand file instead of exposing the raw id", () => {
+  it("maps the remaining local source labels and brand files", () => {
     expect(sourceDisplayLabel("workbuddy-ai")).toBe("WorkBuddy AI");
     expect(sourceLogoFile("workbuddy-ai")).toBe("/brand-logos/workbuddy.svg");
+    expect(sourceDisplayLabel("dumate")).toBe("DuMate");
+    expect(sourceLogoFile("dumate")).toBe("/brand-logos/dumate.svg");
     expect(sourceDisplayLabel("roocode")).toBe("Roo Code");
+    expect(sourceLogoFile("roocode")).toBe("/brand-logos/roocode.png");
     expect(sourceDisplayLabel("craft")).toBe("Craft Agents");
+    expect(sourceLogoFile("craft")).toBe("/brand-logos/craft-agents.png");
     expect(sourceDisplayLabel("prime-agent")).toBe("Prime Agent");
-    expect(sourceLogoFile("roocode")).toBeNull();
+    expect(sourceLogoFile("prime-agent")).toBe("/brand-logos/prime-agent.png");
+    expect(sourceLogoFile("droid")).toBe("/brand-logos/droid.svg");
+    expect(sourceLogoFile("every-code")).toBe("/brand-logos/every-code.svg");
+    expect(sourceLogoFile("goose")).toBe("/brand-logos/goose.png");
+    expect(sourceLogoFile("muse")).toBe("/brand-logos/muse.svg");
+    expect(sourceLogoFile("omo")).toBe("/brand-logos/omo.svg");
   });
 
   it("returns null for sources without a shipped logo", () => {
@@ -176,6 +185,9 @@ describe("darkLogoFile", () => {
     );
     expect(darkLogoFile("/brand-logos/codex.svg")).toBe(
       "/brand-logos/codex-dark.svg",
+    );
+    expect(darkLogoFile("/brand-logos/goose.png")).toBe(
+      "/brand-logos/goose-dark.png",
     );
   });
 

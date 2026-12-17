@@ -114,7 +114,7 @@ const SOURCE_LABELS: Record<string, string> = {
   kiro: "Kiro",
   devin: "Devin",
   droid: "Droid",
-  dumate: "Qianfan",
+  dumate: "DuMate",
   "every-code": "Every Code",
   goose: "Goose",
   lmstudio: "LM Studio",
@@ -173,6 +173,15 @@ const SOURCE_LOGOS: Record<string, string> = {
   "office-raccoon": "office-raccoon.svg",
   catpaw: "catpaw.png",
   amp: "amp.svg",
+  craft: "craft-agents.png",
+  droid: "droid.svg",
+  dumate: "dumate.svg",
+  "every-code": "every-code.svg",
+  goose: "goose.png",
+  muse: "muse.svg",
+  omo: "omo.svg",
+  "prime-agent": "prime-agent.png",
+  roocode: "roocode.png",
   warp: "warp.png",
   kiro: "kiro.svg",
   devin: "devin.svg",
@@ -193,11 +202,8 @@ const SOURCE_LOGOS: Record<string, string> = {
 };
 
 /**
- * Sources that deliberately keep the deterministic letter tile: no upstream
- * brand file exists for them (checked against the upstream dashboard's
- * public/brand-logos on 2026-11-15), so shipping one would mean inventing a
- * mark. They still get a display label, never the raw id:
- * droid, dumate, every-code, goose, muse, omo, craft, roocode, prime-agent.
+ * Every current canonical source ships a brand logo. Unknown raw ids still
+ * fall back to the deterministic letter tile in SourceIcon.
  */
 
 /** White-on-transparent marks that need a backdrop to read on light cards. */
@@ -217,6 +223,7 @@ const DARK_LOGO_FILES = new Set<string>([
   "copilot.svg",
   "cursor.svg",
   "devin.svg",
+  "goose.png",
   "grok.svg",
   "hermes.svg",
   "mimo.svg",

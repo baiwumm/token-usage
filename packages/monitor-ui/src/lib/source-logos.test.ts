@@ -84,6 +84,16 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
     expect(canonicalSource("step-code")).toBe("stepcode");
     expect(sourceDisplayLabel("stepcode")).toBe("StepCode");
     expect(sourceLogoFile("stepcode")).toBe("/brand-logos/stepfun.svg");
+    expect(sourceDisplayLabel("dumate")).toBe("DuMate");
+    expect(sourceLogoFile("dumate")).toBe("/brand-logos/dumate.svg");
+    expect(sourceLogoFile("craft")).toBe("/brand-logos/craft-agents.png");
+    expect(sourceLogoFile("droid")).toBe("/brand-logos/droid.svg");
+    expect(sourceLogoFile("every-code")).toBe("/brand-logos/every-code.svg");
+    expect(sourceLogoFile("goose")).toBe("/brand-logos/goose.png");
+    expect(sourceLogoFile("muse")).toBe("/brand-logos/muse.svg");
+    expect(sourceLogoFile("omo")).toBe("/brand-logos/omo.svg");
+    expect(sourceLogoFile("prime-agent")).toBe("/brand-logos/prime-agent.png");
+    expect(sourceLogoFile("roocode")).toBe("/brand-logos/roocode.png");
     expect(sourceDisplayLabel("free-pi")).toBe("Free Pi");
     expect(sourceLogoFile("free-pi")).toBe("/brand-logos/free-pi.svg");
     expect(sourceDisplayLabel("sclaw")).toBe("SClaw");
@@ -99,6 +109,9 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
   it("only hands out dark twins that are registered", () => {
     expect(darkLogoFile("/brand-logos/codex.svg")).toBe(
       "/brand-logos/codex-dark.svg",
+    );
+    expect(darkLogoFile("/brand-logos/goose.png")).toBe(
+      "/brand-logos/goose-dark.png",
     );
     // base 相对形态（viewer 构建）同样能解析出 dark twin。
     expect(darkLogoFile("./brand-logos/codex.svg")).toBe(

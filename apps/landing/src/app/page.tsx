@@ -9,6 +9,7 @@ import { NavBar } from "@/components/landing/nav-bar";
 import { Ownership } from "@/components/landing/ownership";
 import { PromoVideo } from "@/components/landing/promo-video";
 import { SiteFooter } from "@/components/landing/site-footer";
+import { SourceWall } from "@/components/landing/source-wall";
 import { TerminalSteps } from "@/components/landing/terminal-steps";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { NPM_CLI_URL, REPO_URL } from "@/lib/repo-links";
@@ -44,14 +45,14 @@ const SOFTWARE_JSON_LD = {
     "Multi-device pairing with per-account aggregation",
     "Dashboard, sessions, projects, achievements and yearly wrapped",
     "Windows tray companion plus a cross-platform local viewer (tokenusage start)",
-    "52 capture sources with model-level cost attribution",
+    "62 capture sources with model-level cost attribution",
     "Public SVG badge and login-free public usage page",
     "Self-hosted: every instance keeps its own Supabase data",
   ],
 };
 
-// 单页八段（2026-11-08 设计定稿）：导航 → Hero → 三步 terminal → 仪表盘
-// 静态重绘 → 功能网格 → 数据自主 → 自部署 → Footer。
+// 单页九段（2026-11-08 设计定稿，2026-12-17 追加来源墙）：导航 → Hero →
+// 三步 terminal → 仪表盘静态重绘 → 功能网格 → 来源墙 → 数据自主 → 自部署 → Footer。
 // 页面级 metadata 不在此声明：本站单页，标题/描述/社交卡/icon 全部由
 // 根布局（app/layout.tsx + app/opengraph-image.tsx）统一提供。
 export default function HomePage() {
@@ -68,6 +69,7 @@ export default function HomePage() {
         <TerminalSteps />
         <DashboardPreview />
         <FeatureGrid />
+        <SourceWall />
         <Ownership />
         <Deploy />
       </main>
