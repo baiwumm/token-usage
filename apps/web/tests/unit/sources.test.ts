@@ -98,6 +98,19 @@ describe("source logo and label", () => {
     expect(sourceLogoFile("deveco")).toBe("/brand-logos/deveco.svg");
   });
 
+  it("resolves Free Pi, SClaw, Office Raccoon and CatPaw marks", () => {
+    expect(sourceDisplayLabel("free-pi")).toBe("Free Pi");
+    expect(sourceLogoFile("free-pi")).toBe("/brand-logos/free-pi.svg");
+    expect(sourceDisplayLabel("sclaw")).toBe("SClaw");
+    expect(sourceLogoFile("sclaw")).toBe("/brand-logos/sclaw.png");
+    expect(sourceDisplayLabel("office-raccoon")).toBe("Office Raccoon");
+    expect(sourceLogoFile("office-raccoon")).toBe(
+      "/brand-logos/office-raccoon.svg",
+    );
+    expect(sourceDisplayLabel("catpaw")).toBe("CatPaw");
+    expect(sourceLogoFile("catpaw")).toBe("/brand-logos/catpaw.png");
+  });
+
   it("labels sources that have no brand file instead of exposing the raw id", () => {
     expect(sourceDisplayLabel("workbuddy-ai")).toBe("WorkBuddy AI");
     expect(sourceLogoFile("workbuddy-ai")).toBe("/brand-logos/workbuddy.svg");

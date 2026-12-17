@@ -1,4 +1,4 @@
-// Hero 来源 logo 循环（2026-11-11 操作者要求）：25 枚采集端 mark 分两行，
+// Hero 来源 logo 循环（2026-11-11 操作者要求）：29 枚采集端 mark 分两行，
 // 上行向左、下行向右的纯 CSS marquee。每行内容复制一份，靠 translateX(-50%)
 // 无缝衔接；悬停暂停，reduced-motion 由全局规则停用。
 // 装饰性元素：容器 aria-hidden，单枚 logo 用 title 提示名称（同旧 logo 墙）。
@@ -29,6 +29,10 @@ const LOGOS: Array<{ file: string; label: string }> = [
   { file: "/brand-logos/scix.png", label: "Scix" },
   { file: "/brand-logos/joycode.png", label: "JoyCode" },
   { file: "/brand-logos/deveco.svg", label: "DevEco Code" },
+  { file: "/brand-logos/free-pi.svg", label: "Free Pi" },
+  { file: "/brand-logos/sclaw.png", label: "SClaw" },
+  { file: "/brand-logos/office-raccoon.svg", label: "Office Raccoon" },
+  { file: "/brand-logos/catpaw.png", label: "CatPaw" },
 ];
 
 export function SourceLogoLoop() {

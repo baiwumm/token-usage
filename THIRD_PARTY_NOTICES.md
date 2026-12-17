@@ -29,6 +29,9 @@ xAI Grok、TRAE、Zed、Qoder、Kiro、MiniMax、腾讯混元、NVIDIA Nemotron 
 后补的厂商标（`minimax.svg`、`hunyuan.svg`、`nvidia.svg`）由操作者从公开图标库
 （iconfont 导出，文件内保留 `p-id` 图标库元数据）取得，仅作来源指示使用。
 
+新增的 `catpaw.png`、`office-raccoon.svg`、`free-pi.svg`、`sclaw.png` 由操作者提供，
+仅作来源指示使用。
+
 ## Maple Mono CN 字体
 
 `apps/web/public/fonts/maple-mono-cn-regular.woff2` 是

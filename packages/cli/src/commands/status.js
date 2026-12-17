@@ -85,6 +85,10 @@ const {
   resolveMinimaxCodeSessionsDir,
   resolvePiSessionFiles,
   resolvePiAgentDir,
+  resolveFreePiHome,
+  resolveFreePiSessionFiles,
+  resolveSclawHome,
+  resolveSclawSessionFiles,
   piAgentDirCollidesWithOmp,
   resolvePrimeAgentSessionFiles,
   resolvePrimeAgentDir,
@@ -143,6 +147,8 @@ const { getWslMode, isInvalidWslMode, shouldProbeWsl, discoverWslHome } = wsl;
 const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath, resolveDevecoNativeDbPath } = require("../lib/install-resolver");
 const { resolveLoomyNativeDbPath } = require("../lib/loomy-db");
 const { resolveScixNativeDbPath } = require("../lib/scix-db");
+const { resolveOfficeRaccoonSessionsDir, resolveOfficeRaccoonSessionFiles } = require("../lib/office-raccoon");
+const { resolveCatPawNativeDbPaths } = require("../lib/catpaw-db");
 const {
   describeScanRootOrigin,
   describeScanRootState,
@@ -582,6 +588,25 @@ async function cmdStatus(argv = []) {
   const piAgentDir = resolvePiAgentDir(process.env);
   const piInstalled = !piCollides && Boolean(piAgentDir) && fssync.existsSync(path.join(piAgentDir, "sessions"));
   const piFiles = piInstalled ? resolvePiSessionFiles(process.env) : [];
+
+  // Free Pi — independent Pi-harness home (~/.free-pi/agent/sessions).
+  const freePiSessionsDir = path.join(resolveFreePiHome(process.env), "agent", "sessions");
+  const freePiInstalled = fssync.existsSync(freePiSessionsDir);
+  const freePiFiles = freePiInstalled ? resolveFreePiSessionFiles(process.env) : [];
+
+  // SClaw — Pi-format sessions under ~/.sclaw/agent (global + projects).
+  const sclawAgentDir = path.join(resolveSclawHome(process.env), "agent");
+  const sclawInstalled = fssync.existsSync(sclawAgentDir);
+  const sclawFiles = sclawInstalled ? resolveSclawSessionFiles(process.env) : [];
+
+  // Office Raccoon — event-sourced JSONL sessions under ~/.office-raccoon.
+  const officeRaccoonSessionsDir = resolveOfficeRaccoonSessionsDir({ home });
+  const officeRaccoonInstalled = fssync.existsSync(officeRaccoonSessionsDir);
+  const officeRaccoonFiles = officeRaccoonInstalled ? resolveOfficeRaccoonSessionFiles({ home }) : [];
+
+  // CatPaw (美团妙手) — one SQLite memory DB per account under catpaw-moon.
+  const catPawDbPaths = resolveCatPawNativeDbPaths({ home });
+  const catPawInstalled = catPawDbPaths.length > 0;
 
   // Prime Agent — passive scan only (no hooks).
   const primeAgentDir = resolvePrimeAgentDir(process.env);
@@ -1279,6 +1304,18 @@ async function cmdStatus(argv = []) {
         pi: piInstalled
           ? { installed: true, files: piFiles.length }
           : { installed: false },
+        "free-pi": freePiInstalled
+          ? { installed: true, files: freePiFiles.length }
+          : { installed: false },
+        sclaw: sclawInstalled
+          ? { installed: true, files: sclawFiles.length }
+          : { installed: false },
+        "office-raccoon": officeRaccoonInstalled
+          ? { installed: true, files: officeRaccoonFiles.length }
+          : { installed: false },
+        catpaw: catPawInstalled
+          ? { installed: true, detail: catPawDbPaths.join(" | ") }
+          : { installed: false },
         prime_agent: primeAgentInstalled
           ? { installed: true, files: primeAgentFiles.length }
           : { installed: false },
@@ -1517,6 +1554,18 @@ async function cmdStatus(argv = []) {
         : null,
       piInstalled
         ? `- pi: passive reader (${piFiles.length} session jsonl file${piFiles.length !== 1 ? "s" : ""} found)`
+        : null,
+      freePiInstalled
+        ? `- Free Pi: passive reader (${freePiFiles.length} session jsonl file${freePiFiles.length !== 1 ? "s" : ""} found)`
+        : null,
+      sclawInstalled
+        ? `- SClaw: passive reader (${sclawFiles.length} session jsonl file${sclawFiles.length !== 1 ? "s" : ""} found)`
+        : null,
+      officeRaccoonInstalled
+        ? `- Office Raccoon: passive reader (${officeRaccoonFiles.length} session jsonl file${officeRaccoonFiles.length !== 1 ? "s" : ""} found)`
+        : null,
+      catPawInstalled
+        ? `- CatPaw: passive reader (${catPawDbPaths.join(" | ")})`
         : null,
       primeAgentInstalled
         ? `- Prime Agent: passive reader (${primeAgentFiles.length} session jsonl file${primeAgentFiles.length !== 1 ? "s" : ""} found)`

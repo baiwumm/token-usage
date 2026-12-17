@@ -84,6 +84,16 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
     expect(canonicalSource("step-code")).toBe("stepcode");
     expect(sourceDisplayLabel("stepcode")).toBe("StepCode");
     expect(sourceLogoFile("stepcode")).toBe("/brand-logos/stepfun.svg");
+    expect(sourceDisplayLabel("free-pi")).toBe("Free Pi");
+    expect(sourceLogoFile("free-pi")).toBe("/brand-logos/free-pi.svg");
+    expect(sourceDisplayLabel("sclaw")).toBe("SClaw");
+    expect(sourceLogoFile("sclaw")).toBe("/brand-logos/sclaw.png");
+    expect(sourceDisplayLabel("office-raccoon")).toBe("Office Raccoon");
+    expect(sourceLogoFile("office-raccoon")).toBe(
+      "/brand-logos/office-raccoon.svg",
+    );
+    expect(sourceDisplayLabel("catpaw")).toBe("CatPaw");
+    expect(sourceLogoFile("catpaw")).toBe("/brand-logos/catpaw.png");
   });
 
   it("only hands out dark twins that are registered", () => {

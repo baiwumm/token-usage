@@ -82,6 +82,15 @@ test("joycode and its desktop alias resolve to joycode", () => {
   assert.match(formatSyncSourceList(), /\bjoycode\b/);
 });
 
+test("free-pi, sclaw, office-raccoon and catpaw are selectable sources", () => {
+  for (const id of ["free-pi", "sclaw", "office-raccoon", "catpaw"]) {
+    assert.equal(normalizeSyncSource(id), id);
+    assert.equal(parseSyncSourceArg(id), id);
+    assert.equal(resolveManualSourceScope({ source: id }), id);
+    assert.match(formatSyncSourceList(), new RegExp(`\\b${id}\\b`));
+  }
+});
+
 test("unknown ids still fail loudly instead of degrading to a full scan", () => {
   assert.equal(normalizeSyncSource("totally-unknown-cli"), null);
   assert.throws(() => parseSyncSourceArg("totally-unknown-cli"), /Unknown --source value/);

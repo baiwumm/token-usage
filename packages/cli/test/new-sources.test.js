@@ -10,6 +10,16 @@ const { resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath, resolveDeve
 const { resolveLoomyNativeDbPath, readLoomyDbMessages, normalizeLoomyUsage, parseLoomyDbIncremental } = require("../src/lib/loomy-db");
 const { resolveScixNativeDbPath, readScixDbMessages, normalizeScixUsage, parseScixDbIncremental } = require("../src/lib/scix-db");
 const {
+  resolveOfficeRaccoonSessionFiles,
+  readOfficeRaccoonSessionMessages,
+  parseOfficeRaccoonIncremental,
+} = require("../src/lib/office-raccoon");
+const {
+  resolveCatPawNativeDbPaths,
+  readCatPawDbMessages,
+  parseCatPawIncremental,
+} = require("../src/lib/catpaw-db");
+const {
   readOpencodeDbMessages,
   parseOpencodeDbIncremental,
   extractQwenRecord,
@@ -24,6 +34,10 @@ const {
   parseStepCodeIncremental,
   parseRolloutIncremental,
   listRolloutFiles,
+  resolveFreePiSessionFiles,
+  parseFreePiIncremental,
+  resolveSclawSessionFiles,
+  parseSclawIncremental,
 } = require("../src/lib/rollout");
 const {
   discoverSessionFiles,
@@ -830,5 +844,213 @@ test("Scix keeps totalTokens-only usage rows as input", { skip: !DatabaseSync },
     assert.equal(entries.length, 1);
     assert.equal(entries[0].id, "call-total");
     assert.deepEqual(entries[0].data.tokens, { input: 321, output: 0, reasoning: 0, cache: { read: 0, write: 0 } });
+  });
+});
+
+test("Free Pi reads its independent Pi-format sessions once and stays idempotent", async () => {
+  await withTempDir(async (dir) => {
+    const freePiHome = path.join(dir, ".free-pi");
+    const sessionsDir = path.join(freePiHome, "agent", "sessions", "--proj--");
+    fs.mkdirSync(sessionsDir, { recursive: true });
+    const ts = "2026-12-08T07:55:26.484Z";
+    const filePath = path.join(sessionsDir, "session-1.jsonl");
+    const lines = [
+      { type: "session", version: 3, id: "sess-1", timestamp: ts, cwd: path.join(dir, "proj") },
+      {
+        type: "message",
+        id: "msg-1",
+        timestamp: ts,
+        message: {
+          role: "assistant",
+          provider: "free-pi",
+          model: "deepseek-v4.1-flash",
+          timestamp: Date.parse(ts),
+          usage: {
+            input: 1000,
+            output: 100,
+            cacheRead: 50,
+            cacheWrite: 0,
+            reasoning: 20,
+            totalTokens: 1150,
+            cost: { total: 0 },
+          },
+        },
+      },
+    ];
+    fs.writeFileSync(filePath, `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
+
+    const env = { TOKENUSAGE_FREE_PI_HOME: freePiHome };
+    assert.deepEqual(resolveFreePiSessionFiles(env), [filePath]);
+    const queuePath = path.join(dir, "queue.jsonl");
+    const cursors = {};
+    const first = await parseFreePiIncremental({ sessionFiles: [filePath], cursors, queuePath, env });
+    const second = await parseFreePiIncremental({ sessionFiles: [filePath], cursors, queuePath, env });
+    const rows = readQueue(queuePath).filter((r) => r.total_tokens > 0);
+
+    assert.equal(first.eventsAggregated, 1);
+    assert.equal(second.eventsAggregated, 0);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].source, "free-pi");
+    assert.equal(rows[0].model, "deepseek-v4.1-flash");
+    assert.equal(rows[0].input_tokens, 1000);
+    assert.equal(rows[0].cached_input_tokens, 50);
+    assert.equal(rows[0].output_tokens, 100);
+    assert.equal(rows[0].total_tokens, 1150);
+    assert.equal(rows[0].reasoning_output_tokens, 0);
+  });
+});
+
+test("SClaw scans both global and project sessions and stays idempotent", async () => {
+  await withTempDir(async (dir) => {
+    const sclawHome = path.join(dir, ".sclaw");
+    const globalDir = path.join(sclawHome, "agent", "sessions");
+    const projectDir = path.join(sclawHome, "agent", "projects", "p1", "sessions");
+    fs.mkdirSync(globalDir, { recursive: true });
+    fs.mkdirSync(projectDir, { recursive: true });
+    const ts = "2026-12-08T02:41:45.664Z";
+    const makeFile = (filePath, id, model, input, output) => {
+      const lines = [
+        { type: "session", version: 3, id, timestamp: ts, cwd: path.join(dir, "proj") },
+        {
+          type: "message",
+          id: `${id}-msg`,
+          timestamp: ts,
+          message: {
+            role: "assistant",
+            provider: "scnet",
+            model,
+            timestamp: Date.parse(ts),
+            usage: { input, output, cacheRead: 0, cacheWrite: 0, reasoning: 5, totalTokens: input + output },
+          },
+        },
+      ];
+      fs.writeFileSync(filePath, `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
+      return filePath;
+    };
+    const globalFile = makeFile(path.join(globalDir, "global.jsonl"), "ses-global", "SCNet-Max", 2658, 70);
+    const projectFile = makeFile(path.join(projectDir, "project.jsonl"), "ses-project", "GLM-5.3-Flash", 15060, 32);
+
+    const env = { TOKENUSAGE_SCLAW_HOME: sclawHome };
+    assert.deepEqual(resolveSclawSessionFiles(env).sort(), [globalFile, projectFile].sort());
+    const queuePath = path.join(dir, "queue.jsonl");
+    const cursors = {};
+    const first = await parseSclawIncremental({ sessionFiles: resolveSclawSessionFiles(env), cursors, queuePath, env });
+    const second = await parseSclawIncremental({ sessionFiles: resolveSclawSessionFiles(env), cursors, queuePath, env });
+    const rows = readQueue(queuePath).filter((r) => r.total_tokens > 0);
+
+    assert.equal(first.eventsAggregated, 2);
+    assert.equal(second.eventsAggregated, 0);
+    assert.equal(rows.reduce((sum, r) => sum + r.total_tokens, 0), 2658 + 70 + 15060 + 32);
+    assert.ok(rows.every((r) => r.source === "sclaw"));
+    assert.deepEqual(rows.map((r) => r.model).sort(), ["GLM-5.3-Flash", "SCNet-Max"]);
+  });
+});
+
+test("Office Raccoon reads event-stream usage once and stays idempotent", async () => {
+  await withTempDir(async (dir) => {
+    const officeHome = path.join(dir, ".office-raccoon");
+    const sessionDir = path.join(officeHome, "agent", "sessions", "abc");
+    fs.mkdirSync(sessionDir, { recursive: true });
+    const sessionFile = path.join(sessionDir, "session.jsonl");
+    const ts = 1797486284087;
+    const lines = [
+      { type: "session", version: 1, id: "or-session-1", createdAt: ts, cwd: "E:\\company-project\\demo" },
+      { type: "request/context", seq: 1, time: ts + 100, data: { provider: "openai", model: "sn-deepseek-v4-1-flash-1017" } },
+      {
+        type: "assistant/message",
+        seq: 2,
+        time: ts + 1000,
+        data: { turn: 1, step: 1, message: { role: "assistant", usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 } } },
+      },
+      // Same-conversation log copy must not be scanned as a second source.
+    ];
+    fs.writeFileSync(sessionFile, `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
+    const logCopyDir = path.join(officeHome, "agent", "log", "sessions");
+    fs.mkdirSync(logCopyDir, { recursive: true });
+    fs.writeFileSync(path.join(logCopyDir, "or-session-1.jsonl"), `${JSON.stringify(lines[2])}\n`);
+
+    const env = { TOKENUSAGE_OFFICE_RACCOON_HOME: officeHome };
+    assert.deepEqual(resolveOfficeRaccoonSessionFiles({ env }), [sessionFile]);
+    const entries = readOfficeRaccoonSessionMessages(sessionFile);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].data.modelID, "sn-deepseek-v4-1-flash-1017");
+    assert.equal(entries[0].data.path.cwd, "E:\\company-project\\demo");
+
+    const queuePath = path.join(dir, "queue.jsonl");
+    const cursors = {};
+    const first = await parseOfficeRaccoonIncremental({ sessionFiles: [sessionFile], cursors, queuePath, env });
+    const second = await parseOfficeRaccoonIncremental({ sessionFiles: [sessionFile], cursors, queuePath, env });
+    const rows = readQueue(queuePath).filter((r) => r.total_tokens > 0);
+
+    assert.equal(first.eventsAggregated, 1);
+    assert.equal(second.eventsAggregated, 0);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].source, "office-raccoon");
+    assert.equal(rows[0].model, "sn-deepseek-v4-1-flash-1017");
+    assert.equal(rows[0].input_tokens, 100);
+    assert.equal(rows[0].output_tokens, 20);
+    assert.equal(rows[0].total_tokens, 120);
+  });
+});
+
+test("CatPaw reads memory DBs, resolves new model labels, ignores credits, and stays idempotent", { skip: !DatabaseSync }, async () => {
+  await withTempDir(async (dir) => {
+    const dataDir = path.join(dir, "catpaw-moon");
+    fs.mkdirSync(dataDir, { recursive: true });
+    const dbPath = path.join(dataDir, "catpaw-memory-20803722.db");
+    const db = new DatabaseSync(dbPath);
+    db.exec(`
+      CREATE TABLE ui_sdk_messages (
+        conversation_id TEXT, seq INTEGER, message_id TEXT, role TEXT,
+        payload TEXT, created_at_ms INTEGER, updated_at_ms INTEGER, schema_version INTEGER
+      );
+    `);
+    const insert = db.prepare("INSERT INTO ui_sdk_messages (conversation_id, seq, message_id, role, payload, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    const oldPayload = {
+      id: "old-1",
+      role: "assistant",
+      meta: { createdAt: "2026-11-06T08:20:35.772Z" },
+      extra: { contextInfo: { usage: { promptTokens: 100, completionTokens: 10, totalTokens: 160, cacheReadTokens: 50, cacheWriteTokens: 0 } } },
+    };
+    insert.run("conv-old", 2, "assistant:old-1", "assistant", JSON.stringify(oldPayload), Date.UTC(2026, 10, 6, 8, 20), Date.UTC(2026, 10, 6, 8, 20));
+    const userPayload = { id: "u-1", role: "user", meta: { createdAt: "2026-12-17T06:16:43.210Z", modelLabel: "DeepSeek-V4.1-Flash" } };
+    insert.run("conv-new", 1, "user:u-1", "user", JSON.stringify(userPayload), Date.UTC(2026, 11, 17, 6, 16, 43), null);
+    const newPayload = {
+      id: "new-1",
+      role: "assistant",
+      modelDisplayName: "DeepSeek-V4.1-Flash",
+      meta: { createdAt: "2026-12-17T06:16:47.767Z", creditCost: "1.63" },
+      extra: { contextInfo: { usage: { promptTokens: 19240, completionTokens: 239, totalTokens: 23191, cacheReadTokens: 3712, cacheWriteTokens: 0, creditCost: "1.63" } } },
+    };
+    insert.run("conv-new", 2, "assistant:new-1", "assistant", JSON.stringify(newPayload), Date.UTC(2026, 11, 17, 6, 16, 47), null);
+    db.close();
+
+    const env = { TOKENUSAGE_CATPAW_HOME: dataDir };
+    assert.deepEqual(resolveCatPawNativeDbPaths({ env }), [dbPath]);
+    const entries = readCatPawDbMessages(dbPath);
+    assert.equal(entries.length, 2);
+    const queuePath = path.join(dir, "queue.jsonl");
+    const cursors = {};
+    const first = await parseCatPawIncremental({ dbPaths: [dbPath], cursors, queuePath });
+    const second = await parseCatPawIncremental({ dbPaths: [dbPath], cursors, queuePath });
+    const rows = readQueue(queuePath).filter((r) => r.total_tokens > 0);
+
+    assert.equal(first.eventsAggregated, 2);
+    assert.equal(second.eventsAggregated, 0);
+    assert.equal(rows.length, 2);
+    assert.ok(rows.every((r) => r.source === "catpaw"));
+    assert.ok(rows.every((r) => !r.credits));
+    assert.ok(rows.every((r) => !r.project_key));
+    const oldRow = rows.find((r) => r.total_tokens === 160);
+    const newRow = rows.find((r) => r.total_tokens === 23191);
+    assert.ok(oldRow && newRow);
+    assert.equal(oldRow.model, "unknown");
+    assert.equal(oldRow.input_tokens, 100);
+    assert.equal(oldRow.cached_input_tokens, 50);
+    assert.equal(oldRow.output_tokens, 10);
+    assert.equal(newRow.model, "DeepSeek-V4.1-Flash");
+    assert.equal(newRow.input_tokens, 19240);
+    assert.equal(newRow.cached_input_tokens, 3712);
+    assert.equal(newRow.output_tokens, 239);
   });
 });

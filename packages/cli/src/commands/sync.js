@@ -63,6 +63,8 @@ const { cliEntryPath } = require("../lib/scheduled-task");
 const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath, resolveDevecoNativeDbPath, ensureFlatCursor } = require("../lib/install-resolver");
 const { resolveLoomyNativeDbPath, readLoomyDbMessages, parseLoomyDbIncremental } = require("../lib/loomy-db");
 const { resolveScixNativeDbPath, readScixDbMessages, parseScixDbIncremental } = require("../lib/scix-db");
+const { resolveOfficeRaccoonSessionFiles, parseOfficeRaccoonIncremental } = require("../lib/office-raccoon");
+const { resolveCatPawNativeDbPaths, parseCatPawIncremental } = require("../lib/catpaw-db");
 const { multiInstallParse, mergeBothFileSources } = require("../lib/multi-install-parser");
 const { resolveDumateDbPaths, parseDumateIncremental } = require("../lib/dumate");
 const wsl = require("../lib/wsl-probe");
@@ -152,6 +154,10 @@ const {
   parseStepCodeIncremental,
   resolvePiSessionFiles,
   parsePiIncremental,
+  resolveFreePiSessionFiles,
+  parseFreePiIncremental,
+  resolveSclawSessionFiles,
+  parseSclawIncremental,
   piAgentDirCollidesWithOmp,
   resolvePrimeAgentSessionFiles,
   parsePrimeAgentIncremental,
@@ -422,6 +428,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "codex",
   "command-code",
   "copilot",
+  "catpaw",
   "craft",
   "cursor",
   "deveco",
@@ -431,6 +438,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "dsh",
   "every-code",
   "freebuff",
+  "free-pi",
   "gemini",
   "goose",
   "grok",
@@ -446,6 +454,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "mimo",
   "minimax-code",
   "muse",
+  "office-raccoon",
   "omo",
   "omp",
   "opencode",
@@ -463,6 +472,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "reasonix",
   "roocode",
   "scix",
+  "sclaw",
   "stepcode",
   "trae-cn",
   "trae",
@@ -2369,6 +2379,42 @@ async function cmdSync(argv, context = {}) {
       }
     }
 
+    // ── Office Raccoon (商汤小浣熊办公) — `~/.office-raccoon/agent/sessions/*/session.jsonl` ──
+    let officeRaccoonResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("office-raccoon")) {
+      const officeRaccoonFiles = resolveOfficeRaccoonSessionFiles({ home });
+      if (officeRaccoonFiles.length > 0) {
+        if (progress?.enabled) progress.start(`Parsing Office Raccoon ${renderBar(0)} | buckets 0`);
+        try {
+          officeRaccoonResult = await parseOfficeRaccoonIncremental({
+            sessionFiles: officeRaccoonFiles,
+            cursors,
+            queuePath,
+            projectQueuePath,
+            env: process.env,
+            onProgress: makeProviderProgress("Office Raccoon"),
+          });
+        } catch (err) { warnProviderParseFailure("Office Raccoon", err, opts); }
+      }
+    }
+
+    // ── CatPaw (美团妙手) — `catpaw-moon/catpaw-memory-*.db` SQLite usage rows ──
+    let catPawResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("catpaw")) {
+      const catPawDbPaths = resolveCatPawNativeDbPaths({ home });
+      if (catPawDbPaths.length > 0) {
+        if (progress?.enabled) progress.start(`Parsing CatPaw ${renderBar(0)} | buckets 0`);
+        try {
+          catPawResult = await parseCatPawIncremental({
+            dbPaths: catPawDbPaths,
+            cursors,
+            queuePath,
+            onProgress: makeProviderProgress("CatPaw"),
+          });
+        } catch (err) { warnProviderParseFailure("CatPaw", err, opts); }
+      }
+    }
+
     // ── Amp — passive ~/.local/share/amp/threads/**/*.json reader ──
     let ampResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
     if (sourceAllowed("amp")) {
@@ -3463,6 +3509,48 @@ async function cmdSync(argv, context = {}) {
       }
     }
 
+    // ── Free Pi — independent Pi-harness home (~/.free-pi/agent/sessions) ──
+    let freePiResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    const freePiFiles = sourceAllowed("free-pi") ? resolveFreePiSessionFiles(process.env) : [];
+    if (freePiFiles.length > 0) {
+      if (progress?.enabled) {
+        progress.start(`Parsing Free Pi ${renderBar(0)} | buckets 0`);
+      }
+      try {
+        freePiResult = await parseFreePiIncremental({
+          sessionFiles: freePiFiles,
+          cursors,
+          queuePath,
+          projectQueuePath,
+          env: process.env,
+          onProgress: makeProviderProgress("Free Pi"),
+        });
+      } catch (err) {
+        warnProviderParseFailure("Free Pi", err, opts);
+      }
+    }
+
+    // ── SClaw (超算互联网) — Pi-format sessions in global + project roots ──
+    let sclawResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    const sclawFiles = sourceAllowed("sclaw") ? resolveSclawSessionFiles(process.env) : [];
+    if (sclawFiles.length > 0) {
+      if (progress?.enabled) {
+        progress.start(`Parsing SClaw ${renderBar(0)} | buckets 0`);
+      }
+      try {
+        sclawResult = await parseSclawIncremental({
+          sessionFiles: sclawFiles,
+          cursors,
+          queuePath,
+          projectQueuePath,
+          env: process.env,
+          onProgress: makeProviderProgress("SClaw"),
+        });
+      } catch (err) {
+        warnProviderParseFailure("SClaw", err, opts);
+      }
+    }
+
     // ── MiniMax Code — passive ~/.minimax/v2/sessions/**/messages.jsonl usage reader ──
     let minimaxCodeResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
     const minimaxCodeFiles = sourceAllowed("minimax-code")
@@ -4013,6 +4101,10 @@ async function cmdSync(argv, context = {}) {
       omoResult.recordsProcessed +
       stepcodeResult.recordsProcessed +
       piResult.recordsProcessed +
+      freePiResult.recordsProcessed +
+      sclawResult.recordsProcessed +
+      officeRaccoonResult.recordsProcessed +
+      catPawResult.recordsProcessed +
       primeAgentResult.recordsProcessed +
       minimaxCodeResult.recordsProcessed +
       craftResult.recordsProcessed +
@@ -4070,6 +4162,10 @@ async function cmdSync(argv, context = {}) {
       omoResult.bucketsQueued +
       stepcodeResult.bucketsQueued +
       piResult.bucketsQueued +
+      freePiResult.bucketsQueued +
+      sclawResult.bucketsQueued +
+      officeRaccoonResult.bucketsQueued +
+      catPawResult.bucketsQueued +
       primeAgentResult.bucketsQueued +
       minimaxCodeResult.bucketsQueued +
       craftResult.bucketsQueued +

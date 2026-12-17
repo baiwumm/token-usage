@@ -1,15 +1,15 @@
 ---
 title: 来源覆盖
-description: 58 个来源怎么采：hooks 注入、本地直读与账户级三档。
+description: 62 个来源怎么采：hooks 注入、本地直读与账户级三档。
 ---
 
-CLI 当前覆盖 **58 个来源**（55 个本地 + 3 个账户级）。绝大多数是「本地真实
+CLI 当前覆盖 **62 个来源**（59 个本地 + 3 个账户级）。绝大多数是「本地真实
 token 全量」，按接入机制分三档：
 
 | 机制 | 做法 | 代表 |
 | --- | --- | --- |
 | **hooks 注入** | 向工具配置注入用量 hook，会话结束即上报 | Claude Code、Codex、ZCode、Opencode、CodeBuddy |
-| **本地直读（passive）** | 直读工具的会话日志 / SQLite，不注入任何配置 | WorkBuddy、MiniMax Code、Qoder、TRAE、Zed、DeepSeek Harness、Qwen Work（千问办公）、Phanthy Code、DevEco Code、Loomy、Scix（玻尔·科学空间）、JoyCode |
+| **本地直读（passive）** | 直读工具的会话日志 / SQLite，不注入任何配置 | WorkBuddy、MiniMax Code、Qoder、TRAE、Zed、DeepSeek Harness、Qwen Work（千问办公）、Phanthy Code、DevEco Code、Loomy、Scix（玻尔·科学空间）、JoyCode、Free Pi、SClaw、Office Raccoon、CatPaw |
 | **账户级** | 拉取厂商云端的账户用量明细 | Cursor（CSV 明细，业界少有的账户级样板）、TRAE CN（云端会话用量快照）、Freebuff（控制台按日总量） |
 
 ## 几个特例

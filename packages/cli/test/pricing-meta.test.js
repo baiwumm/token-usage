@@ -130,6 +130,17 @@ test("joycode reasoning stays inside output and deepseek agent id resolves via c
   assert.ok(Math.abs(withReasoning - withoutReasoning) < 1e-12);
 });
 
+test("new source models resolve or stay unpriced as expected", () => {
+  const catPaw = getModelPricingInfo("DeepSeek-V4.1-Flash", { source: "catpaw" });
+  assert.equal(catPaw.status, "priced");
+  const sclaw = getModelPricingInfo("SCNet-Max", { source: "sclaw" });
+  assert.equal(sclaw.status, "unpriced");
+  const sensenova = getModelPricingInfo("sn-sensenova-6-9-flash", { source: "office-raccoon" });
+  assert.equal(sensenova.status, "unpriced");
+  const particle = getModelPricingInfo("particle", { source: "free-pi" });
+  assert.equal(particle.status, "unpriced");
+});
+
 test("scix dsflash-high stays unpriced for the coverage warn", () => {
   const info = getModelPricingInfo("dsflash-high", { source: "scix" });
   assert.equal(info.status, "unpriced");

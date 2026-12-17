@@ -17472,6 +17472,94 @@ function resolvePiDefaultModel() {
   return "pi-unknown";
 }
 
+// Free Pi — a Pi-harness CLI whose data lives in its own home (~/.free-pi),
+// independent from pi's ~/.pi tree. Sessions share the Pi JSONL format
+// (type:"message" assistant rows with message.usage), so the Pi kernel is
+// reused with a dedicated cursor namespace and fixed source id.
+function resolveFreePiHome(env = process.env) {
+  if (env.TOKENUSAGE_FREE_PI_HOME) return expandHomePath(env.TOKENUSAGE_FREE_PI_HOME, env);
+  const home = env.HOME || require("node:os").homedir();
+  return path.join(home, ".free-pi");
+}
+
+function resolveFreePiSessionFiles(env = process.env) {
+  const sessionsDir = path.join(resolveFreePiHome(env), "agent", "sessions");
+  if (!fssync.existsSync(sessionsDir)) return [];
+  const files = [];
+  const walk = (dir) => {
+    let entries;
+    try { entries = fssync.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile() && entry.name.endsWith(".jsonl")) files.push(full);
+    }
+  };
+  walk(sessionsDir);
+  return files.sort((a, b) => a.localeCompare(b));
+}
+
+function resolveFreePiDefaultModel() {
+  return "free-pi-unknown";
+}
+
+function freePiSourceForProvider() {
+  return "free-pi";
+}
+
+// SClaw (超算互联网 SCNet coding agent) uses the same Pi session format but
+// keeps project-scoped sessions beside its global sessions dir:
+//   ~/.sclaw/agent/sessions/*.jsonl
+//   ~/.sclaw/agent/projects/<projectId>/sessions/*.jsonl
+function resolveSclawHome(env = process.env) {
+  if (env.TOKENUSAGE_SCLAW_HOME) return expandHomePath(env.TOKENUSAGE_SCLAW_HOME, env);
+  const home = env.HOME || require("node:os").homedir();
+  return path.join(home, ".sclaw");
+}
+
+function resolveSclawSessionFiles(env = process.env) {
+  const sclawHome = resolveSclawHome(env);
+  const agentDir = path.join(sclawHome, "agent");
+  const seen = new Set();
+  const files = [];
+  const walk = (dir) => {
+    if (!fssync.existsSync(dir)) return;
+    const stack = [dir];
+    while (stack.length > 0) {
+      const current = stack.pop();
+      let entries;
+      try { entries = fssync.readdirSync(current, { withFileTypes: true }); } catch { continue; }
+      for (const entry of entries) {
+        const full = path.join(current, entry.name);
+        if (entry.isDirectory()) stack.push(full);
+        else if (entry.isFile() && entry.name.endsWith(".jsonl") && !seen.has(full)) {
+          seen.add(full);
+          files.push(full);
+        }
+      }
+    }
+  };
+  walk(path.join(agentDir, "sessions"));
+  const projectsDir = path.join(agentDir, "projects");
+  if (fssync.existsSync(projectsDir)) {
+    let projectEntries = [];
+    try { projectEntries = fssync.readdirSync(projectsDir, { withFileTypes: true }); } catch { projectEntries = []; }
+    for (const entry of projectEntries) {
+      if (!entry.isDirectory()) continue;
+      walk(path.join(projectsDir, entry.name, "sessions"));
+    }
+  }
+  return files.sort((a, b) => a.localeCompare(b));
+}
+
+function resolveSclawDefaultModel() {
+  return "sclaw-unknown";
+}
+
+function sclawSourceForProvider() {
+  return "sclaw";
+}
+
 // Prime Agent (PrimeIntellect-ai/prime-agent) persists the same metadata-only
 // assistant usage envelope as pi, but uses a flat sessions directory:
 //   ~/.prime/agent/sessions/<session-id>.jsonl
@@ -17928,6 +18016,26 @@ async function parsePiIncremental(options = {}) {
     resolveSessionFiles: resolvePiSessionFiles,
     resolveDefaultModel: resolvePiDefaultModel,
     sourceForProvider: piSourceForProvider,
+  });
+}
+
+async function parseFreePiIncremental(options = {}) {
+  return parsePiLikeIncremental({
+    ...options,
+    stateKey: "freePi",
+    resolveSessionFiles: resolveFreePiSessionFiles,
+    resolveDefaultModel: resolveFreePiDefaultModel,
+    sourceForProvider: freePiSourceForProvider,
+  });
+}
+
+async function parseSclawIncremental(options = {}) {
+  return parsePiLikeIncremental({
+    ...options,
+    stateKey: "sclaw",
+    resolveSessionFiles: resolveSclawSessionFiles,
+    resolveDefaultModel: resolveSclawDefaultModel,
+    sourceForProvider: sclawSourceForProvider,
   });
 }
 
@@ -25915,6 +26023,14 @@ module.exports = {
   resolvePiSessionFiles,
   resolvePiDefaultModel,
   parsePiIncremental,
+  resolveFreePiHome,
+  resolveFreePiSessionFiles,
+  resolveFreePiDefaultModel,
+  parseFreePiIncremental,
+  resolveSclawHome,
+  resolveSclawSessionFiles,
+  resolveSclawDefaultModel,
+  parseSclawIncremental,
   piAgentDirCollidesWithOmp,
   omoAgentDirCollidesWithOmp,
   resolvePrimeAgentHome,
