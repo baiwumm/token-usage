@@ -207,6 +207,9 @@ describe("darkLogoFile", () => {
     expect(darkLogoFile("/brand-logos/deepai.svg")).toBe(
       "/brand-logos/deepai-dark.svg",
     );
+    expect(darkLogoFile("/brand-logos/deveco.svg")).toBe(
+      "/brand-logos/deveco-dark.svg",
+    );
   });
 
   it("returns null for unregistered logos", () => {

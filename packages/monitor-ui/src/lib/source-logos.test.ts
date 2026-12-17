@@ -128,6 +128,9 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
     expect(darkLogoFile("/brand-logos/deepai.svg")).toBe(
       "/brand-logos/deepai-dark.svg",
     );
+    expect(darkLogoFile("/brand-logos/deveco.svg")).toBe(
+      "/brand-logos/deveco-dark.svg",
+    );
     // base 相对形态（viewer 构建）同样能解析出 dark twin。
     expect(darkLogoFile("./brand-logos/codex.svg")).toBe(
       "/brand-logos/codex-dark.svg",

@@ -239,6 +239,7 @@ const DARK_LOGO_FILES = new Set<string>([
   "copilot.svg",
   "cursor.svg",
   "deepai.svg",
+  "deveco.svg",
   "devin.svg",
   "goose.png",
   "grok.svg",

@@ -45,7 +45,11 @@ export const LANDING_SOURCES: LandingSource[] = [
   { id: "cursor", label: "Cursor", logo: "/brand-logos/cursor-dark.svg" },
   { id: "deepai", label: "DeepAI Code", logo: "/brand-logos/deepai-dark.svg" },
   { id: "dsh", label: "DeepSeek Harness", logo: "/brand-logos/deepseek.svg" },
-  { id: "deveco", label: "DevEco Code", logo: "/brand-logos/deveco.svg" },
+  {
+    id: "deveco",
+    label: "DevEco Code",
+    logo: "/brand-logos/deveco-dark.svg",
+  },
   { id: "devin", label: "Devin", logo: "/brand-logos/devin-dark.svg" },
   { id: "droid", label: "Droid", logo: "/brand-logos/droid.svg" },
   {
