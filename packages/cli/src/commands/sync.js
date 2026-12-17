@@ -65,6 +65,9 @@ const { resolveLoomyNativeDbPath, readLoomyDbMessages, parseLoomyDbIncremental }
 const { resolveScixNativeDbPath, readScixDbMessages, parseScixDbIncremental } = require("../lib/scix-db");
 const { resolveOfficeRaccoonSessionFiles, parseOfficeRaccoonIncremental } = require("../lib/office-raccoon");
 const { resolveCatPawNativeDbPaths, parseCatPawIncremental } = require("../lib/catpaw-db");
+const { resolveWpsComateSessionFiles, parseWpsComateIncremental } = require("../lib/wps-comate");
+const { resolvePiDesktopDbPath, parsePiDesktopIncremental } = require("../lib/pi-desktop");
+const { resolveAutoclawRoots, resolveAutoclawSessionFiles, parseAutoclawIncremental } = require("../lib/autoclaw");
 const { multiInstallParse, mergeBothFileSources } = require("../lib/multi-install-parser");
 const { resolveDumateDbPaths, parseDumateIncremental } = require("../lib/dumate");
 const wsl = require("../lib/wsl-probe");
@@ -156,6 +159,8 @@ const {
   parsePiIncremental,
   resolveFreePiSessionFiles,
   parseFreePiIncremental,
+  resolveDeepaiCodeSessionFiles,
+  parseDeepaiCodeIncremental,
   resolveSclawSessionFiles,
   parseSclawIncremental,
   piAgentDirCollidesWithOmp,
@@ -402,6 +407,7 @@ const AUTO_SYNC_SOURCE_ALIASES = new Map([
   ["bohrium", "scix"],
   ["code", "every-code"],
   ["commandcode", "command-code"],
+  ["deepai-code", "deepai"],
   ["deepseek", "dsh"],
   ["deveco-code", "deveco"],
   ["deveco-cli", "deveco"],
@@ -411,16 +417,22 @@ const AUTO_SYNC_SOURCE_ALIASES = new Map([
   ["joycode-desktop", "joycode"],
   ["kimi_code", "kimi-code"],
   ["loomy-desktop", "loomy"],
+  ["pidesktop", "pi-desktop"],
+  ["pi-desktop-app", "pi-desktop"],
+  ["pi_desktop", "pi-desktop"],
   ["phanthycode", "phanthy-code"],
   ["qwen-work", "qwenwork"],
   ["roo-code", "roocode"],
   ["step-code", "stepcode"],
+  ["wpscomate", "wps-comate"],
+  ["wps_comate", "wps-comate"],
 ]);
 const AUTO_SYNC_SOURCES = new Set([
   "acode",
   "antigravity",
   "anythingllm",
   "amp",
+  "autoclaw",
   "claude",
   "claude-science",
   "cline",
@@ -431,6 +443,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "catpaw",
   "craft",
   "cursor",
+  "deepai",
   "deveco",
   "devin",
   "droid",
@@ -461,6 +474,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "openclaw",
   "phanthy-code",
   "pi",
+  "pi-desktop",
   // The parser existed but the id was missing here, so normalizeSyncSource()
   // rejected `--source prime-agent` and every auto/background run skipped the
   // source entirely.
@@ -480,6 +494,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "warp",
   "workbuddy",
   "workbuddy-ai",
+  "wps-comate",
   "zcode",
   "zed",
 ]);
@@ -2415,6 +2430,65 @@ async function cmdSync(argv, context = {}) {
       }
     }
 
+    // ── WPS Comate — `~/.wpscomate/agent/task-sessions/*.jsonl` ──
+    let wpsComateResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("wps-comate")) {
+      const wpsComateFiles = resolveWpsComateSessionFiles({ home, env: process.env });
+      if (wpsComateFiles.length > 0) {
+        if (progress?.enabled) progress.start(`Parsing WPS Comate ${renderBar(0)} | buckets 0`);
+        try {
+          wpsComateResult = await parseWpsComateIncremental({
+            sessionFiles: wpsComateFiles,
+            cursors,
+            queuePath,
+            projectQueuePath,
+            env: process.env,
+            onProgress: makeProviderProgress("WPS Comate"),
+          });
+        } catch (err) { warnProviderParseFailure("WPS Comate", err, opts); }
+      }
+    }
+
+    // ── PI-Desktop — `~/.pi-desktop/pi.sqlite` cumulative turn usage ──
+    let piDesktopResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("pi-desktop")) {
+      const piDesktopDbPath = resolvePiDesktopDbPath({ home, env: process.env });
+      if (piDesktopDbPath && fssync.existsSync(piDesktopDbPath)) {
+        if (progress?.enabled) progress.start(`Parsing PI-Desktop ${renderBar(0)} | buckets 0`);
+        try {
+          piDesktopResult = await parsePiDesktopIncremental({
+            dbPath: piDesktopDbPath,
+            cursors,
+            queuePath,
+            projectQueuePath,
+            env: process.env,
+            onProgress: makeProviderProgress("PI-Desktop"),
+          });
+        } catch (err) { warnProviderParseFailure("PI-Desktop", err, opts); }
+      }
+    }
+
+    // ── AutoClaw — OpenClaw-family sessions under ~/.openclaw-autoclaw / ~/.autoclaw ──
+    let autoclawResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("autoclaw")) {
+      const autoclawRoots = resolveAutoclawRoots({ home, env: process.env });
+      const autoclawFiles = resolveAutoclawSessionFiles({ home, env: process.env, roots: autoclawRoots });
+      if (autoclawFiles.length > 0) {
+        if (progress?.enabled) progress.start(`Parsing AutoClaw ${renderBar(0)} | buckets 0`);
+        try {
+          autoclawResult = await parseAutoclawIncremental({
+            sessionFiles: autoclawFiles,
+            roots: autoclawRoots,
+            cursors,
+            queuePath,
+            projectQueuePath,
+            env: process.env,
+            onProgress: makeProviderProgress("AutoClaw"),
+          });
+        } catch (err) { warnProviderParseFailure("AutoClaw", err, opts); }
+      }
+    }
+
     // ── Amp — passive ~/.local/share/amp/threads/**/*.json reader ──
     let ampResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
     if (sourceAllowed("amp")) {
@@ -3551,6 +3625,27 @@ async function cmdSync(argv, context = {}) {
       }
     }
 
+    // ── DeepAI Code — embedded pi sessions under ~/.deepai-code/userdata ──
+    let deepaiResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    const deepaiFiles = sourceAllowed("deepai") ? resolveDeepaiCodeSessionFiles(process.env) : [];
+    if (deepaiFiles.length > 0) {
+      if (progress?.enabled) {
+        progress.start(`Parsing DeepAI Code ${renderBar(0)} | buckets 0`);
+      }
+      try {
+        deepaiResult = await parseDeepaiCodeIncremental({
+          sessionFiles: deepaiFiles,
+          cursors,
+          queuePath,
+          projectQueuePath,
+          env: process.env,
+          onProgress: makeProviderProgress("DeepAI Code"),
+        });
+      } catch (err) {
+        warnProviderParseFailure("DeepAI Code", err, opts);
+      }
+    }
+
     // ── MiniMax Code — passive ~/.minimax/v2/sessions/**/messages.jsonl usage reader ──
     let minimaxCodeResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
     const minimaxCodeFiles = sourceAllowed("minimax-code")
@@ -4101,10 +4196,14 @@ async function cmdSync(argv, context = {}) {
       omoResult.recordsProcessed +
       stepcodeResult.recordsProcessed +
       piResult.recordsProcessed +
+      piDesktopResult.recordsProcessed +
       freePiResult.recordsProcessed +
       sclawResult.recordsProcessed +
+      deepaiResult.recordsProcessed +
       officeRaccoonResult.recordsProcessed +
       catPawResult.recordsProcessed +
+      wpsComateResult.recordsProcessed +
+      autoclawResult.recordsProcessed +
       primeAgentResult.recordsProcessed +
       minimaxCodeResult.recordsProcessed +
       craftResult.recordsProcessed +
@@ -4162,10 +4261,14 @@ async function cmdSync(argv, context = {}) {
       omoResult.bucketsQueued +
       stepcodeResult.bucketsQueued +
       piResult.bucketsQueued +
+      piDesktopResult.bucketsQueued +
       freePiResult.bucketsQueued +
       sclawResult.bucketsQueued +
+      deepaiResult.bucketsQueued +
       officeRaccoonResult.bucketsQueued +
       catPawResult.bucketsQueued +
+      wpsComateResult.bucketsQueued +
+      autoclawResult.bucketsQueued +
       primeAgentResult.bucketsQueued +
       minimaxCodeResult.bucketsQueued +
       craftResult.bucketsQueued +

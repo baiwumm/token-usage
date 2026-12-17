@@ -45,13 +45,13 @@ const SOFTWARE_JSON_LD = {
     "Multi-device pairing with per-account aggregation",
     "Dashboard, sessions, projects, achievements and yearly wrapped",
     "Windows tray companion plus a cross-platform local viewer (tokenusage start)",
-    "62 capture sources with model-level cost attribution",
+    "66 capture sources with model-level cost attribution",
     "Public SVG badge and login-free public usage page",
     "Self-hosted: every instance keeps its own Supabase data",
   ],
 };
 
-// 单页九段（2026-11-08 设计定稿，2026-12-17 追加来源墙）：导航 → Hero →
+// 单页十段（2026-11-08 设计定稿，2026-12-17 追加来源墙）：导航 → Hero →
 // 三步 terminal → 仪表盘静态重绘 → 功能网格 → 来源墙 → 数据自主 → 自部署 → Footer。
 // 页面级 metadata 不在此声明：本站单页，标题/描述/社交卡/icon 全部由
 // 根布局（app/layout.tsx + app/opengraph-image.tsx）统一提供。

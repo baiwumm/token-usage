@@ -87,6 +87,8 @@ const {
   resolvePiAgentDir,
   resolveFreePiHome,
   resolveFreePiSessionFiles,
+  resolveDeepaiCodeUserdataDir,
+  resolveDeepaiCodeSessionFiles,
   resolveSclawHome,
   resolveSclawSessionFiles,
   piAgentDirCollidesWithOmp,
@@ -149,6 +151,9 @@ const { resolveLoomyNativeDbPath } = require("../lib/loomy-db");
 const { resolveScixNativeDbPath } = require("../lib/scix-db");
 const { resolveOfficeRaccoonSessionsDir, resolveOfficeRaccoonSessionFiles } = require("../lib/office-raccoon");
 const { resolveCatPawNativeDbPaths } = require("../lib/catpaw-db");
+const { resolveWpsComateSessionsDir, resolveWpsComateSessionFiles } = require("../lib/wps-comate");
+const { resolvePiDesktopDbPath } = require("../lib/pi-desktop");
+const { resolveAutoclawRoots, resolveAutoclawSessionFiles } = require("../lib/autoclaw");
 const {
   describeScanRootOrigin,
   describeScanRootState,
@@ -607,6 +612,27 @@ async function cmdStatus(argv = []) {
   // CatPaw (美团妙手) — one SQLite memory DB per account under catpaw-moon.
   const catPawDbPaths = resolveCatPawNativeDbPaths({ home });
   const catPawInstalled = catPawDbPaths.length > 0;
+
+  // DeepAI Code — embedded pi sessions under ~/.deepai-code/userdata.
+  const deepaiUserdataDir = resolveDeepaiCodeUserdataDir(process.env);
+  const deepaiInstalled = fssync.existsSync(deepaiUserdataDir);
+  const deepaiFiles = deepaiInstalled ? resolveDeepaiCodeSessionFiles(process.env) : [];
+
+  // WPS Comate — ~/.wpscomate/agent/task-sessions/*.jsonl.
+  const wpsComateSessionsDir = resolveWpsComateSessionsDir({ home });
+  const wpsComateInstalled = fssync.existsSync(wpsComateSessionsDir);
+  const wpsComateFiles = wpsComateInstalled ? resolveWpsComateSessionFiles({ home }) : [];
+
+  // PI-Desktop — ~/.pi-desktop/pi.sqlite.
+  const piDesktopDbPath = resolvePiDesktopDbPath({ home });
+  const piDesktopInstalled = fssync.existsSync(piDesktopDbPath);
+
+  // AutoClaw — OpenClaw-family sessions under ~/.openclaw-autoclaw / ~/.autoclaw.
+  const autoclawRoots = resolveAutoclawRoots({ home });
+  const autoclawInstalled = autoclawRoots.some((root) => fssync.existsSync(root));
+  const autoclawFiles = autoclawInstalled
+    ? resolveAutoclawSessionFiles({ home, roots: autoclawRoots })
+    : [];
 
   // Prime Agent — passive scan only (no hooks).
   const primeAgentDir = resolvePrimeAgentDir(process.env);
@@ -1316,6 +1342,18 @@ async function cmdStatus(argv = []) {
         catpaw: catPawInstalled
           ? { installed: true, detail: catPawDbPaths.join(" | ") }
           : { installed: false },
+        deepai: deepaiInstalled
+          ? { installed: true, files: deepaiFiles.length }
+          : { installed: false },
+        "wps-comate": wpsComateInstalled
+          ? { installed: true, files: wpsComateFiles.length }
+          : { installed: false },
+        "pi-desktop": piDesktopInstalled
+          ? { installed: true, detail: piDesktopDbPath }
+          : { installed: false },
+        autoclaw: autoclawInstalled
+          ? { installed: true, files: autoclawFiles.length }
+          : { installed: false },
         prime_agent: primeAgentInstalled
           ? { installed: true, files: primeAgentFiles.length }
           : { installed: false },
@@ -1566,6 +1604,18 @@ async function cmdStatus(argv = []) {
         : null,
       catPawInstalled
         ? `- CatPaw: passive reader (${catPawDbPaths.join(" | ")})`
+        : null,
+      deepaiInstalled
+        ? `- DeepAI Code: passive reader (${deepaiFiles.length} session jsonl file${deepaiFiles.length !== 1 ? "s" : ""} found)`
+        : null,
+      wpsComateInstalled
+        ? `- WPS Comate: passive reader (${wpsComateFiles.length} session jsonl file${wpsComateFiles.length !== 1 ? "s" : ""} found)`
+        : null,
+      piDesktopInstalled
+        ? `- PI-Desktop: passive reader (${piDesktopDbPath})`
+        : null,
+      autoclawInstalled
+        ? `- AutoClaw: passive reader (${autoclawFiles.length} session jsonl file${autoclawFiles.length !== 1 ? "s" : ""} found)`
         : null,
       primeAgentInstalled
         ? `- Prime Agent: passive reader (${primeAgentFiles.length} session jsonl file${primeAgentFiles.length !== 1 ? "s" : ""} found)`

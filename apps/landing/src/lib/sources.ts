@@ -1,7 +1,7 @@
 // Landing 来源墙数据：与 apps/web/src/lib/sources.ts 的 canonical id / 显示名 /
-// Logo 映射保持同源；当前 62 个采集来源按品牌合并为 59 项（qoder-cn→Qoder、
+// Logo 映射保持同源；当前 66 个采集来源按品牌合并为 63 项（qoder-cn→Qoder、
 // trae-cn→Trae、kilo-cli/kilocode→Kilo）。Landing 是暗色单主题，优先使用已登记
-// 的 -dark 变体；当前 59 项均已配置 Logo，未来新增未知无图来源仍回退确定性字母色块。
+// 的 -dark 变体；当前 63 项均已配置 Logo，未来新增未知无图来源仍回退确定性字母色块。
 
 export interface LandingSource {
   id: string;
@@ -9,7 +9,7 @@ export interface LandingSource {
   logo: string | null;
 }
 
-export const COLLECTOR_SOURCE_COUNT = 62;
+export const COLLECTOR_SOURCE_COUNT = 66;
 
 export const LANDING_SOURCES: LandingSource[] = [
   { id: "amp", label: "Amp", logo: "/brand-logos/amp.svg" },
@@ -24,6 +24,7 @@ export const LANDING_SOURCES: LandingSource[] = [
     logo: "/brand-logos/anythingllm-dark.svg",
   },
   { id: "acode", label: "AStudio", logo: "/brand-logos/acode-dark.png" },
+  { id: "autoclaw", label: "AutoClaw", logo: "/brand-logos/autoclaw.png" },
   { id: "catpaw", label: "CatPaw", logo: "/brand-logos/catpaw.png" },
   { id: "claude", label: "Claude Code", logo: "/brand-logos/claude-code.svg" },
   {
@@ -42,6 +43,7 @@ export const LANDING_SOURCES: LandingSource[] = [
   { id: "copilot", label: "Copilot", logo: "/brand-logos/copilot-dark.svg" },
   { id: "craft", label: "Craft Agents", logo: "/brand-logos/craft-agents.png" },
   { id: "cursor", label: "Cursor", logo: "/brand-logos/cursor-dark.svg" },
+  { id: "deepai", label: "DeepAI Code", logo: "/brand-logos/deepai-dark.svg" },
   { id: "dsh", label: "DeepSeek Harness", logo: "/brand-logos/deepseek.svg" },
   { id: "deveco", label: "DevEco Code", logo: "/brand-logos/deveco.svg" },
   { id: "devin", label: "Devin", logo: "/brand-logos/devin-dark.svg" },
@@ -87,6 +89,11 @@ export const LANDING_SOURCES: LandingSource[] = [
   },
   { id: "pi", label: "Pi", logo: "/brand-logos/pi.svg" },
   {
+    id: "pi-desktop",
+    label: "PI-Desktop",
+    logo: "/brand-logos/pi-desktop.png",
+  },
+  {
     id: "prime-agent",
     label: "Prime Agent",
     logo: "/brand-logos/prime-agent.png",
@@ -108,6 +115,11 @@ export const LANDING_SOURCES: LandingSource[] = [
     id: "workbuddy-ai",
     label: "WorkBuddy AI",
     logo: "/brand-logos/workbuddy.svg",
+  },
+  {
+    id: "wps-comate",
+    label: "WPS Comate",
+    logo: "/brand-logos/wps-comate.svg",
   },
   { id: "zcode", label: "ZCode", logo: "/brand-logos/zcode-dark.svg" },
   { id: "zed", label: "Zed", logo: "/brand-logos/zed-dark.svg" },

@@ -14,10 +14,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const logoDir = path.join(root, "public", "brand-logos");
 
 test("source wall lists every canonical brand once and matches the collector count", () => {
-  assert.equal(COLLECTOR_SOURCE_COUNT, 62);
-  assert.equal(LANDING_SOURCES.length, 59);
-  assert.equal(new Set(LANDING_SOURCES.map((s) => s.id)).size, 59);
-  assert.equal(new Set(LANDING_SOURCES.map((s) => s.label)).size, 59);
+  assert.equal(COLLECTOR_SOURCE_COUNT, 66);
+  assert.equal(LANDING_SOURCES.length, 63);
+  assert.equal(new Set(LANDING_SOURCES.map((s) => s.id)).size, 63);
+  assert.equal(new Set(LANDING_SOURCES.map((s) => s.label)).size, 63);
 });
 
 test("every source wall logo exists and the tile fallback stays deterministic", () => {

@@ -101,6 +101,21 @@ describe("source logo and label", () => {
   it("resolves Free Pi, SClaw, Office Raccoon and CatPaw marks", () => {
     expect(sourceDisplayLabel("free-pi")).toBe("Free Pi");
     expect(sourceLogoFile("free-pi")).toBe("/brand-logos/free-pi.svg");
+    expect(canonicalSource("deepai")).toBe("deepai");
+    expect(canonicalSource("deepai-code")).toBe("deepai");
+    expect(sourceDisplayLabel("deepai")).toBe("DeepAI Code");
+    expect(sourceLogoFile("deepai")).toBe("/brand-logos/deepai.svg");
+    expect(canonicalSource("wps-comate")).toBe("wps-comate");
+    expect(sourceDisplayLabel("wps-comate")).toBe("WPS Comate");
+    expect(sourceLogoFile("wps-comate")).toBe("/brand-logos/wps-comate.svg");
+    expect(canonicalSource("pi-desktop")).toBe("pi-desktop");
+    expect(canonicalSource("pidesktop")).toBe("pi-desktop");
+    expect(canonicalSource("pi")).toBe("pi");
+    expect(sourceDisplayLabel("pi-desktop")).toBe("PI-Desktop");
+    expect(sourceLogoFile("pi-desktop")).toBe("/brand-logos/pi-desktop.png");
+    expect(canonicalSource("autoclaw")).toBe("autoclaw");
+    expect(sourceDisplayLabel("autoclaw")).toBe("AutoClaw");
+    expect(sourceLogoFile("autoclaw")).toBe("/brand-logos/autoclaw.png");
     expect(sourceDisplayLabel("sclaw")).toBe("SClaw");
     expect(sourceLogoFile("sclaw")).toBe("/brand-logos/sclaw.png");
     expect(sourceDisplayLabel("office-raccoon")).toBe("Office Raccoon");
@@ -188,6 +203,9 @@ describe("darkLogoFile", () => {
     );
     expect(darkLogoFile("/brand-logos/goose.png")).toBe(
       "/brand-logos/goose-dark.png",
+    );
+    expect(darkLogoFile("/brand-logos/deepai.svg")).toBe(
+      "/brand-logos/deepai-dark.svg",
     );
   });
 

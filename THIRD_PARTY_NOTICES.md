@@ -31,7 +31,8 @@ xAI Grok、TRAE、Zed、Qoder、Kiro、MiniMax、腾讯混元、NVIDIA Nemotron 
 
 新增的 `catpaw.png`、`office-raccoon.svg`、`free-pi.svg`、`sclaw.png`，以及
 `craft-agents.png`、`droid.svg`、`dumate.svg`、`every-code.svg`、`goose.png`、
-`goose-dark.png`、`muse.svg`、`omo.svg`、`prime-agent.png`、`roocode.png`
+`goose-dark.png`、`muse.svg`、`omo.svg`、`prime-agent.png`、`roocode.png`、
+`deepai.svg`、`deepai-dark.svg`、`wps-comate.svg`、`pi-desktop.png`、`autoclaw.png`
 由操作者提供，仅作来源指示使用。
 
 ## Maple Mono CN 字体

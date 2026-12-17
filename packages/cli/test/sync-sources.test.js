@@ -91,6 +91,20 @@ test("free-pi, sclaw, office-raccoon and catpaw are selectable sources", () => {
   }
 });
 
+test("deepai, wps-comate, pi-desktop and autoclaw resolve with their aliases", () => {
+  for (const id of ["deepai", "wps-comate", "pi-desktop", "autoclaw"]) {
+    assert.equal(normalizeSyncSource(id), id);
+    assert.equal(parseSyncSourceArg(id), id);
+    assert.equal(resolveManualSourceScope({ source: id }), id);
+    assert.match(formatSyncSourceList(), new RegExp(`\\b${id}\\b`));
+  }
+  assert.equal(normalizeSyncSource("deepai-code"), "deepai");
+  assert.equal(normalizeSyncSource("wpscomate"), "wps-comate");
+  assert.equal(normalizeSyncSource("pidesktop"), "pi-desktop");
+  assert.equal(normalizeSyncSource("pi_desktop"), "pi-desktop");
+  assert.equal(resolveManualSourceScope({ source: "deepai-code" }), "deepai");
+});
+
 test("unknown ids still fail loudly instead of degrading to a full scan", () => {
   assert.equal(normalizeSyncSource("totally-unknown-cli"), null);
   assert.throws(() => parseSyncSourceArg("totally-unknown-cli"), /Unknown --source value/);

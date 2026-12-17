@@ -17507,6 +17507,76 @@ function freePiSourceForProvider() {
   return "free-pi";
 }
 
+// DeepAI Code (DeepAI's Electron coding agent) embeds pi and runs it with its
+// own agent directory under ~/.deepai-code/userdata/deepai/pi/<scope>/. Its
+// sessions are plain pi JSONL with provider:"deepai" and gateway model ids, so
+// the Pi kernel is reused with a dedicated cursor namespace and fixed source.
+// `usage.cost` is ignored (DeepAI bills through its plan and writes zero).
+function resolveDeepaiCodeUserdataDir(env = process.env) {
+  if (env.TOKENUSAGE_DEEPAI_USERDATA) {
+    return expandHomePath(env.TOKENUSAGE_DEEPAI_USERDATA, env);
+  }
+  const home = env.HOME || env.USERPROFILE || os.homedir();
+  if (env.TOKENUSAGE_DEEPAI_HOME) {
+    return path.join(expandHomePath(env.TOKENUSAGE_DEEPAI_HOME, env), "userdata");
+  }
+  return path.join(home, ".deepai-code", "userdata");
+}
+
+function resolveDeepaiCodeAgentDirs(env = process.env) {
+  if (env.TOKENUSAGE_DEEPAI_AGENT_DIR) {
+    return [expandHomePath(env.TOKENUSAGE_DEEPAI_AGENT_DIR, env)];
+  }
+  const piRoot = path.join(resolveDeepaiCodeUserdataDir(env), "deepai", "pi");
+  const discovered = [];
+  let entries = [];
+  try {
+    entries = fssync.readdirSync(piRoot, { withFileTypes: true });
+  } catch {
+    entries = [];
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const agentDir = path.join(piRoot, entry.name);
+    if (fssync.existsSync(path.join(agentDir, "sessions"))) discovered.push(agentDir);
+  }
+  if (discovered.length > 0) {
+    return discovered.sort((a, b) => a.localeCompare(b));
+  }
+  return [path.join(piRoot, "deepai")];
+}
+
+function resolveDeepaiCodeSessionFiles(env = process.env) {
+  const files = [];
+  for (const agentDir of resolveDeepaiCodeAgentDirs(env)) {
+    const sessionsDir = path.join(agentDir, "sessions");
+    if (!fssync.existsSync(sessionsDir)) continue;
+    const walk = (dir) => {
+      let entries;
+      try {
+        entries = fssync.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.isFile() && entry.name.endsWith(".jsonl")) files.push(full);
+      }
+    };
+    walk(sessionsDir);
+  }
+  return [...new Set(files)].sort((a, b) => a.localeCompare(b));
+}
+
+function resolveDeepaiCodeDefaultModel() {
+  return "deepai-unknown";
+}
+
+function deepaiCodeSourceForProvider() {
+  return "deepai";
+}
+
 // SClaw (超算互联网 SCNet coding agent) uses the same Pi session format but
 // keeps project-scoped sessions beside its global sessions dir:
 //   ~/.sclaw/agent/sessions/*.jsonl
@@ -18036,6 +18106,16 @@ async function parseSclawIncremental(options = {}) {
     resolveSessionFiles: resolveSclawSessionFiles,
     resolveDefaultModel: resolveSclawDefaultModel,
     sourceForProvider: sclawSourceForProvider,
+  });
+}
+
+async function parseDeepaiCodeIncremental(options = {}) {
+  return parsePiLikeIncremental({
+    ...options,
+    stateKey: "deepai",
+    resolveSessionFiles: resolveDeepaiCodeSessionFiles,
+    resolveDefaultModel: resolveDeepaiCodeDefaultModel,
+    sourceForProvider: deepaiCodeSourceForProvider,
   });
 }
 
@@ -26027,6 +26107,10 @@ module.exports = {
   resolveFreePiSessionFiles,
   resolveFreePiDefaultModel,
   parseFreePiIncremental,
+  resolveDeepaiCodeUserdataDir,
+  resolveDeepaiCodeAgentDirs,
+  resolveDeepaiCodeSessionFiles,
+  parseDeepaiCodeIncremental,
   resolveSclawHome,
   resolveSclawSessionFiles,
   resolveSclawDefaultModel,
