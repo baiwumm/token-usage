@@ -152,7 +152,7 @@ function resolveCliArgs(args) {
   }
   // 与桌面端 Rust `is_control` 同语义：C0/C1 控制字符一律拒绝。
   const hasControlChar = (value) =>
-    typeof value === "string" && /[\u0000-\u001f\u007f-\u009f]/.test(value);
+    typeof value === "string" && /\p{Cc}/u.test(value);
   if (args.some((value) => typeof value !== "string" || hasControlChar(value))) {
     throw new GuardError("args must be printable strings", 400, "bad_request");
   }
