@@ -7,7 +7,8 @@ npm 包 `tokenusage-cli`（命令 `tokenusage`）的发布流程。机制由
 `packages/cli/CHANGELOG.md` 取本版本段落生成 GitHub Release。
 
 版本真源是 `packages/cli/package.json`，变更说明看 `packages/cli/CHANGELOG.md`；历次发版与
-采集机验收记录见 `docs/archive/cli-releases.md`。
+采集机验收记录见 `docs/archive/cli-releases.md`（0.4.4–0.5.5）与
+`docs/archive/cli-release-2026-12.md`（0.11.0 起）。
 
 ## 日常发版（全自动）
 
@@ -38,6 +39,10 @@ npm 包 `tokenusage-cli`（命令 `tokenusage`）的发布流程。机制由
   `Build viewer UI into vendor` 步骤在 publish 前生成，缺了会报 vendor 缺失）；
 - 采集机升级后跑 `tokenusage init --yes --no-integrations --no-open` 刷新运行时副本，再
   `tokenusage doctor`（应全 OK）与 `tokenusage reconcile --days 7`（应 OK 且退出码 0）。
+- 多版本 Node（nvm-windows 等）的采集机，`npm i -g` 只写当前活动版本的全局目录；`nvm use`
+  换版本后 `tokenusage` 可能落到 PATH 之外或停在旧版。按需用
+  `npm i -g --prefix <该版本目录> tokenusage-cli@<ver>` 逐个对齐副本；计划任务走活动版本目录，
+  采集不受影响（实例见 `docs/archive/cli-release-2026-12.md`）。
 
 ## 首次发布与 Trusted Publishing（已完成，留档备查）
 
