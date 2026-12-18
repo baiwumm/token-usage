@@ -249,10 +249,20 @@ export function TotalTokensHero({
         </Typography>
 
         {sources.length > 0 ? (
-          <>
+          <div className="flex w-full flex-col gap-2.5">
+            <div className="flex w-full items-center justify-between gap-2">
+              <Typography color="muted" type="body-xs">
+                {copy.cards.heroSourcesTitle}
+              </Typography>
+              <Typography color="muted" type="body-xs">
+                {formatMessage(copy.cards.heroSourcesCount, locale, {
+                  count: sources.length,
+                })}
+              </Typography>
+            </div>
             <div
               aria-hidden="true"
-              className="flex h-2 w-full overflow-hidden rounded-full"
+              className="bg-default flex h-2.5 w-full overflow-hidden rounded-full"
             >
               {sources.map((source, index) => (
                 <div
@@ -268,55 +278,91 @@ export function TotalTokensHero({
                 />
               ))}
             </div>
-            <div className="grid w-full grid-cols-2 gap-2 pt-2 sm:grid-cols-4 lg:grid-cols-6">
+            <div className="grid w-full grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
               <button
                 aria-label={copy.cards.heroAll}
-                className="border-border/60 hover:bg-default/60 flex cursor-pointer flex-col gap-1 rounded-3xl border p-3 text-start transition-colors"
+                className="border-accent/35 bg-surface hover:bg-accent-soft/60 flex cursor-pointer flex-col gap-2 rounded-xl border p-3.5 text-start transition-colors"
                 type="button"
                 onClick={() => setOpenSourceId("all")}
               >
-                <span className="text-muted flex items-center gap-1.5 text-xs font-medium">
-                  <Layers
-                    aria-hidden="true"
-                    className="text-muted size-3.5 shrink-0"
-                  />
-                  {copy.cards.heroAll}
-                </span>
-                <span className="tabular-nums text-base font-semibold">
-                  {formatPercent(totalTokens > 0 ? 1 : 0)}
-                </span>
-                <span className="text-muted text-xs">
-                  {formatMessage(copy.cards.heroModelsCount, locale, {
-                    count: totalModels,
-                  })}
-                </span>
-              </button>
-              {sources.map((source) => (
-                <button
-                  key={source.id}
-                  aria-label={source.label}
-                  className="border-border/60 hover:bg-default/60 flex cursor-pointer flex-col gap-1 rounded-3xl border p-3 text-start transition-colors"
-                  type="button"
-                  onClick={() => setOpenSourceId(source.id)}
-                >
-                  <span className="text-muted flex min-w-0 items-center gap-1.5 text-xs font-medium">
-                    <SourceIcon label={source.id} size={14} />
-                    <span className="truncate">{source.label}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="bg-accent-soft text-accent-soft-foreground ring-accent/20 flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg ring-1">
+                    <Layers aria-hidden="true" className="size-4" />
                   </span>
-                  <span className="tabular-nums text-base font-semibold">
-                    {formatPercent(
-                      totalTokens > 0 ? source.totalTokens / totalTokens : 0,
-                    )}
+                  <span className="truncate text-sm font-medium">
+                    {copy.cards.heroAll}
                   </span>
-                  <span className="text-muted text-xs">
+                </span>
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="tabular-nums text-[22px] leading-7 font-bold whitespace-nowrap">
+                    {formatPercent(totalTokens > 0 ? 1 : 0)}
+                  </span>
+                  <span className="text-muted min-w-0 truncate text-xs">
                     {formatMessage(copy.cards.heroModelsCount, locale, {
-                      count: source.models.length,
+                      count: totalModels,
                     })}
                   </span>
-                </button>
-              ))}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="bg-default flex h-1 w-full overflow-hidden rounded-full"
+                >
+                  <span className="bg-accent block h-full w-full rounded-full opacity-80" />
+                </span>
+              </button>
+              {sources.map((source, index) => {
+                const share =
+                  totalTokens > 0 ? source.totalTokens / totalTokens : 0;
+
+                return (
+                  <button
+                    key={source.id}
+                    aria-label={source.label}
+                    className={cn(
+                      "border-border/60 hover:border-accent/40 hover:bg-default/50 bg-surface flex cursor-pointer flex-col gap-2 rounded-xl border p-3.5 text-start transition-colors",
+                      share === 0 && "opacity-60",
+                    )}
+                    type="button"
+                    onClick={() => setOpenSourceId(source.id)}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg">
+                        <SourceIcon label={source.id} size={28} />
+                      </span>
+                      <span
+                        className="text-foreground truncate text-sm font-medium"
+                        title={source.label}
+                      >
+                        {source.label}
+                      </span>
+                    </span>
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="tabular-nums text-[22px] leading-7 font-bold whitespace-nowrap">
+                        {formatPercent(share)}
+                      </span>
+                      <span className="text-muted min-w-0 truncate text-xs">
+                        {formatMessage(copy.cards.heroModelsCount, locale, {
+                          count: source.models.length,
+                        })}
+                      </span>
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="bg-default flex h-1 w-full overflow-hidden rounded-full"
+                    >
+                      <span
+                        className="block h-full rounded-full opacity-80"
+                        style={{
+                          background: seriesColor(index),
+                          width: `${share * 100}%`,
+                        }}
+                      />
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          </>
+          </div>
         ) : null}
       </Card.Content>
       <ModelListModal

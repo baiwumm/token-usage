@@ -127,11 +127,20 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
    - 居中大号 Token 总数；其下五个紧凑指标：计费 Token / 会话数 / 活跃天数 / 日均（30 天）/
      单日峰值；Token 与成本行在非总计范围显示上一等长周期的 PoP Delta（`+X%` / `-X%`，无上一周期
      或基数为 0 时不显示）；再下成本行（存在未定价模型时加 `≥` 前缀 + ⓘ `Tooltip` 说明估算下限，
-     行尾小字「全部时间」累计成本）、日期区间、按来源占比的堆叠色条，以及「全部 + 每来源」占比卡
-     （`SourceIcon` + 占比 `text-base` + 模型数）。
-   - 「全部」与每来源卡均可点击，打开模型明细 `ModelListModal`（列 模型 / Token / 占比 / 成本 /
-     积分——积分列仅在范围内有 model 级 credits 上报时出现，与明细表同口径；「全部」为跨来源同名
-     模型合并；明细桶只有逐模型 Token、无成本时成本列自动隐藏）。弹窗 `max-w-3xl`，数值列定宽
+     行尾小字「全部时间」累计成本）、日期区间，以及「来源分布」小节：标题行（左「来源分布」、
+     右 N 个来源）、按来源占比的堆叠色条（h-2.5）与「全部 + 每来源」占比磁贴。
+   - 占比磁贴为 2 / 4 / 6 列栅格（`gap-2.5`，白底 `bg-surface`、`rounded-xl`、`p-3.5`、
+     `border-border/60`；hover 回退为来源磁贴 `hover:border-accent/40 hover:bg-default/50`、
+     「全部」磁贴 `hover:bg-accent-soft/60`，`transition-colors`）：首行 28px 图标位（`rounded-lg` 统一容器；Logo 走透明底
+     `SourceIcon` 28px，未知来源回退首字母块）与来源名（`text-sm font-medium` 单行截断）居中对齐；
+     第二行占比 `text-[22px] font-bold` 在左、模型数（`text-xs text-muted`）在右
+     （`items-baseline justify-between`，与上方「来源分布」标题行左右对齐一致）；底部 `h-1`
+     圆角进度条，底轨 `bg-default`，填充与堆叠色条同色（`seriesColor`）并 `opacity-80` 降饱和。
+     0% 磁贴整体 `opacity-60` 且进度条无填充。「全部」磁贴用 `Layers`（28px accent 软底徽标）+
+     accent 边框与 accent 占比条区分。点击磁贴打开模型明细弹窗（`ModelListModal`）。
+   - 模型明细弹窗打开后（列 模型 / Token / 占比 / 成本 / 积分——积分列仅在范围内有 model 级
+     credits 上报时出现，与明细表同口径；「全部」为跨来源同名模型合并；明细桶只有逐模型 Token、
+     无成本时成本列自动隐藏）。弹窗 `max-w-3xl`，数值列定宽
      （Token `w-36`、成本与积分 `w-24`），整表 `min-w-[26rem]` 保底，窄视口横向滚动而不溢出到邻列。
    - 口径：总 Token = `totals.total_tokens`，计费 = `totals.billable_total_tokens`，成本 =
      `totals.total_cost_usd`，会话数 = `totals.conversation_count`，活跃天数 = `days`，日均

@@ -38,6 +38,8 @@ export interface DashboardCopy {
     peakDay: string;
     allTimeSuffix: string;
     heroAll: string;
+    heroSourcesTitle: string;
+    heroSourcesCount: string;
     heroModelsCount: string;
     heroCostApprox: string;
     heroCostNote: string;
@@ -195,6 +197,8 @@ export const DASHBOARD_COPY: Record<"zh" | "en", DashboardCopy> = {
       peakDay: "单日峰值",
       allTimeSuffix: "全部时间",
       heroAll: "全部",
+      heroSourcesTitle: "来源分布",
+      heroSourcesCount: "{count} 个来源",
       heroModelsCount: "{count, plural, other {# 个模型}}",
       heroCostApprox: "≥ 为估算下限：未定价模型按 0 计，实际费用可能更高。",
       heroCostNote:
@@ -355,6 +359,8 @@ export const DASHBOARD_COPY: Record<"zh" | "en", DashboardCopy> = {
       peakDay: "Peak day",
       allTimeSuffix: "all time",
       heroAll: "All",
+      heroSourcesTitle: "Source distribution",
+      heroSourcesCount: "{count, plural, one {# source} other {# sources}}",
       heroModelsCount: "{count, plural, one {# model} other {# models}}",
       heroCostApprox:
         "≥ is a lower bound: unpriced models count as 0; actual cost may be higher.",

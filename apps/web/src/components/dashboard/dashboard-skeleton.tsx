@@ -263,11 +263,17 @@ export function DashboardSkeleton({ copy }: { copy: DashboardCopy }) {
           </div>
           <Skeleton className="h-4 w-28 rounded-full" />
           <Skeleton className="h-3 w-48 rounded-full" />
-          <Skeleton className="h-2 w-full rounded-full" />
-          <div className="grid w-full grid-cols-2 gap-2 pt-2 sm:grid-cols-4 lg:grid-cols-6">
-            {Array.from({ length: 6 }, (_, index) => (
-              <Skeleton key={index} className="h-20 w-full rounded-3xl" />
-            ))}
+          <div className="flex w-full flex-col gap-2.5">
+            <div className="flex w-full items-center justify-between gap-2">
+              <Skeleton className="h-4 w-16 rounded-full" />
+              <Skeleton className="h-4 w-14 rounded-full" />
+            </div>
+            <Skeleton className="h-2.5 w-full rounded-full" />
+            <div className="grid w-full grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
+              {Array.from({ length: 6 }, (_, index) => (
+                <Skeleton key={index} className="h-26 w-full rounded-xl" />
+              ))}
+            </div>
           </div>
         </Card.Content>
       </Card>
