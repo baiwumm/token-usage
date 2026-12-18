@@ -38,7 +38,8 @@ Tauri 2 托盘伴生工具：**本机采集视角的实时监控台 + CLI 操作
 | 文件 | 用途 |
 | --- | --- |
 | `~/.tokenusage/tracker/queue.jsonl` | 本机小时桶 last-wins 基线 → 今日/本周 tokens、来源构成（口径同 AGENTS 约束 8） |
-| `…/project.queue.jsonl` / `…/session.queue.jsonl` | 项目构成与会话视图 |
+| `…/session.queue.jsonl` | 会话元数据（Sessions 视图与分享卡） |
+| `…/project.repos.state.json` | `project_key → 仓库 URL` 确认映射（与 `queue.jsonl` 的 `project_key` 行合并出项目视图） |
 | `…/queue.state.json` | 上传偏移 → 队列积压健康 |
 | `…/logs/sync.log`（JSONL，1 MiB 滚动一代 `.1`） | 最近一轮 sync：`phase:"finished"` 行带 tokens / buckets / inserted / skipped / sessions_uploaded / pending_bytes / duration_ms；错误行带 `error` |
 
@@ -73,9 +74,11 @@ webview 用 localStorage 缓存「这台机器配过对」以免每次启动跑 
 
 ## 5. 依赖
 
-**前端**：`react` / `react-dom` / `@heroui/react` / `@heroui/styles` / `@gravity-ui/icons` /
-`recharts` / `@number-flow/react` / `@tauri-apps/api` / `@tauri-apps/plugin-updater` /
-`@tauri-apps/plugin-process`；notification / autostart 仅保留 Rust 插件，不再有 npm 包装依赖。
+**前端（直接依赖）**：`react` / `react-dom` / `@heroui/react` / `@heroui/styles` /
+`@tauri-apps/api` / `@tauri-apps/plugin-updater` / `@tauri-apps/plugin-process` + workspace 链接
+`@token-usage/monitor-ui`。图标 / 图表 / 数字动效（`@gravity-ui/icons` / `recharts` /
+`@number-flow/react`）由共享包 `packages/monitor-ui` 声明，桌面端不直接声明。
+notification / autostart 仅保留 Rust 插件，不再有 npm 包装依赖。
 
 **devDeps**：`vite` / `@vitejs/plugin-react` / `@tauri-apps/cli`；eslint / tailwind / prettier /
 typescript / vitest 组与 web 同版本，Tailwind 走 `@tailwindcss/postcss`。另有
@@ -115,7 +118,8 @@ typescript / vitest 组与 web 同版本，Tailwind 走 `@tailwindcss/postcss`�
 | D5 发版 | Windows NSIS + tauri updater（Ed25519）、Rust 编译门禁进 CI | 已验收（`desktop-v0.1.0`） |
 | D6–D11 | 用量构成、使用节奏、头部与统计卡、趋势与来源构成、会话与分享卡、窗口状态记忆、项目 / 模型筛选、设置目录入口、托盘周期切换 | 已验收（0.2–0.4 系列） |
 
-桌面端依赖的 `project-profiles` 子命令随 `tokenusage-cli@0.9.1+` 提供，其他机器升级 CLI 后即可同步 web
+桌面端依赖的 `project-profiles` 子命令随 `tokenusage-cli@0.5.5+` 提供（本地查看器 `tokenusage start`
+需 0.9.0+，两者共用同一份 `packages/monitor-ui`），其他机器升级 CLI 后即可同步 web
 编辑的项目显示名与 logo。
 
 ## 8. 明确不做

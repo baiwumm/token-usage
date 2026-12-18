@@ -111,7 +111,8 @@ apps/web/src/lib/achievements/
   api.ts          # 客户端 fetch 封装 + 响应类型
 apps/web/src/app/api/app/achievements/route.ts
 apps/web/src/app/achievements/page.tsx
-apps/web/src/components/achievements/     # client / body / summary / card / dialog / coin / medallion / art / tiers / share-dialog / skeleton / unlock-watcher / use-*
+apps/web/src/components/achievements/     # 编排与展示：achievements-{client,body,section,summary,skeleton}.tsx / achievement-{card,art,coin,share-dialog}.tsx / use-achievements{,-format}.ts
+apps/web/src/components/                   # 跨页共享件：achievement-{dialog,detail,medallion,tier-badge}.tsx / achievement-tiers.ts / achievement-unlock-watcher.tsx
 apps/web/src/components/dashboard/        # achievement-strip.tsx / achievement-strip-section.tsx
 apps/web/src/components/share-card/achievement.ts
 apps/web/src/lib/copy/achievements.ts

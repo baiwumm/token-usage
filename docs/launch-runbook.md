@@ -10,7 +10,7 @@ Vercel 注销，**改回旧 base URL 的回滚路径不存在**；存量 CLI 安
 ## 升级已有部署
 
 1. **补迁移**：按文件名顺序执行 `supabase/migrations/` 中尚未应用的迁移（幂等，可重复跑）。
-   当前共 21 个；漏跑 `20261103000000`（桶级 `project_key`，是 upsert 键的一部分）会让新版 CLI
+   当前共 26 个；漏跑 `20261103000000`（桶级 `project_key`，是 upsert 键的一部分）会让新版 CLI
    的 ingest 整批失败。`20261104000000` 是纯注释迁移，`20261106000000` 只影响项目仓库链接与
    项目 Profiles（ingest 的 `projects` 写入是 best-effort）。`20261122000000` 是可选的远端
    价目表（写入面见 `docs/deploy-guide.md`「远端价目表」），空表不影响任何行为。

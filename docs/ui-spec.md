@@ -1052,7 +1052,7 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
   最近活跃 / 积分）+ 每日活跃柱图（≤60 天，悬停含 tokens · 会话条目 · 成本）+ Token 构成条（输入
   / 缓存 / 输出 + 含推理）+ 按来源行。数据按需从同一去重行折叠（`lib/project-detail.ts`）；「打开
   仓库」走 `open_in_browser`，不推断 URL；编辑留在 web。
-- profile 同步（契约 §2.13）：`tokenusage project-profiles`（CLI 持令牌代读，桌面不碰设备令牌
+- profile 同步（契约 §2.15）：`tokenusage project-profiles`（CLI 持令牌代读，桌面不碰设备令牌
   文件）→ `lib/project-profiles.ts` 解析 → hook 挂载 + 5 分钟节流拉取；未配对 / 旧 CLI 静默降级
   为队列 key + 字母方块；Top 5 + 归因覆盖脚注 +「在 web 查看」。
 

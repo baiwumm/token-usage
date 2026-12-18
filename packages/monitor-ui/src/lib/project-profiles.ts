@@ -1,5 +1,5 @@
 // Web-edited project profiles, mirrored through the CLI
-// (docs/cli-contract.md §2.13): `tokenusage project-profiles --json` prints
+// (docs/cli-contract.md §2.15): `tokenusage project-profiles --json` prints
 // the account payload as one JSON line, and the desktop captures it via
 // run_cli. The desktop never reads the device token file itself
 // (docs/desktop-plan.md §3 boundary 1) — the CLI, which already holds the

@@ -58,7 +58,7 @@ const CLI_COMMANDS: [&str; 7] = [
     "reconcile",
     "pause",
     "resume",
-    // Read-only project profiles (docs/cli-contract.md §2.13).
+    // Read-only project profiles (docs/cli-contract.md §2.15).
     "project-profiles",
 ];
 const MAX_TRACKER_FILE_BYTES: u64 = 8 * 1024 * 1024;

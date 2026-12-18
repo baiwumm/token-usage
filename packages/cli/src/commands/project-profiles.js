@@ -1,7 +1,7 @@
 "use strict";
 
 // `tokenusage project-profiles` — read-only mirror of the web-edited project
-// profiles (docs/cli-contract.md §2.13), for the desktop companion: the
+// profiles (docs/cli-contract.md §2.15), for the desktop companion: the
 // desktop never reads the device token file (desktop-plan §3 boundary 1), so
 // the CLI — which already holds the pairing credential — fetches the account
 // payload and prints it as a single JSON line on stdout. Diagnostics travel
@@ -17,7 +17,7 @@ const { readCloudDeviceTokenEntry } = require("../lib/cloud-device-token");
 const { functionUrlFor, fetchFunctionResponse } = require("../lib/function-url");
 const { UsageError, unknownOptionError } = require("../lib/cli-errors");
 
-// Contract §2.13: the desktop parses this exact payload shape.
+// Contract §2.15: the desktop parses this exact payload shape.
 const SLUG = "token-usage-account-project-profiles";
 
 function parseArgs(args = []) {

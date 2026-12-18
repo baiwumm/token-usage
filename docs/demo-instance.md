@@ -30,7 +30,7 @@
 ## 1. 一次性建库
 
 1. Supabase 新建项目（Free 档），记三组值：Project URL、publishable key、secret key；
-2. 建库（迁移幂等，共 24 个文件；存量库升级严禁重放
+2. 建库（迁移幂等，共 26 个文件；存量库升级严禁重放
    `20261113000000_token_public_badges_reset.sql`，见 `docs/deploy-guide.md` §2）：
 
 ```bash

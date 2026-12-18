@@ -307,7 +307,7 @@ export function useMonitor(period: UsagePeriod, formatKey = "") {
   );
 
   /**
-   * Web-edited project profiles via the CLI bridge (contract §2.13): the CLI
+   * Web-edited project profiles via the CLI bridge (contract §2.15): the CLI
    * holds the pairing credential, the desktop never touches the token file.
    * Runs on mount and every 5 minutes, silently degrades (unpaired, offline,
    * malformed stdout all keep the previous map), and shares the run_cli

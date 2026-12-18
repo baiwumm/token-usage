@@ -7,7 +7,7 @@ import {
   profileLogoUrls,
 } from "./project-profiles";
 
-// Fabricated contract payloads (docs/cli-contract.md §2.13) — never real data.
+// Fabricated contract payloads (docs/cli-contract.md §2.15) — never real data.
 const PAYLOAD = JSON.stringify({
   profiles: [
     {
@@ -35,7 +35,7 @@ const PAYLOAD = JSON.stringify({
   ],
 });
 
-describe("parseProjectProfiles (§2.13 payload)", () => {
+describe("parseProjectProfiles (§2.15 payload)", () => {
   it("parses the single-line CLI payload into a keyed map", () => {
     const map = parseProjectProfiles(PAYLOAD);
 

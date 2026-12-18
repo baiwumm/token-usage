@@ -36,7 +36,7 @@ const CLI_COMMANDS = new Set([
   "reconcile",
   "pause",
   "resume",
-  // Read-only project profiles (docs/cli-contract.md §2.13).
+  // Read-only project profiles (docs/cli-contract.md §2.15).
   "project-profiles",
 ]);
 
