@@ -37,10 +37,16 @@ import { fileURLToPath } from "node:url";
 import {
   ACHIEVEMENTS,
   CACHE_ALCHEMY_MIN_DAY_TOKENS,
+  MARATHON_SESSION_MIN_TOKENS_PER_DAY,
   TIERS,
   nextThreshold,
   tierForValue,
 } from "../../apps/web/src/lib/achievements/catalog.ts";
+import {
+  achievementModelKey,
+  isTransientProjectKey,
+} from "../../apps/web/src/lib/achievements/normalize.ts";
+import { canonicalSource } from "../../apps/web/src/lib/sources.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PAGE_SIZE = 1000;
@@ -314,10 +320,9 @@ function buildMetrics(dataset, zoned) {
     if (row.device_id) deviceIds.add(String(row.device_id));
     const parts = zoned(row.hour_start);
     if (!parts) continue;
-    const model = text(row.model).trim() || "unknown";
-    const source = text(row.source).trim().toLowerCase() || "unknown";
-    models.add(model);
-    sources.add(source);
+    const model = achievementModelKey(row.model);
+    sources.add(canonicalSource(text(row.source)));
+    if (model) models.add(model);
     let agg = days.get(parts.day);
     if (!agg) {
       agg = {
@@ -339,7 +344,7 @@ function buildMetrics(dataset, zoned) {
     agg.cached += numberOr0(row.cached_input_tokens);
     agg.cacheCreation += numberOr0(row.cache_creation_input_tokens);
     agg.output += numberOr0(row.output_tokens);
-    agg.models.add(model);
+    if (model) agg.models.add(model);
     if (!agg.night && total > 0 && NIGHT_HOURS.has(parts.hour)) agg.night = true;
     if (!agg.early && total > 0 && EARLY_HOURS.has(parts.hour)) agg.early = true;
   }
@@ -405,11 +410,19 @@ function buildMetrics(dataset, zoned) {
   const projects = new Set();
   const projectTokens = new Map();
   for (const fact of sessions) {
-    longestSessionMs = Math.max(longestSessionMs, fact.durationMs);
+    // Same effective duration as compute.ts: at most one 24h day per 1M tokens.
+    const effectiveDurationMs =
+      fact.durationMs > 0 && fact.tokens > 0
+        ? Math.min(
+            fact.durationMs,
+            (fact.tokens / MARATHON_SESSION_MIN_TOKENS_PER_DAY) * DAY_MS,
+          )
+        : 0;
+    longestSessionMs = Math.max(longestSessionMs, effectiveDurationMs);
     topSessionTokens = Math.max(topSessionTokens, fact.tokens);
-    sessionDurations.push(fact.durationMs);
+    sessionDurations.push(effectiveDurationMs);
     sessionTokens.push(fact.tokens);
-    if (!fact.project) continue;
+    if (!fact.project || isTransientProjectKey(fact.project)) continue;
     projects.add(fact.project);
     projectTokens.set(fact.project, (projectTokens.get(fact.project) || 0) + fact.tokens);
   }
@@ -482,14 +495,16 @@ function formatValue(unit, value) {
 }
 
 // The CLI's own auto-sync source set is the honest reachable ceiling for the
-// `multitool` king tier; it is read from the CLI sources rather than guessed.
+// `multitool` king tier; it is read from the CLI sources rather than guessed,
+// and counted through canonicalSource() to match the achievement itself.
 function cliSourceCount() {
   try {
     const file = path.join(ROOT, "packages", "cli", "src", "commands", "sync.js");
     const source = fs.readFileSync(file, "utf8");
     const match = source.match(/const AUTO_SYNC_SOURCES = new Set\(\[([\s\S]*?)\]\);/);
     if (!match) return null;
-    return Array.from(match[1].matchAll(/"([^"]+)"/g)).length;
+    const raw = Array.from(match[1].matchAll(/"([^"]+)"/g), (entry) => entry[1]);
+    return new Set(raw.map((entry) => canonicalSource(entry))).size;
   } catch {
     return null;
   }
@@ -596,7 +611,7 @@ async function main() {
     .join(" · ");
   console.log("");
   console.log("— distribution hints —");
-  console.log(`session durations: ${ladder} (max ${(metrics.values.longest_session_duration / hour).toFixed(2)}h)`);
+  console.log(`session effective durations (1M tokens/24h cap): ${ladder} (max ${(metrics.values.longest_session_duration / hour).toFixed(2)}h)`);
   const tokenLadder = SESSION_TOKEN_LADDER.map(
     (threshold) =>
       `≥${threshold / 1_000_000}M ${metrics.sessionTokens.filter((tokens) => tokens >= threshold).length}`,

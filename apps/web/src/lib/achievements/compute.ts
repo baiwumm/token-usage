@@ -15,6 +15,7 @@ import type { AchievementProgress, AchievementsSnapshot } from "./types";
 import {
   ACHIEVEMENTS,
   CACHE_ALCHEMY_MIN_DAY_TOKENS,
+  MARATHON_SESSION_MIN_TOKENS_PER_DAY,
   TIERS,
   nextThreshold,
   tierForValue,
@@ -22,6 +23,7 @@ import {
   type Thresholds,
   type TierKey,
 } from "./catalog";
+import { achievementModelKey, isTransientProjectKey } from "./normalize";
 
 export type {
   AchievementProgress,
@@ -37,6 +39,7 @@ import {
   type UsageRow,
 } from "@/lib/account/series";
 import { canonicalizeUsage } from "@/lib/account/usage";
+import { canonicalSource } from "@/lib/sources";
 
 const DAY_MS = 86_400_000;
 /** Local hours counted as night: 00:00–05:59 (docs §2.2). */
@@ -267,12 +270,10 @@ function buildHistory(
     agg.cached += numberOr0(row.cached_input_tokens);
     agg.cacheCreation += numberOr0(row.cache_creation_input_tokens);
     agg.output += numberOr0(row.output_tokens);
-    agg.models.add(String(row.model ?? "").trim() || "unknown");
-    agg.sources.add(
-      String(row.source ?? "")
-        .trim()
-        .toLowerCase() || "unknown",
-    );
+    const model = achievementModelKey(row.model);
+
+    if (model) agg.models.add(model);
+    agg.sources.add(canonicalSource(String(row.source ?? "")));
 
     // One zonedParts call covers both time-of-day flags: rows that match
     // neither (the common midday case) used to pay the formatToParts cost
@@ -390,7 +391,13 @@ function distinctProjects(facts: readonly SessionFact[]): Timeline {
   const points: DayPoint[] = [];
 
   for (const fact of facts) {
-    if (!fact.project || seen.has(fact.project)) continue;
+    if (
+      !fact.project ||
+      isTransientProjectKey(fact.project) ||
+      seen.has(fact.project)
+    ) {
+      continue;
+    }
     seen.add(fact.project);
     points.push({ day: fact.day, value: seen.size });
   }
@@ -406,7 +413,7 @@ function topProjectTokens(facts: readonly SessionFact[]): Timeline {
   const points: DayPoint[] = [];
 
   for (const fact of facts) {
-    if (!fact.project) continue;
+    if (!fact.project || isTransientProjectKey(fact.project)) continue;
     const next = (sums.get(fact.project) ?? 0) + fact.tokens;
 
     sums.set(fact.project, next);
@@ -419,13 +426,28 @@ function topProjectTokens(facts: readonly SessionFact[]): Timeline {
   return { value: best, points };
 }
 
+/**
+ * Thread span is capped by token-backed time: at most one 24h day is credited
+ * per `MARATHON_SESSION_MIN_TOKENS_PER_DAY` tokens. Both span and tokens only
+ * grow, so `min(span, tokens / rate * 24h)` never decreases.
+ */
+function effectiveSessionDurationMs(fact: SessionFact): number {
+  if (fact.durationMs <= 0 || fact.tokens <= 0) return 0;
+  const tokenBackedMs =
+    (fact.tokens / MARATHON_SESSION_MIN_TOKENS_PER_DAY) * DAY_MS;
+
+  return Math.min(fact.durationMs, tokenBackedMs);
+}
+
 function longestSession(facts: readonly SessionFact[]): Timeline {
   let best = 0;
   const points: DayPoint[] = [];
 
   for (const fact of facts) {
-    if (fact.durationMs <= best) continue;
-    best = fact.durationMs;
+    const value = effectiveSessionDurationMs(fact);
+
+    if (value <= best) continue;
+    best = value;
     points.push({ day: fact.day, value: best });
   }
 

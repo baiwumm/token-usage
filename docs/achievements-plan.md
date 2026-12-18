@@ -44,18 +44,18 @@
 | 里程碑 | `veteran` 老兵 | 距首条记录所在本地日的天数 | 30d | 90d | 180d | 365d | 730d | 小时行 |
 | 高峰 | `big_day` 高光之日 | 单日本地日最大 `total_tokens` | 10M | 100M | 500M | 3B | 10B | 日桶 |
 | 高峰 | `cache_alchemy` 缓存炼金 | 单日最高缓存命中率（当日 `total_tokens ≥ 1M`） | 70% | 85% | 93% | 98% | 99.8% | 日桶 |
-| 高峰 | `marathon_session` 马拉松会话 | 最长单会话时长（线程存活跨度） | 2h | 6h | 24h | 3d | 14d | sessions |
-| 高峰 | `biggest_session` 鸿篇巨制 | 单会话累计 `total_tokens` 峰值 | 1M | 10M | 50M | 100M | 500M | sessions |
-| 高峰 | `model_symphony` 模型交响 | 单日出现过的不同模型数 | 2 | 3 | 5 | 8 | 12 | 日桶 models |
+| 高峰 | `marathon_session` 马拉松会话 | 最长单会话有效时长（存活跨度与 token 折算取小） | 2h | 6h | 24h | 3d | 14d | sessions |
+| 高峰 | `biggest_session` 鸿篇巨制 | 单会话累计 `total_tokens` 峰值 | 1M | 10M | 50M | 500M | 2B | sessions |
+| 高峰 | `model_symphony` 模型交响 | 单日出现过的不同模型数（归一后） | 2 | 3 | 5 | 8 | 12 | 日桶 models |
 | 节奏 | `streak` 火焰 | 最长连续活跃天数 | 3d | 7d | 30d | 100d | 365d | 日桶 |
 | 节奏 | `marathoner` 长跑者 | 累计活跃天数 | 7d | 30d | 100d | 365d | 730d | 日桶 |
 | 节奏 | `weekend_warrior` 周末战士 | 本地周六 / 周日的活跃天数 | 5 | 20 | 50 | 100 | 200 | 日桶 |
 | 节奏 | `night_owl` 夜猫子 | 本地 00:00–05:59 有活跃小时桶的不同日期数 | 3 | 10 | 30 | 60 | 120 | 小时行 |
 | 节奏 | `early_bird` 晨型人 | 本地 06:00–08:59 有活跃小时桶的不同日期数 | 3 | 10 | 30 | 60 | 120 | 小时行 |
-| 探索 | `polyglot` 模型通 | 不同模型数 | 5 | 15 | 30 | 60 | 100 | 小时行 |
-| 探索 | `multitool` 多面手 | 不同 `source` 数 | 2 | 4 | 6 | 12 | 20 | 小时行 |
-| 探索 | `project_hopper` 项目游侠 | 不同 `project_key` 数（非空） | 3 | 5 | 12 | 25 | 60 | sessions |
-| 探索 | `project_devotion` 专情项目 | 单项目累计 `total_tokens` 最大值 | 1M | 10M | 100M | 1B | 10B | sessions |
+| 探索 | `polyglot` 模型通 | 不同模型数（归一后） | 5 | 15 | 30 | 60 | 100 | 小时行 |
+| 探索 | `multitool` 多面手 | 不同 canonical `source` 数 | 2 | 4 | 6 | 12 | 30 | 小时行 |
+| 探索 | `project_hopper` 项目游侠 | 不同非临时 `project_key` 数（非空，排除 UUID / `draft-<uuid>`） | 3 | 5 | 12 | 25 | 100 | sessions |
+| 探索 | `project_devotion` 专情项目 | 单项目累计 `total_tokens` 最大值（排除临时项目） | 1M | 10M | 100M | 1B | 25B | sessions |
 | 探索 | `fleet` 多设备舰队 | 曾出现过的不同 `device_id` 数（含已吊销） | 2 | 3 | 4 | 5 | 7 | 设备 / 小时行 |
 | 探索 | `sync_diligence` 采集纪律 | 连续有成功 sync 的本地日数（`result ∈ {ok, partial}`） | 7d | 30d | 90d | 180d | 365d | sync_runs |
 
@@ -63,12 +63,12 @@
 
 - **活跃日**：本地时区当天 `total_tokens > 0`。
 - **缓存命中率**：`cached_input / (input + cached_input + cache_creation)`，输出不计。
-- **模型数**：按小时桶 `model` 去重（不做别名归一）。
-- **单项目 token**：按 `project_key` 聚合 `token_sessions.total_tokens` 后取最大。
+- **模型数**：按 `achievementModelKey` 归一后去重：小写、取最后一个 `/` 后段（去路由前缀）、去 `:free` / `-free`、去末尾四位日期快照、统一 `vX-Y` → `vX.Y`、去 `sn-` 前缀，并排除 `unknown` / `auto` / `custom_model` / `summary` / `title`。
+- **最长会话有效时长**：`min(started_at→ended_at 存活跨度, total_tokens ÷ 1M × 24h)`，即每 24h 最多记 1M tokens 的有效时长（`MARATHON_SESSION_MIN_TOKENS_PER_DAY`）；空挂线程不能拿马拉松档位，且时长与 token 同增时单调不降。
+- **单项目 token / 项目数**：按 `project_key` 聚合后取最大 / 去重计数；UUID 与 `draft-<uuid>` 临时项目键不计入。
 - **采集纪律**：同一本地日至少一条成功 run 即算；断档归零，取历史最长。
-- **`multitool` 上限**：王者阈值不得超过 CLI 真实可达 source 数（`AUTO_SYNC_SOURCES`），当前定为 20。
-- **校准基线**：真实实例（16 个月 / 23.72B tokens / 102 活跃日 / 699 会话 / 17 个 source）最高
-  7 条钻石、0 条王者，符合「王者需 2 年以上」。
+- **`multitool` 口径与上限**：`distinct_sources` 走 `canonicalSource()`（`pi-*` provider 变体归为 `pi`，`qoder-cn` 归为 `qoder`）；王者阈值不得超过 CLI 真实可达 canonical source 数（2026-12-18：`AUTO_SYNC_SOURCES` 66 raw / 63 canonical，王者定为 30）。
+- **校准基线（2026-12-18 复校）**：真实实例 17 个月（Sessions 自 2026-08 起约 4.5 个月）/ 37.18B tokens / 141 活跃日 / 927 会话 / 32 raw、20 canonical source。修复模型/来源/项目/会话口径并上调 `biggest_session`、`multitool`、`project_hopper`、`project_devotion` 的王者后，最高 **12 条钻石、0 条王者**（`marathon_session` 288.75h、`biggest_session` 995.69M、`model_symphony` 9、`polyglot` 62、`multitool` 20、`project_hopper` 46、`project_devotion` 6.61B），符合「王者 2 年以上」。
 
 数据覆盖说明（必须进 UI 文案）：4 条 Sessions 类成就自 `token_sessions` 开始采集起统计；
 `sync_diligence` 自 `token_sync_runs`（CLI 0.2.0）起统计。
@@ -103,6 +103,7 @@ apps/web/public/achievement-art/  # 20 张徽章插画（URL 避开受保护页�
 apps/web/src/lib/achievements/
   catalog.ts      # 阈值唯一真源、分类、指标 kind、文案 key、art 路径
   compute.ts      # 纯函数：输入数据 → 成就进度
+  normalize.ts    # 成就专用模型 / 临时项目归并（无依赖，校准脚本共用）
   art-fit.ts      # 徽章尺寸归一化表（实测硬币半径）
   highlights.ts   # 新解锁 / 最近解锁 / 最接近解锁
   seen.ts         # 已读水位读写（服务端）

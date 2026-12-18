@@ -143,6 +143,14 @@ export type Achievement = {
  */
 export const CACHE_ALCHEMY_MIN_DAY_TOKENS = 1_000_000;
 
+/**
+ * `marathon_session` credits at most one 24h day per 1M tokens:
+ * effective duration = min(thread span, total_tokens / 1M * 24h). An idle
+ * thread left open cannot reach marathon tiers, and the capped value stays
+ * monotone as duration and tokens only grow.
+ */
+export const MARATHON_SESSION_MIN_TOKENS_PER_DAY = 1_000_000;
+
 /** Coverage keys shared by the sessions-sourced and sync-sourced achievements. */
 export const ACHIEVEMENT_COVERAGE = {
   sessions: "achievements.coverage.sessions",
@@ -257,9 +265,11 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     copyKey: "achievements.biggest_session.name",
     descriptionKey: "achievements.biggest_session.description",
     coverageKey: ACHIEVEMENT_COVERAGE.sessions,
-    // 2026-11-08 calibration: max 379.79M, 36 sessions ≥100M, 0 ≥500M —
-    // diamond within reach of a heavy year, king needs ~1.3x the current best.
-    thresholds: [1_000_000, 10_000_000, 50_000_000, 100_000_000, 500_000_000],
+    // 2026-12-18 recalibration: `token_sessions` history only starts in
+    // 2026-08, so the old 500M king (1.3x the then-best 379.79M) was crossed
+    // within a month (995.69M). Diamond 500M / king 2B keep the top tier out
+    // of four-month reach.
+    thresholds: [1_000_000, 10_000_000, 50_000_000, 500_000_000, 2_000_000_000],
   },
   {
     id: "model_symphony",
@@ -357,7 +367,10 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     art: "/achievement-art/multitool.png",
     copyKey: "achievements.multitool.name",
     descriptionKey: "achievements.multitool.description",
-    thresholds: [2, 4, 6, 12, 20],
+    // Counted through canonicalSource(): Pi's pi-* provider variants fold to
+    // `pi`. The CLI source catalog grew to 66 raw / 63 canonical entries, so
+    // the 20 king threshold from calibration was too easy to touch.
+    thresholds: [2, 4, 6, 12, 30],
   },
   {
     id: "project_hopper",
@@ -370,7 +383,8 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     copyKey: "achievements.project_hopper.name",
     descriptionKey: "achievements.project_hopper.description",
     coverageKey: ACHIEVEMENT_COVERAGE.sessions,
-    thresholds: [3, 5, 12, 25, 60],
+    // UUID / draft-<uuid> scratch project keys are excluded from the count.
+    thresholds: [3, 5, 12, 25, 100],
   },
   {
     id: "project_devotion",
@@ -383,8 +397,10 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     copyKey: "achievements.project_devotion.name",
     descriptionKey: "achievements.project_devotion.description",
     coverageKey: ACHIEVEMENT_COVERAGE.sessions,
+    // 2026-12-18 recalibration: Sessions history is only ~4.5 months old and
+    // the top project already reached 6.61B, so the old 10B king was days away.
     thresholds: [
-      1_000_000, 10_000_000, 100_000_000, 1_000_000_000, 10_000_000_000,
+      1_000_000, 10_000_000, 100_000_000, 1_000_000_000, 25_000_000_000,
     ],
   },
   {

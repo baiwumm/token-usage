@@ -329,15 +329,51 @@ describe("computeAchievements — distinct counts", () => {
     expect(progress(payload, "model_symphony").value).toBe(3);
   });
 
-  it("counts distinct sources without folding aliases", () => {
+  it("folds model spelling, router and date aliases and skips placeholders", () => {
     const hourly = [
-      row({ source: "codex", hour_start: "2026-10-01T02:00:00.000Z" }),
-      row({ source: "claude-code", hour_start: "2026-10-01T03:00:00.000Z" }),
-      row({ source: "codex", hour_start: "2026-10-01T04:00:00.000Z" }),
+      row({ model: "GLM-5.3-Flash", hour_start: "2026-10-01T02:00:00.000Z" }),
+      row({
+        model: "provider/glm-5.3-flash:free",
+        hour_start: "2026-10-01T03:00:00.000Z",
+      }),
+      row({
+        model: "raccoon/sn-deepseek-v4-1-flash-1214",
+        hour_start: "2026-10-01T04:00:00.000Z",
+      }),
+      row({
+        model: "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+        hour_start: "2026-10-01T05:00:00.000Z",
+      }),
+      row({ model: "unknown", hour_start: "2026-10-01T06:00:00.000Z" }),
+      row({ model: "summary", hour_start: "2026-10-01T07:00:00.000Z" }),
+      row({ model: "auto", hour_start: "2026-10-01T08:00:00.000Z" }),
     ];
     const payload = compute({ hourly });
 
-    expect(progress(payload, "multitool").value).toBe(2);
+    expect(progress(payload, "polyglot").value).toBe(2);
+    expect(progress(payload, "model_symphony").value).toBe(2);
+    expect(progress(payload, "model_symphony").achieved_at.bronze).toBe(
+      "2026-10-01",
+    );
+  });
+
+  it("folds source aliases through canonicalSource", () => {
+    const hourly = [
+      row({ source: "codex", hour_start: "2026-10-01T02:00:00.000Z" }),
+      row({ source: "claude-code", hour_start: "2026-10-01T03:00:00.000Z" }),
+      row({
+        source: "pi-zai-coding-cn",
+        hour_start: "2026-10-01T04:00:00.000Z",
+      }),
+      row({
+        source: "pi-tokenrouter",
+        hour_start: "2026-10-01T05:00:00.000Z",
+      }),
+      row({ source: "codex", hour_start: "2026-10-01T06:00:00.000Z" }),
+    ];
+    const payload = compute({ hourly });
+
+    expect(progress(payload, "multitool").value).toBe(3);
     expect(progress(payload, "multitool").achieved_at.bronze).toBe(
       "2026-10-01",
     );
@@ -445,6 +481,60 @@ describe("computeAchievements — sessions", () => {
     // the smaller later session moves neither the maximum nor the dates.
     expect(entry.achieved_at.bronze).toBe("2026-10-01");
     expect(entry.achieved_at.silver).toBe("2026-10-01");
+  });
+
+  it("caps marathon duration credit by token-backed time", () => {
+    const sessions = [
+      session({
+        session_id: "idle",
+        project_key: "idle",
+        started_at: "2026-10-01T00:00:00.000Z",
+        ended_at: "2026-10-15T00:00:00.000Z",
+        total_tokens: 101_465,
+      }),
+      session({
+        session_id: "active",
+        project_key: "active",
+        started_at: "2026-10-01T00:00:00.000Z",
+        ended_at: "2026-10-05T00:00:00.000Z",
+        total_tokens: 4_000_000,
+      }),
+    ];
+    const entry = progress(compute({ sessions }), "marathon_session");
+    const [, , , diamond, king] = thresholdsOf("marathon_session");
+
+    expect(entry.value).toBe(4 * 24 * 3_600_000);
+    expect(entry.value).toBeGreaterThanOrEqual(diamond);
+    expect(entry.value).toBeLessThan(king);
+    expect(entry.tier).toBe(4);
+    expect(entry.achieved_at.diamond).toBe("2026-10-05");
+    expect(entry.achieved_at.king).toBeNull();
+  });
+
+  it("ignores UUID and draft scratch project keys", () => {
+    const uuid = "4943fe6f-3bfb-4437-a6c1-45080d1f6898";
+    const sessions = [
+      session({
+        session_id: "s1",
+        project_key: "alpha",
+        total_tokens: 2_000_000,
+      }),
+      session({
+        session_id: "s2",
+        project_key: "beta",
+        total_tokens: 2_000_000,
+      }),
+      session({ session_id: "s3", project_key: uuid, total_tokens: 9_000_000 }),
+      session({
+        session_id: "s4",
+        project_key: `draft-${uuid}`,
+        total_tokens: 9_000_000,
+      }),
+    ];
+    const payload = compute({ sessions });
+
+    expect(progress(payload, "project_hopper").value).toBe(2);
+    expect(progress(payload, "project_devotion").value).toBe(2_000_000);
   });
 
   it("leaves sessions-sourced achievements at zero without sessions", () => {

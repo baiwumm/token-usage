@@ -14,6 +14,7 @@ import {
   ACHIEVEMENT_COPY_KEYS,
   ACHIEVEMENT_ICONS,
   CACHE_ALCHEMY_MIN_DAY_TOKENS,
+  MARATHON_SESSION_MIN_TOKENS_PER_DAY,
   METRIC_KINDS,
   TIERS,
   achievementById,
@@ -77,7 +78,7 @@ describe("thresholds", () => {
     }
   });
 
-  it("keeps ratio thresholds inside 0–1 and the cache gate positive", () => {
+  it("keeps ratio thresholds inside 0–1 and the volume gates positive", () => {
     for (const achievement of ACHIEVEMENTS.filter(
       (entry) => entry.unit === "ratio",
     )) {
@@ -87,6 +88,7 @@ describe("thresholds", () => {
       }
     }
     expect(CACHE_ALCHEMY_MIN_DAY_TOKENS).toBeGreaterThan(0);
+    expect(MARATHON_SESSION_MIN_TOKENS_PER_DAY).toBeGreaterThan(0);
   });
 });
 
