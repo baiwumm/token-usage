@@ -6,24 +6,26 @@
 > 0.4.x 之前的条目为压缩摘要；细节与当时的验收记录见 `docs/cli-release.md`
 > 与 `docs/archive/`。
 
-## Unreleased
+## 0.11.0
 
-- **新来源 14 个（来源总数 66 = 63 本地 + 3 账户级）**：
-  - `qwenwork`（千问办公桌面端 SQLite）、`phanthy-code`（Phanthy Code SQLite）、
-    `deveco`（DevEco Code SQLite）、`pi-desktop`（PI-Desktop SQLite `turns.usage_json`）：
-    均复用 opencode 解析内核，带项目归因；
-  - `loomy`（Loomy 桌面端 SQLite，包含式 input 拆出 cached）、`scix`（Scix 玻尔·科学空间
-    事件溯源库 `brain.db`，按 `callId` join，disjoint usage 不拆分、保持 unpriced）、
-    `catpaw`（CatPaw 美团妙手 SQLite，忽略 `creditCost`、无工作区不写 `project_key`）、
-    `office-raccoon`（Office Raccoon 商汤小浣熊事件流 JSONL）、
-    `wps-comate`（WPS Comate `task-sessions/*.jsonl`，短名 `responseModel` 优先）；
-  - `joycode`（JoyCode 桌面端 Codex fork rollout，复用 Codex 内核；pricing
-    `reasoningIncludedInOutput` 补 `joycode`）、`free-pi`（Free Pi Pi 内核，与 `pi` 零重叠）、
-    `sclaw`（SClaw Pi harness，两根目录）、`deepai`（DeepAI Code Pi 内核，忽略恒 0 的
-    `usage.cost`）、`autoclaw`（AutoClaw 智谱澳龙，OpenClaw 同形，项目归因向上找仓库标记）。
+2026-12-18。**新来源 14 个**（来源总数 66 = 63 本地 + 3 账户级）：
 
-  均已接入 sync / init / status、Web 与 monitor-ui 的 label / logo、品牌资产与落地页
-  source wall；仅来源口径扩充，零契约/DB 变更。
+- 复用 opencode 解析内核、带项目归因的四个：`qwenwork`（千问办公桌面端 SQLite）、
+  `phanthy-code`（Phanthy Code SQLite）、`deveco`（DevEco Code SQLite）、
+  `pi-desktop`（PI-Desktop SQLite `turns.usage_json`）；
+- 独立读取器的五个：`loomy`（Loomy 桌面端 SQLite，包含式 input 拆出 cached）、
+  `scix`（Scix 玻尔·科学空间事件溯源库 `brain.db`，按 `callId` join，disjoint usage
+  不拆分、保持 unpriced）、`catpaw`（CatPaw 美团妙手 SQLite，忽略 `creditCost`、
+  无工作区不写 `project_key`）、`office-raccoon`（Office Raccoon 商汤小浣熊事件流 JSONL）、
+  `wps-comate`（WPS Comate `task-sessions/*.jsonl`，短名 `responseModel` 优先）；
+- 复用既有内核的五个：`joycode`（JoyCode 桌面端 Codex fork rollout，复用 Codex 内核；
+  pricing `reasoningIncludedInOutput` 补 `joycode`）、`free-pi`（Free Pi Pi 内核，与 `pi`
+  零重叠）、`sclaw`（SClaw Pi harness，两根目录）、`deepai`（DeepAI Code Pi 内核，忽略
+  恒 0 的 `usage.cost`）、`autoclaw`（AutoClaw 智谱澳龙，OpenClaw 同形，项目归因向上找
+  仓库标记）。
+
+均已接入 sync / init / status、Web 与 monitor-ui 的 label / logo、品牌资产与落地页
+source wall；仅来源口径扩充，零契约/DB 变更。
 - **勘误：`0.10.0` 条目里的 `doctor --context-health` 从未发布**。该诊断（`1cffd55`）在
   0.10.0 发版前已随上下文诊断卡片一起被 `0031dcb` 移除，0.10.0 的发布提交里既没有
   `context-health.js` 也没有对应参数，所以 0.10.0 的说明不必再提它。现在传这个参数会按

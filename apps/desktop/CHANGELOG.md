@@ -4,6 +4,23 @@
 发版时在顶部新增一节，`## <版本号>` 行会被 release workflow 取作 GitHub Release
 正文。
 
+## 0.6.3
+
+2026-12-18。跟上 CLI 新增的 14 个来源，并把品牌图标改成从 `assets/brand-logos/`
+统一同步（构建前跑 `scripts/sync-brand-logos.mjs`，与 web / 落地页同一份源）。
+
+- 新增来源图标：`qwenwork` / `phanthy-code` / `deveco` / `pi-desktop` / `loomy` /
+  `scix` / `catpaw` / `office-raccoon` / `wps-comate` / `joycode` / `free-pi` /
+  `sclaw` / `deepai` / `autoclaw`，均带暗色孪生（如 `deveco-dark.svg`、
+  `deepai-dark.svg`、`goose-dark.png`）；
+- 补齐共享包引用的历史图标：`every-code` / `prime-agent` / `minimax-code` /
+  `craft-agents` / `dumate` / `muse` / `omo` / `droid` / `roocode` / `opencode` /
+  `qwen-code` / `unsloth` / `warp` / `goose`；
+- 品牌图标目录 57 → 80 个文件，旧的不规范命名（`dots.png`、`stepfun.png`、
+  `opencode.svg`、`qwen.svg`）换成统一命名的正式件。
+
+采集链路与契约零变更，只影响监控盘的来源与模型图标显示。
+
 ## 0.6.2
 
 2026-12-03。修 StepCode 来源与 `step-*` 模型的品牌图标：0.6.1 安装包里只有
