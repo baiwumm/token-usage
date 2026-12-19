@@ -6,6 +6,34 @@
 > 0.4.x 之前的条目为压缩摘要；细节与当时的验收记录见 `docs/cli-release.md`
 > 与 `docs/archive/`。
 
+## 0.12.0
+
+2026-12-19。**新来源 4 个**（来源总数 70 = 67 本地 + 3 账户级），全部本地直读、零凭据：
+
+- `codearts-agent`（华为 CodeArts Agent）：读 `~/.codeartsdoer/codearts-data/opencode.db`，
+  复用 opencode 读取器与增量内核，v1 `message` 与 v2 `session_message` 过渡期并存时按
+  message 键折叠；口径为 opencode 六元组（input 不含缓存）。
+- `kinetaios`（KinetAios）：读 `history.db` 的 `cost_log`，`tokens_in/out` 互不相交；
+  **`amount` 是该行真实美元**，经内核 `costForEntry` 钩子写入 `total_cost_usd`，并登记为
+  权威成本源（CLI / web / monitor-ui / web 的 `cost_source` 四处），读时定价不会覆盖账单。
+  排除 `engine IN ('claudeCode','codex')`，避免与 claude/codex 源双计。
+- `opensquilla`（OpenSquilla）：读 `sessions.db` 的 `usage_events`/`usage_event_items`
+  （仅 `finalized`）；input 为含缓存的包含式，先拆出 cache read；reasoning 属 output 子集
+  置 0 不双计；`event_id + ordinal` 去重，跨 Desktop/CLI 副本只计一次。
+- `teleagent`（中国电信 TeleAgent）：按字节增量解析 `super-agent-server-*.log` 的
+  `[cost]` 行；in 含 cacheRead 先拆；模型名按 request_id 关联 `GetModelCapabilities` 行，
+  缺失记 `unknown`；成本恒 0 → 按读时定价估算；半行不推进游标、inode 变化/截断重读。
+
+同时：
+
+- **定价**：修 `packages/monitor-ui` 第三份定价副本的漂移（缺 `glm-5.4`），parity 测试
+  扩到三份；新增 `scripts/admin/sync-pricing.mjs` 与每周 `pricing-sync` workflow（有差异才开
+  PR，不自动合并；种子变更会重算历史成本）。
+- **项目图标**：无自定义 Logo 的项目（含未归因组）由首字母改为文件夹图标，铺满 tile、
+  无底色，与上传 Logo 一致。
+- 仅来源与展示扩充，**零契约 / DB 变更**；`docs/sources-capture-audit.md` 已补 4 条口径与
+  证据索引。
+
 ## 0.11.0
 
 2026-12-18。**新来源 14 个**（来源总数 66 = 63 本地 + 3 账户级）：
