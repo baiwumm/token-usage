@@ -1,9 +1,10 @@
 # 开发日志：上游对齐（feat/upstream-parity-2026-12）
 
 - 计划：`docs/archive/plan-2026-12-19-source-parity.md`
-- 分支：`feat/upstream-parity-2026-12`（从 `main a181ff0` 切出；**未合入 main**）
+- 分支：`feat/upstream-parity-2026-12`（从 `main a181ff0` 切出）
+- **合并**：PR #21 → `main`，merge commit `abdc09f`（2026-12-19 21:07，CI 全绿后合并，分支已删）
 - 开始：2026-12-19 19:00
-- 当前状态：**主体完成，`pnpm verify` 全绿（2026-12-19 19:35，exit 0）；B/C 两批未做，见「偏差与未完成」**
+- 当前状态：**主体完成并已合入 main；`pnpm verify` 与 PR CI 全绿；B/C 两批未做，见「偏差与未完成」**
 
 ## 1. 状态总表
 
