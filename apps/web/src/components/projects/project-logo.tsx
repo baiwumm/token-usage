@@ -82,7 +82,7 @@ export function ProjectLogo({
         />
       ) : null}
       <Avatar.Fallback className="bg-transparent! flex items-center justify-center">
-        <ProjectFolderMark className={size === "lg" ? "size-6" : "size-5"} />
+        <ProjectFolderMark className="size-full" />
       </Avatar.Fallback>
     </Avatar>
   );

@@ -45,7 +45,7 @@ export function ProjectLogo({
       className={`${className} inline-flex shrink-0 items-center justify-center`}
       title={name}
     >
-      <ProjectFolderMark size={Math.round(dimension * 0.62)} />
+      <ProjectFolderMark size={dimension} />
     </span>
   );
 }

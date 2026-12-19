@@ -67,10 +67,10 @@
    计划 §10 已写明本次不承诺。
 5. **定价 seed 未真正更新**：`--check` 判定 STALE 是预期（seed 停在 2026-11-06），
    是否重建由你决定；重建会重算全部历史成本。
-6. **验收反馈（2026-12-19 20:00）**：来源墙观感通过；项目文件夹图标**不要底色**，与上传 Logo
-   一样直接铺在卡片上 —— 已改：web 的 Avatar 根元素与 fallback 都 `bg-transparent!`
-   （HeroUI 的 `.avatar` 与 `.avatar__fallback` 各带一层 `bg-default`），monitor-ui 去掉
-   `bg-default`；lint / tsc / build 复验通过。
+6. **验收反馈（2026-12-19 20:00 / 20:55）**：来源墙观感通过；项目文件夹图标**不要底色**、且
+   **尺寸要和上传 Logo 一致**。已改：web 的 Avatar 根元素与 fallback 都 `bg-transparent!`
+   （HeroUI 的 `.avatar` 与 `.avatar__fallback` 各带一层 `bg-default`），文件夹 `size-full`
+   铺满 tile；monitor-ui 去掉 `bg-default`、图标按 `dimension` 满尺寸；lint / tsc / build 通过。
 
 ## 4. 验证记录
 
