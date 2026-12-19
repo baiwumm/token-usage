@@ -58,3 +58,6 @@ volcengine / xiaomi / meta(muse) / alibaba-cn / moonshotai-cn 五组共 69 条 e
 ## 设计参考
 
 热力图、来源分布卡片、来源 id 归一化与图表调色板数值参考了 juejin-usage（MIT）。
+项目列表的文件夹图标（web / monitor-ui 的 `ProjectFolderMark`）复用其
+`packages/dashboard/src/components/ProjectUsagePanel.tsx` 的 `FolderMark` 几何
+（MIT, Copyright (c) juejin-cn）。

@@ -1,11 +1,12 @@
-// Project identity tile: the first loadable logo candidate, else the letter
-// square. Candidates follow the web's order (typed logo URL, then the uploaded
-// logo) and a failed image falls through to the next one, so a stale link never
-// masks a fresh upload — or the other way round (docs/ui-spec.md「项目与仓库」).
+// Project identity tile: the first loadable logo candidate, else the folder
+// mark (shared with the web's project list — docs/ui-spec.md「项目与仓库」).
+// Candidates follow the web's order (typed logo URL, then the uploaded logo)
+// and a failed image falls through to the next one, so a stale link never
+// masks a fresh upload — or the other way round.
 
 import { useState } from "react";
 
-import { tileColorFor } from "../../lib/source-logos";
+import { ProjectFolderMark } from "./project-folder-mark";
 
 export function ProjectLogo({
   urls,
@@ -13,13 +14,13 @@ export function ProjectLogo({
   className,
   dimension,
 }: {
-  /** Logo candidates in display order; empty → letter tile. */
+  /** Logo candidates in display order; empty → folder tile. */
   urls: string[];
-  /** Display name, for the letter fallback and its tile colour. */
+  /** Display name, kept for the tooltip and the un-attributed group. */
   name: string;
-  /** Size + radius + type classes, shared by the <img> and the tile. */
+  /** Size + radius classes, shared by the <img> and the tile. */
   className: string;
-  /** width/height attributes for the <img> (px). */
+  /** width/height attributes for the <img>, and the tile's icon scale (px). */
   dimension: number;
 }) {
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
@@ -38,15 +39,13 @@ export function ProjectLogo({
     );
   }
 
-  const initial = (name.trim() || "?").charAt(0).toUpperCase();
-
   return (
     <span
       aria-hidden="true"
-      className={`${className} inline-flex shrink-0 items-center justify-center font-semibold text-white select-none`}
-      style={{ background: tileColorFor(name) }}
+      className={`${className} inline-flex shrink-0 items-center justify-center bg-default`}
+      title={name}
     >
-      {initial}
+      <ProjectFolderMark size={Math.round(dimension * 0.62)} />
     </span>
   );
 }

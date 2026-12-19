@@ -1,8 +1,8 @@
 "use client";
 
 // Project logo tile (docs/ui-spec.md「项目（`/projects`）」节): the typed logo
-// URL, then the uploaded logo, then the initials — an image that fails to load
-// falls through to the next level. Images are requested only once the tile
+// URL, then the uploaded logo, then the folder mark — an image that fails to
+// load falls through to the next level. Images are requested only once the tile
 // scrolls near the viewport, and never send the dashboard URL as a Referer.
 // Decorative: the project name always sits next to it.
 
@@ -11,13 +11,9 @@ import type { LogoSources } from "@/lib/projects/profile";
 import { Avatar, cn } from "@heroui/react";
 import { useEffect, useRef, useState } from "react";
 
-import { logoCandidates } from "@/lib/projects/profile";
+import { ProjectFolderMark } from "./project-folder-mark";
 
-export function initialsOf(name: string): string {
-  return (name.trim().replace(/^[^a-z0-9]+/i, "") || "?")
-    .charAt(0)
-    .toUpperCase();
-}
+import { logoCandidates } from "@/lib/projects/profile";
 
 export function ProjectLogo({
   name,
@@ -63,10 +59,11 @@ export function ProjectLogo({
       ref={ref}
       aria-hidden="true"
       className={cn(
-        // Same rounded square as the initials tile it replaces.
+        // Same rounded square as the folder-mark tile it replaces.
         "[--avatar-radius:var(--radius-xl)]",
         size === "lg" ? "size-10" : "size-8",
       )}
+      data-project={name ?? "unattributed"}
       size={size === "lg" ? "md" : "sm"}
     >
       {visible && src ? (
@@ -82,13 +79,8 @@ export function ProjectLogo({
           }}
         />
       ) : null}
-      <Avatar.Fallback
-        className={cn(
-          "bg-accent/10 text-accent font-medium",
-          size === "lg" ? "text-base" : "text-sm",
-        )}
-      >
-        {name ? initialsOf(name) : "·"}
+      <Avatar.Fallback className="bg-default flex items-center justify-center">
+        <ProjectFolderMark className={size === "lg" ? "size-6" : "size-5"} />
       </Avatar.Fallback>
     </Avatar>
   );
