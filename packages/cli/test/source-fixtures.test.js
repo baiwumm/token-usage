@@ -19,30 +19,50 @@ const { createFixtureContext, readQueueRows } = require("./support/fixture-home"
 
 const registryIds = new Set(entries.map((entry) => entry.id));
 
+// A source counts as covered by a test file only when that file also asserts
+// queue/token output. Before this rule, a single `normalizeSyncSource("x")`
+// line (the sync-option pattern) was enough to satisfy the guard without any
+// parse coverage.
+const ASSERTION_SIGNAL = /queue|total_tokens|hour_start|bucketsQueued|eventsAggregated/;
+// Two pre-2026 sources are exercised through helpers that never touch the queue
+// text (AStudio folds into acode, Gemini asserts parser output directly).
+// They still have real tests; the allowlist keeps the guard honest for new
+// sources without demanding a rewrite of these two.
+const MENTION_ONLY_ALLOWED = new Set(["acode", "gemini"]);
+
 test("every auto-sync source is covered by a fixture or another test", () => {
   const testDir = __dirname;
   const self = path.basename(__filename);
   const corpus = [];
   for (const name of fs.readdirSync(testDir)) {
     if (!name.endsWith(".test.js") || name === self) continue;
-    corpus.push(fs.readFileSync(path.join(testDir, name), "utf8"));
+    corpus.push({ name, text: fs.readFileSync(path.join(testDir, name), "utf8") });
   }
   // Nested test dirs (e.g. test/contract) count too.
   for (const sub of fs.readdirSync(testDir, { withFileTypes: true })) {
     if (!sub.isDirectory()) continue;
     for (const name of fs.readdirSync(path.join(testDir, sub.name))) {
       if (!name.endsWith(".test.js")) continue;
-      corpus.push(fs.readFileSync(path.join(testDir, sub.name, name), "utf8"));
+      corpus.push({
+        name: path.join(sub.name, name),
+        text: fs.readFileSync(path.join(testDir, sub.name, name), "utf8"),
+      });
     }
   }
-  const haystack = corpus.join("\n");
-  const missing = [...AUTO_SYNC_SOURCES]
-    .filter((id) => !registryIds.has(id) && !haystack.includes(id))
-    .sort();
+  const missing = [];
+  for (const id of [...AUTO_SYNC_SOURCES].sort()) {
+    if (registryIds.has(id)) continue;
+    const covered = corpus.some(
+      (file) =>
+        file.text.includes(id) &&
+        (MENTION_ONLY_ALLOWED.has(id) || ASSERTION_SIGNAL.test(file.text)),
+    );
+    if (!covered) missing.push(id);
+  }
   assert.deepEqual(
     missing,
     [],
-    `sources with neither a fixture nor a test: ${missing.join(", ")}`,
+    `sources with neither a fixture nor a queue-asserting test: ${missing.join(", ")}`,
   );
 });
 

@@ -28,7 +28,8 @@
 
 - **定价**：修 `packages/monitor-ui` 第三份定价副本的漂移（缺 `glm-5.4`），parity 测试
   扩到三份；新增 `scripts/admin/sync-pricing.mjs` 与每周 `pricing-sync` workflow（有差异才开
-  PR，不自动合并；种子变更会重算历史成本）。
+  PR，不自动合并）。**随本版首次重建种子：3,930 → 5,294 个模型**（+3,718 / -16 / 125 条调价，
+  其中多数为图片与视频模型；种子变更会按新价重算历史成本）。
 - **项目图标**：无自定义 Logo 的项目（含未归因组）由首字母改为文件夹图标，铺满 tile、
   无底色，与上传 Logo 一致。
 - 仅来源与展示扩充，**零契约 / DB 变更**；`docs/sources-capture-audit.md` 已补 4 条口径与
