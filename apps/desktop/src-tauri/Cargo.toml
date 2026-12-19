@@ -1,6 +1,6 @@
 [package]
 name = "token-usage-desktop"
-version = "0.6.3"
+version = "0.6.4"
 description = "Token Usage desktop companion — tray monitor for tokenusage-cli"
 authors = ["baiwumm"]
 license = "MIT"

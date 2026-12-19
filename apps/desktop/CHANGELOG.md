@@ -4,6 +4,20 @@
 发版时在顶部新增一节，`## <版本号>` 行会被 release workflow 取作 GitHub Release
 正文。
 
+## 0.6.4
+
+2026-12-19。监控界面与 web 对齐：项目 Logo 回退换成文件夹图标，并补上本轮新增的来源。
+
+- **项目 Logo**：没有上传 Logo 的项目（含「未归因」组）不再显示首字母，改为蓝色文件夹
+  图标，无底色、铺满 tile，与 web `/projects` 完全一致；
+- **来源标识**：补上 4 个新采集源（CodeArts Agent / KinetAios / OpenSquilla /
+  TeleAgent）的名称与图标，队列里出现这些来源时不再显示原始 id；
+- **价格**：打包的 LiteLLM 种子重建到 5,294 个模型（3,930 → 5,294），并补上 monitor-ui
+  漏掉的 `glm-5.4` curated 条目；成本仍是读时定价，历史数字会随新价重算。
+
+采集与上传仍由本机安装的 `tokenusage-cli` 负责（桌面端只做展示与 CLI 操作台）；
+建议同时把 CLI 升到 0.12.0。
+
 ## 0.6.3
 
 2026-12-18。跟上 CLI 新增的 14 个来源，并把品牌图标改成从 `assets/brand-logos/`
