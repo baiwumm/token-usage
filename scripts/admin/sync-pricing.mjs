@@ -85,7 +85,7 @@ function buildSeed(rawText, payload) {
   };
   // JSON.stringify keeps insertion order, so `_meta` stays first like the
   // existing snapshot. Compact (one line) to keep the npm package small.
-  return { text: JSON.stringify({ _meta: meta, ...kept }), count, dropped, meta };
+  return { text: JSON.stringify({ _meta: meta, ...kept }), count, dropped, meta, models: kept };
 }
 
 function withoutVolatileMeta(json) {
@@ -109,7 +109,9 @@ function summarise(oldPayload, newPayload) {
     for (const field of COST_FIELDS) {
       const a = before?.[field];
       const b = after?.[field];
-      if (typeof a === "number" && typeof b === "number" && Math.abs(a - b) > Number.EPSILON) {
+      // Presence matters too: a field added or dropped is a rate change even
+      // when the other side is undefined.
+      if (a !== b) {
         changed.push({ model: key, field, before: a, after: b });
         break;
       }
@@ -124,7 +126,8 @@ function summarise(oldPayload, newPayload) {
   if (changed.length) {
     lines.push("Re-priced (first 20):", "");
     for (const item of changed.slice(0, 20)) {
-      const perMillion = (value) => `$${(value * 1_000_000).toFixed(4)}/MTok`;
+      const perMillion = (value) =>
+        typeof value === "number" ? `$${(value * 1_000_000).toFixed(4)}/MTok` : "—";
       lines.push(`- \`${item.model}\` ${item.field}: ${perMillion(item.before)} → ${perMillion(item.after)}`);
     }
     if (changed.length > 20) lines.push(`- … ${changed.length - 20} more`);
@@ -151,6 +154,7 @@ async function main() {
   console.log(`upstream entries parsed; kept ${seed.count}, dropped ${seed.dropped}`);
   if (seed.count < 1000) throw new Error(`refusing to write a suspiciously small seed (${seed.count})`);
 
+  const freshPayload = JSON.parse(seed.text);
   let drifted = false;
   let firstOld = null;
   for (const target of TARGETS) {
@@ -160,29 +164,42 @@ async function main() {
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
     }
-    if (currentText !== null) {
-      let current;
-      try {
-        current = JSON.parse(currentText);
-      } catch {
-        current = null;
-      }
-      const differs = JSON.stringify(withoutVolatileMeta(current)) !== JSON.stringify(withoutVolatileMeta(JSON.parse(seed.text)));
-      if (differs) {
-        drifted = true;
-        if (firstOld === null && current) firstOld = current;
-      }
-    } else {
+    if (currentText === null) {
       drifted = true;
+      continue;
     }
-    if (!options.check) {
-      await fs.writeFile(target.file, seed.text, "utf8");
-      console.log(`wrote ${path.relative(ROOT, target.file)}`);
+    let current;
+    try {
+      current = JSON.parse(currentText);
+    } catch {
+      current = null;
+    }
+    // Compare without generated_at: a new timestamp alone is not a change and
+    // must not make every weekly run open a PR (or leave the PR body missing).
+    const differs =
+      JSON.stringify(withoutVolatileMeta(current)) !==
+      JSON.stringify(withoutVolatileMeta(freshPayload));
+    if (differs) {
+      drifted = true;
+      if (firstOld === null && current) firstOld = current;
     }
   }
 
-  if (options.summary && firstOld) {
-    await fs.writeFile(options.summary, summarise(firstOld, payload), "utf8");
+  if (drifted && !options.check) {
+    for (const target of TARGETS) {
+      await fs.writeFile(target.file, seed.text, "utf8");
+      console.log(`wrote ${path.relative(ROOT, target.file)}`);
+    }
+  } else if (!options.check) {
+    console.log("seed unchanged; left all three files untouched");
+  }
+
+  if (options.summary && (drifted || firstOld)) {
+    await fs.writeFile(
+      options.summary,
+      firstOld ? summarise(firstOld, seed.models) : "LiteLLM price seed created for the first time.",
+      "utf8",
+    );
     console.log(`wrote ${options.summary}`);
   }
 
