@@ -6409,6 +6409,7 @@ async function parseOpencodeDbIncremental({
   publicRepoResolver,
   opencodeCursorStore,
   opencodeCursorNamespace = "flat",
+  costForEntry,
 }) {
   await ensureDir(path.dirname(queuePath));
   let messagesProcessed = 0;
@@ -6606,6 +6607,15 @@ async function parseOpencodeDbIncremental({
     const contribution = moved
       ? { ...currentTotals, conversation_count: 1 }
       : { ...delta, conversation_count: effectiveLastTotals ? 0 : 1 };
+    // Sources with an authoritative server-reported cost (KinetAios) hand the
+    // USD amount per finalized row through this hook; everything else leaves it
+    // undefined so the read-time pricing engine stays in charge.
+    if (typeof costForEntry === "function") {
+      const reportedCost = Number(costForEntry(entry, contribution));
+      if (Number.isFinite(reportedCost) && reportedCost > 0) {
+        contribution.total_cost_usd = reportedCost;
+      }
+    }
     const bucket = getHourlyBucket(hourlyState, defaultSource, model, bucketStart);
     addTotals(bucket.totals, contribution);
     // Signed-delta chain defense (audit fix): a downward correction whose

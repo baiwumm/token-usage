@@ -126,7 +126,7 @@ const LOCAL_INFERENCE_SOURCES = new Set(["lmstudio"]);
 // OpenAI long-context pricing depends on a single request's raw input,
 // including cached tokens, never a session/day aggregate.
 const OPENAI_LONG_CONTEXT_INPUT_THRESHOLD = 272_000;
-const SOURCES_WITH_AUTHORITATIVE_COST = new Set(["grok", "cline"]);
+const SOURCES_WITH_AUTHORITATIVE_COST = new Set(["grok", "cline", "kinetaios"]);
 const DEEPSEEK_TIME_PRICED_MODELS = [
   "deepseek-v4-flash",
   "deepseek-v4.1-flash",
