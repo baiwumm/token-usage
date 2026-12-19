@@ -175,7 +175,7 @@ prompt、助手正文、工具参数、命令输出、diff、会话标题与本�
 
 ### 支持哪些 AI 编码工具？
 
-63 个本地来源 + 3 个账户级来源（共 66 个），覆盖 Claude Code、Codex、Cursor、GitHub Copilot、
+67 个本地来源 + 3 个账户级来源（共 70 个），覆盖 Claude Code、Codex、Cursor、GitHub Copilot、
 Gemini、Qoder、Kiro、Zed、TRAE、Qwen Code、Qwen Work（千问办公）、Phanthy Code、DevEco Code、Loomy、Scix（玻尔·科学空间）、JoyCode、Free Pi、SClaw、Office Raccoon、CatPaw、DeepAI Code、WPS Comate、PI-Desktop、AutoClaw、Amp、Warp Agent、StepCode 等。权威清单以 `tokenusage sync --help` 为准；
 未使用的工具不会被扫描。
 

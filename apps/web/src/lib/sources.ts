@@ -61,6 +61,13 @@ const CANONICAL_RULES: Array<[test: string, id: string]> = [
   ["warp", "warp"],
   ["step-code", "stepcode"],
   ["stepcode", "stepcode"],
+  // 2026-12 additions: Huawei CodeArts Agent, KinetAios, OpenSquilla and
+  // China Telecom's TeleAgent. All four are passive local readers.
+  ["codearts-agent", "codearts-agent"],
+  ["codearts", "codearts-agent"],
+  ["kinetaios", "kinetaios"],
+  ["opensquilla", "opensquilla"],
+  ["teleagent", "teleagent"],
   ["deepseek", "deepseek"],
   // Kilo Code ships as a VS Code extension (kilocode) and a CLI (kilo-cli);
   // both collect the same product, so both fold into the existing "kilo"
@@ -119,6 +126,10 @@ const SOURCE_LABELS: Record<string, string> = {
   amp: "Amp",
   warp: "Warp Agent",
   stepcode: "StepCode",
+  "codearts-agent": "CodeArts Agent",
+  kinetaios: "KinetAios",
+  opensquilla: "OpenSquilla",
+  teleagent: "TeleAgent",
   "workbuddy-ai": "WorkBuddy AI",
   craft: "Craft Agents",
   roocode: "Roo Code",
@@ -189,6 +200,10 @@ const SOURCE_LOGOS: Record<string, string> = {
   "pi-desktop": "pi-desktop.png",
   autoclaw: "autoclaw.png",
   amp: "amp.svg",
+  "codearts-agent": "codearts-agent.png",
+  kinetaios: "kinetaios.svg",
+  opensquilla: "opensquilla.png",
+  teleagent: "teleagent.png",
   craft: "craft-agents.png",
   droid: "droid.svg",
   dumate: "dumate.svg",
