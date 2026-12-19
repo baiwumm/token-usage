@@ -16,6 +16,11 @@ const path = require("node:path");
 
 const CLI_PRICING_DIR = path.join(__dirname, "..", "src", "lib", "pricing");
 const WEB_PRICING_DIR = path.join(__dirname, "..", "..", "..", "apps", "web", "src", "lib", "pricing");
+// The local viewer (CLI `start`) and the Tauri desktop render pricing from the
+// shared monitor-ui package, which ships its own copies under different file
+// names. Before 2026-12-19 those copies were unguarded and had drifted
+// (glm-5.4 was missing), so the guard now covers all three consumers.
+const MONITOR_UI_PRICING_DIR = path.join(__dirname, "..", "..", "monitor-ui", "src", "lib");
 
 function loadJson(dir, name) {
   // Read + reparse so the comparison is on data, not on module identity.
@@ -32,6 +37,26 @@ test("seed-snapshot.json is byte-identical in data between CLI and web", () => {
   const cli = loadJson(CLI_PRICING_DIR, "seed-snapshot.json");
   const web = loadJson(WEB_PRICING_DIR, "seed-snapshot.json");
   assert.deepEqual(cli, web, "seed-snapshot.json drifted between packages/cli and apps/web");
+});
+
+test("curated overrides stay in step with monitor-ui pricing-curated.json", () => {
+  const cli = loadJson(CLI_PRICING_DIR, "curated-overrides.json");
+  const monitorUi = loadJson(MONITOR_UI_PRICING_DIR, "pricing-curated.json");
+  assert.deepEqual(
+    cli,
+    monitorUi,
+    "curated-overrides.json drifted from packages/monitor-ui/src/lib/pricing-curated.json",
+  );
+});
+
+test("seed snapshot stays in step with monitor-ui pricing-seed.json", () => {
+  const cli = loadJson(CLI_PRICING_DIR, "seed-snapshot.json");
+  const monitorUi = loadJson(MONITOR_UI_PRICING_DIR, "pricing-seed.json");
+  assert.deepEqual(
+    cli,
+    monitorUi,
+    "seed-snapshot.json drifted from packages/monitor-ui/src/lib/pricing-seed.json",
+  );
 });
 
 test("curated overrides keep the expected top-level shape", () => {

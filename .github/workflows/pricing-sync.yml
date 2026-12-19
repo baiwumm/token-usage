@@ -1,0 +1,52 @@
+name: Pricing sync
+
+# Weekly check of the bundled LiteLLM price seed (see
+# docs/archive/plan-2026-12-19-source-parity.md §2). Opens a PR only when the
+# upstream snapshot actually differs, so most weeks are a no-op.
+#
+# The seed changes re-cost *every* historical row at read time, so the PR is
+# never auto-merged: a human reviews the attached diff summary first.
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - name: Regenerate seeds
+        run: node scripts/admin/sync-pricing.mjs --summary "$RUNNER_TEMP/pricing-summary.md"
+
+      - name: Detect changes
+        id: diff
+        run: |
+          if git diff --quiet -- packages/cli/src/lib/pricing/seed-snapshot.json \
+              apps/web/src/lib/pricing/seed-snapshot.json \
+              packages/monitor-ui/src/lib/pricing-seed.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open / update the sync PR
+        if: steps.diff.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: chore/pricing-sync
+          title: "chore(pricing): sync LiteLLM seed"
+          commit-message: "chore(pricing): sync LiteLLM seed"
+          body-path: ${{ runner.temp }}/pricing-summary.md
+          delete-branch: true
