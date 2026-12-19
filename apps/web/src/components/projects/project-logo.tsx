@@ -59,6 +59,8 @@ export function ProjectLogo({
       ref={ref}
       aria-hidden="true"
       className={cn(
+        // Bare tile, like an uploaded logo — no grey backing behind the mark.
+        "bg-transparent!",
         // Same rounded square as the folder-mark tile it replaces.
         "[--avatar-radius:var(--radius-xl)]",
         size === "lg" ? "size-10" : "size-8",
