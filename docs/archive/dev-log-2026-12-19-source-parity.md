@@ -68,8 +68,9 @@
 5. **定价 seed 未真正更新**：`--check` 判定 STALE 是预期（seed 停在 2026-11-06），
    是否重建由你决定；重建会重算全部历史成本。
 6. **验收反馈（2026-12-19 20:00）**：来源墙观感通过；项目文件夹图标**不要底色**，与上传 Logo
-   一样直接铺在卡片上 —— 已改（web `Avatar.Fallback` 用 `bg-transparent!`，monitor-ui 去掉
-   `bg-default`），并补了 lint / tsc 复验。
+   一样直接铺在卡片上 —— 已改：web 的 Avatar 根元素与 fallback 都 `bg-transparent!`
+   （HeroUI 的 `.avatar` 与 `.avatar__fallback` 各带一层 `bg-default`），monitor-ui 去掉
+   `bg-default`；lint / tsc / build 复验通过。
 
 ## 4. 验证记录
 
