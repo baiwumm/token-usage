@@ -45,7 +45,10 @@ export function ProjectLogo({
       className={`${className} inline-flex shrink-0 items-center justify-center`}
       title={name}
     >
-      <ProjectFolderMark size={dimension} />
+      {/* HeroUI's Button CSS forces every child svg to size-5/size-4, which
+          shrank the mark inside the project rows; the important utilities
+          keep it at the tile's full size, exactly like an uploaded logo. */}
+      <ProjectFolderMark className="m-0! size-full!" size={dimension} />
     </span>
   );
 }
