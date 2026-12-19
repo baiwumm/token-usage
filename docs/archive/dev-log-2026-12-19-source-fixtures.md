@@ -2,6 +2,7 @@
 
 - 计划：`docs/archive/plan-2026-12-19-source-parity.md` §3–4（批次 B/C）
 - 分支：`feat/source-fixtures`（从 `main abdc09f` 切出）
+- **合并**：PR #22 → `main`，merge commit `d3f8036`（2026-12-19 21:27，ubuntu + windows CI 全绿后合并，分支已删）
 - 开始 / 完成：2026-12-19 21:10 → 21:30
 - 当前状态：**B1–B3 与 C 全部完成，守卫转绿；B4 按偏差说明未做**
 
