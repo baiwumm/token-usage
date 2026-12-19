@@ -42,7 +42,7 @@ export function ProjectLogo({
   return (
     <span
       aria-hidden="true"
-      className={`${className} inline-flex shrink-0 items-center justify-center bg-default`}
+      className={`${className} inline-flex shrink-0 items-center justify-center`}
       title={name}
     >
       <ProjectFolderMark size={Math.round(dimension * 0.62)} />
