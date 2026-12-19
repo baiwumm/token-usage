@@ -89,6 +89,7 @@ export default async function Page(props: {
 
   if (!page) notFound();
 
+  const doc = await page.data.load();
   const MDX = page.data.body;
   const jsonLd = docsJsonLd({ ...page.data, slugs: page.slugs });
 
@@ -98,7 +99,7 @@ export default async function Page(props: {
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
         type="application/ld+json"
       />
-      <DocsPage toc={page.data.toc}>
+      <DocsPage toc={doc.toc}>
         <DocsTitle>{page.data.title}</DocsTitle>
         {page.data.description ? (
           <DocsDescription>{page.data.description}</DocsDescription>
