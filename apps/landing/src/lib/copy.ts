@@ -225,7 +225,7 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
         },
         {
           title: "来源与模型双维度",
-          body: "66 个采集来源（Claude Code / Codex / Cursor / ZCode / Qwen / Amp / Warp / StepCode…），模型级成本归因。",
+          body: "70 个采集来源（Claude Code / Codex / Cursor / ZCode / Qwen / Amp / Warp / StepCode…），模型级成本归因。",
         },
         {
           title: "credits 独立维度",
@@ -240,8 +240,8 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
     },
     sources: {
       eyebrow: "04 / 来源",
-      title: "覆盖 66 个采集来源",
-      sub: "本地日志、SQLite 与账户级 API 全覆盖；按工具品牌合并展示 63 项，持续覆盖主流 AI 编码工具。",
+      title: "覆盖 70 个采集来源",
+      sub: "本地日志、SQLite 与账户级 API 全覆盖；按工具品牌合并展示 67 项，持续覆盖主流 AI 编码工具。",
       docsCta: "查看来源覆盖文档",
     },
     ownership: {
@@ -450,7 +450,7 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
         },
         {
           title: "Sources & models",
-          body: "66 capture sources (Claude Code / Codex / Cursor / ZCode / Qwen / Amp / Warp / StepCode…) with model-level cost attribution.",
+          body: "70 capture sources (Claude Code / Codex / Cursor / ZCode / Qwen / Amp / Warp / StepCode…) with model-level cost attribution.",
         },
         {
           title: "Credits as a dimension",
@@ -465,8 +465,8 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
     },
     sources: {
       eyebrow: "04 / Sources",
-      title: "66 capture sources, covered",
-      sub: "Local logs, SQLite and account-level APIs; 63 brands after merging tool aliases.",
+      title: "70 capture sources, covered",
+      sub: "Local logs, SQLite and account-level APIs; 67 brands after merging tool aliases.",
       docsCta: "Browse source coverage",
     },
     ownership: {

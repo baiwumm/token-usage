@@ -65,6 +65,10 @@ const { resolveLoomyNativeDbPath, readLoomyDbMessages, parseLoomyDbIncremental }
 const { resolveScixNativeDbPath, readScixDbMessages, parseScixDbIncremental } = require("../lib/scix-db");
 const { resolveOfficeRaccoonSessionFiles, parseOfficeRaccoonIncremental } = require("../lib/office-raccoon");
 const { resolveCatPawNativeDbPaths, parseCatPawIncremental } = require("../lib/catpaw-db");
+const { resolveCodeArtsAgentDbPath, parseCodeArtsAgentIncremental } = require("../lib/codearts-agent");
+const { kinetaiosDbPath, parseKinetaiosIncremental } = require("../lib/kinetaios");
+const { resolveOpenSquillaDbPaths, parseOpenSquillaIncremental } = require("../lib/opensquilla");
+const { resolveTeleAgentLogFiles, parseTeleAgentIncremental } = require("../lib/teleagent");
 const { resolveWpsComateSessionFiles, parseWpsComateIncremental } = require("../lib/wps-comate");
 const { resolvePiDesktopDbPath, parsePiDesktopIncremental } = require("../lib/pi-desktop");
 const { resolveAutoclawRoots, resolveAutoclawSessionFiles, parseAutoclawIncremental } = require("../lib/autoclaw");
@@ -437,6 +441,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "claude-science",
   "cline",
   "codebuddy",
+  "codearts-agent",
   "codex",
   "command-code",
   "copilot",
@@ -462,6 +467,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "kiro",
   "kimi",
   "kimi-code",
+  "kinetaios",
   "lmstudio",
   "loomy",
   "mimo",
@@ -472,6 +478,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "omp",
   "opencode",
   "openclaw",
+  "opensquilla",
   "phanthy-code",
   "pi",
   "pi-desktop",
@@ -488,6 +495,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "scix",
   "sclaw",
   "stepcode",
+  "teleagent",
   "trae-cn",
   "trae",
   "unsloth",
@@ -2430,6 +2438,74 @@ async function cmdSync(argv, context = {}) {
       }
     }
 
+    // ── CodeArts Agent (华为) — `~/.codeartsdoer/codearts-data/opencode.db` ──
+    let codeArtsAgentResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("codearts-agent")) {
+      const codeArtsAgentDb = resolveCodeArtsAgentDbPath({ home, env: process.env, platform: process.platform });
+      if (codeArtsAgentDb) {
+        if (progress?.enabled) progress.start(`Parsing CodeArts Agent ${renderBar(0)} | buckets 0`);
+        try {
+          codeArtsAgentResult = await parseCodeArtsAgentIncremental({
+            dbPath: codeArtsAgentDb,
+            cursors,
+            queuePath,
+            onProgress: makeProviderProgress("CodeArts Agent"),
+          });
+        } catch (err) { warnProviderParseFailure("CodeArts Agent", err, opts); }
+      }
+    }
+
+    // ── KinetAios — `history.db` cost_log rows (real USD) ──
+    let kinetaiosResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("kinetaios")) {
+      const kinetaiosDb = kinetaiosDbPath({ home, env: process.env, platform: process.platform });
+      if (kinetaiosDb) {
+        if (progress?.enabled) progress.start(`Parsing KinetAios ${renderBar(0)} | buckets 0`);
+        try {
+          kinetaiosResult = await parseKinetaiosIncremental({
+            dbPath: kinetaiosDb,
+            cursors,
+            queuePath,
+            onProgress: makeProviderProgress("KinetAios"),
+          });
+        } catch (err) { warnProviderParseFailure("KinetAios", err, opts); }
+      }
+    }
+
+    // ── OpenSquilla — `sessions.db` finalized usage ledger ──
+    let opensquillaResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("opensquilla")) {
+      const opensquillaDbPaths = resolveOpenSquillaDbPaths({ home, env: process.env, platform: process.platform });
+      if (opensquillaDbPaths.length > 0) {
+        if (progress?.enabled) progress.start(`Parsing OpenSquilla ${renderBar(0)} | buckets 0`);
+        try {
+          opensquillaResult = await parseOpenSquillaIncremental({
+            dbPaths: opensquillaDbPaths,
+            cursors,
+            queuePath,
+            onProgress: makeProviderProgress("OpenSquilla"),
+          });
+        } catch (err) { warnProviderParseFailure("OpenSquilla", err, opts); }
+      }
+    }
+
+    // ── TeleAgent (中国电信) — `super-agent-server-*.log` cost lines ──
+    let teleAgentResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("teleagent")) {
+      const teleAgentFiles = resolveTeleAgentLogFiles({ home, env: process.env, platform: process.platform });
+      if (teleAgentFiles.length > 0) {
+        if (progress?.enabled) progress.start(`Parsing TeleAgent ${renderBar(0)} | buckets 0`);
+        try {
+          teleAgentResult = await parseTeleAgentIncremental({
+            files: teleAgentFiles,
+            cursors,
+            queuePath,
+            onProgress: makeProviderProgress("TeleAgent"),
+          });
+        } catch (err) { warnProviderParseFailure("TeleAgent", err, opts); }
+      }
+    }
+
     // ── WPS Comate — `~/.wpscomate/agent/task-sessions/*.jsonl` ──
     let wpsComateResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
     if (sourceAllowed("wps-comate")) {
@@ -4202,6 +4278,10 @@ async function cmdSync(argv, context = {}) {
       deepaiResult.recordsProcessed +
       officeRaccoonResult.recordsProcessed +
       catPawResult.recordsProcessed +
+      codeArtsAgentResult.recordsProcessed +
+      kinetaiosResult.recordsProcessed +
+      opensquillaResult.recordsProcessed +
+      teleAgentResult.recordsProcessed +
       wpsComateResult.recordsProcessed +
       autoclawResult.recordsProcessed +
       primeAgentResult.recordsProcessed +
@@ -4267,6 +4347,10 @@ async function cmdSync(argv, context = {}) {
       deepaiResult.bucketsQueued +
       officeRaccoonResult.bucketsQueued +
       catPawResult.bucketsQueued +
+      codeArtsAgentResult.bucketsQueued +
+      kinetaiosResult.bucketsQueued +
+      opensquillaResult.bucketsQueued +
+      teleAgentResult.bucketsQueued +
       wpsComateResult.bucketsQueued +
       autoclawResult.bucketsQueued +
       primeAgentResult.bucketsQueued +

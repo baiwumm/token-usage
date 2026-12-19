@@ -67,7 +67,7 @@
 - **最长会话有效时长**：`min(started_at→ended_at 存活跨度, total_tokens ÷ 1M × 24h)`，即每 24h 最多记 1M tokens 的有效时长（`MARATHON_SESSION_MIN_TOKENS_PER_DAY`）；空挂线程不能拿马拉松档位，且时长与 token 同增时单调不降。
 - **单项目 token / 项目数**：按 `project_key` 聚合后取最大 / 去重计数；UUID 与 `draft-<uuid>` 临时项目键不计入。
 - **采集纪律**：同一本地日至少一条成功 run 即算；断档归零，取历史最长。
-- **`multitool` 口径与上限**：`distinct_sources` 走 `canonicalSource()`（`pi-*` provider 变体归为 `pi`，`qoder-cn` 归为 `qoder`）；王者阈值不得超过 CLI 真实可达 canonical source 数（2026-12-18：`AUTO_SYNC_SOURCES` 66 raw / 63 canonical，王者定为 30）。
+- **`multitool` 口径与上限**：`distinct_sources` 走 `canonicalSource()`（`pi-*` provider 变体归为 `pi`，`qoder-cn` 归为 `qoder`）；王者阈值不得超过 CLI 真实可达 canonical source 数（2026-12-19：`AUTO_SYNC_SOURCES` 70 raw / 67 canonical，王者定为 30）。
 - **校准基线（2026-12-18 复校）**：真实实例 17 个月（Sessions 自 2026-08 起约 4.5 个月）/ 37.18B tokens / 141 活跃日 / 927 会话 / 32 raw、20 canonical source。修复模型/来源/项目/会话口径并上调 `biggest_session`、`multitool`、`project_hopper`、`project_devotion` 的王者后，最高 **12 条钻石、0 条王者**（`marathon_session` 288.75h、`biggest_session` 995.69M、`model_symphony` 9、`polyglot` 62、`multitool` 20、`project_hopper` 46、`project_devotion` 6.61B），符合「王者 2 年以上」。
 
 数据覆盖说明（必须进 UI 文案）：4 条 Sessions 类成就自 `token_sessions` 开始采集起统计；

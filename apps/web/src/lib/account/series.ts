@@ -758,7 +758,8 @@ export function modelBreakdownSources(
       sourceAgg.models.set(modelKey, modelAgg);
     }
     const costSource =
-      ["grok", "cline"].includes(source) && Number(row.total_cost_usd) > 0
+      ["grok", "cline", "kinetaios"].includes(source) &&
+      Number(row.total_cost_usd) > 0
         ? "provider_reported"
         : "model_pricing";
 

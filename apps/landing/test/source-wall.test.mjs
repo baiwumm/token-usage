@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -14,10 +14,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const logoDir = path.join(root, "public", "brand-logos");
 
 test("source wall lists every canonical brand once and matches the collector count", () => {
-  assert.equal(COLLECTOR_SOURCE_COUNT, 66);
-  assert.equal(LANDING_SOURCES.length, 63);
-  assert.equal(new Set(LANDING_SOURCES.map((s) => s.id)).size, 63);
-  assert.equal(new Set(LANDING_SOURCES.map((s) => s.label)).size, 63);
+  assert.equal(COLLECTOR_SOURCE_COUNT, 70);
+  assert.equal(LANDING_SOURCES.length, 67);
+  assert.equal(new Set(LANDING_SOURCES.map((s) => s.id)).size, 67);
+  assert.equal(new Set(LANDING_SOURCES.map((s) => s.label)).size, 67);
 });
 
 test("every source wall logo exists and the tile fallback stays deterministic", () => {

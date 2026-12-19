@@ -593,6 +593,11 @@ curated 价目的云端读取面：把「实例自有数据库里的 curated 覆
   同键以更高优先级整条覆盖，键并集合并（fuzzy 为云端条目前置）。注意 litellm 的
   运行时上游刷新在 CLI 内当前未接线（`ensurePricingLoaded` 无调用点），采集机实际
   计价 = 打包 seed + 打包 curated + 本 overlay。
+- 打包 seed 的生成与更新：`scripts/admin/sync-pricing.mjs` 从 LiteLLM 上游重建三份
+  `seed-snapshot.json`（CLI / web / monitor-ui，`_meta` 记录 upstream sha256 与条目数），
+  `.github/workflows/pricing-sync.yml` 每周检查一次、有差异才开 PR（不自动合并）。
+  三份副本由 `packages/cli/test/pricing-parity.test.js` 守护，`curated-overrides.json`
+  与 web/desktop 的 selfhost 覆盖文件不参与生成。
 
 ## 3. 冻结不变量清单（逐条对应契约测试）
 

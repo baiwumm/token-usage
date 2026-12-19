@@ -26,6 +26,15 @@ Copyright (c) juejin-cn）commit `f72ca4d` 的 `packages/core/src/pricing/pricin
 > notice shall be included in all copies or substantial portions of the
 > Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 
+## juejin-usage (collector code, 2026-12-19)
+
+`src/lib/codearts-agent.js`、`src/lib/kinetaios.js`、`src/lib/teleagent.js` 的解析逻辑
+移植自 [juejin-usage](https://github.com/juejin-cn/juejin-usage)（MIT License,
+Copyright (c) juejin-cn）的 `packages/core/src/parsers/codearts-agent.ts` /
+`kinetaios.ts` / `teleagent.ts`，按本仓库的队列与口径重写。`src/lib/opensquilla.js`
+移植自 [TokenTracker](https://github.com/xiufengsun/TokenTracker)（MIT）的
+`src/lib/rollout.js` OpenSquilla 段。上述 MIT 声明同样适用于这些文件。
+
 本包其余部分不含其他第三方资产：运行时依赖（如 `undici`）的许可随
 `node_modules` 一同分发；品牌图标、字体与定价快照（LiteLLM seed）的登记见仓库根目录的
 `THIRD_PARTY_NOTICES.md`。

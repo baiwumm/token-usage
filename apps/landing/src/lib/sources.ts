@@ -1,7 +1,7 @@
 // Landing 来源墙数据：与 apps/web/src/lib/sources.ts 的 canonical id / 显示名 /
-// Logo 映射保持同源；当前 66 个采集来源按品牌合并为 63 项（qoder-cn→Qoder、
+// Logo 映射保持同源；当前 70 个采集来源按品牌合并为 67 项（qoder-cn→Qoder、
 // trae-cn→Trae、kilo-cli/kilocode→Kilo）。Landing 是暗色单主题，优先使用已登记
-// 的 -dark 变体；当前 63 项均已配置 Logo，未来新增未知无图来源仍回退确定性字母色块。
+// 的 -dark 变体；当前 67 项均已配置 Logo，未来新增未知无图来源仍回退确定性字母色块。
 
 export interface LandingSource {
   id: string;
@@ -9,7 +9,7 @@ export interface LandingSource {
   logo: string | null;
 }
 
-export const COLLECTOR_SOURCE_COUNT = 66;
+export const COLLECTOR_SOURCE_COUNT = 70;
 
 export const LANDING_SOURCES: LandingSource[] = [
   { id: "amp", label: "Amp", logo: "/brand-logos/amp.svg" },
@@ -127,6 +127,20 @@ export const LANDING_SOURCES: LandingSource[] = [
   },
   { id: "zcode", label: "ZCode", logo: "/brand-logos/zcode-dark.svg" },
   { id: "zed", label: "Zed", logo: "/brand-logos/zed-dark.svg" },
+  // 2026-12 additions (CLI 0.12): Huawei CodeArts Agent, KinetAios,
+  // OpenSquilla and China Telecom's TeleAgent.
+  {
+    id: "codearts-agent",
+    label: "CodeArts Agent",
+    logo: "/brand-logos/codearts-agent.png",
+  },
+  { id: "kinetaios", label: "KinetAios", logo: "/brand-logos/kinetaios.svg" },
+  {
+    id: "opensquilla",
+    label: "OpenSquilla",
+    logo: "/brand-logos/opensquilla.png",
+  },
+  { id: "teleagent", label: "TeleAgent", logo: "/brand-logos/teleagent.png" },
 ];
 
 // 与 apps/web / monitor-ui 的 source-logos 字母色块同一算法与色板。

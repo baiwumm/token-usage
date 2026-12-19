@@ -1,7 +1,7 @@
 // 来源墙：把全部采集来源按工具品牌合并展示成 Logo + 名称卡片网格，
-// 作为「覆盖 66 个采集来源」的可扫描信任信号；Hero 的 Logo Loop 保留为
+// 作为「覆盖 70 个采集来源」的可扫描信任信号；Hero 的 Logo Loop 保留为
 // 轻量动态装饰，两者共用同一套 canonical 来源数据（lib/sources.ts）。
-// 当前 63 项均有品牌图；未知/未来无图来源回退到确定性字母色块（与 web / monitor-ui 一致）。
+// 当前 67 项均有品牌图；未知/未来无图来源回退到确定性字母色块（与 web / monitor-ui 一致）。
 
 import { ArrowUpRight } from "@gravity-ui/icons";
 import { Typography } from "@heroui/react";
