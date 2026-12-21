@@ -45,7 +45,7 @@
 		"@heroui/react": "3.2.9",
 		"@heroui/styles": "3.2.9",
 		"@number-flow/react": "^0.6.2",
-		"fumadocs-core": "16.20.4",
+		"fumadocs-core": "17.0.1",
 		"fumadocs-mdx": "16.1.4",
 		"fumadocs-ui": "16.20.4",
 		"next": "16.5.3",
