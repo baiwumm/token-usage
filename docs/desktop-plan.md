@@ -142,9 +142,11 @@ typescript / vitest 组与 web 同版本，Tailwind 走 `@tailwindcss/postcss`�
   （安装包改名 `token-usage-desktop_<ver>_x64-setup.exe` 免 URL 空格编码，签名内联）；Release
   以 **draft** 创建、正文取 `CHANGELOG.md` 对应段。updater 端点读**专用滚动 Release**
   `releases/download/desktop-latest/latest.json`——本仓库同时发 CLI，`releases/latest` 会被
-  `cli-v*` 占据且没有 latest.json。滚动清单由 `release-desktop-latest.yml` 维护：
+  `cli-v*` 占据且没有 latest.json。滚动 Release 由 `release-desktop-latest.yml` 维护：
   `release: published`（仅 `desktop-v*`）时把该版 `latest.json` 覆盖上传到 `desktop-latest`
-  （`--latest=false`）。draft 不含可下载清单，**publish 即人工放行闸门**；
+  （`--latest=false`），同时把该版安装包镜像为固定名称
+  `token-usage-desktop-x64-setup.exe`（落地页 Windows 下载按钮的稳定链接指向它）。
+  draft 不含可下载清单与固定安装包，**publish 即人工放行闸门**；
   `hooks/use-updater.ts` 把清单缺失降级为「尚未发布更新清单」。
 - **日常步骤**：bump 三处 version + CHANGELOG 顶部补节 → push main（CI 全绿）→
   `git tag desktop-v0.x.y && git push origin desktop-v0.x.y` → CI 出 draft → 操作者 publish。

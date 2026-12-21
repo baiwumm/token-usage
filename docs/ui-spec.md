@@ -837,14 +837,17 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
 - 强调色 VERMILLION：`--accent` 覆盖为 Broadsheet 朱红（`#c2402a` → `oklch(0.5543 0.17 32.08)`）；
   热力图 `--heatmap-1..4` 由 `--accent` 派生的机制自动跟随；主 CTA 用 `variant="primary"`
   （HeroUI 3 Button 无 color prop）。
-- 单页十段：导航（单行 logo + 标题锁定 + npm / GitHub / 公开页演示三枚纯图标 `outline` 按钮，
+- 单页十一段：导航（单行 logo + 标题锁定 + npm / GitHub / 公开页演示三枚纯图标 `outline` 按钮，
   公开页那枚用 `ChartLineArrowUp` 图标（对齐 web 端公开页入口）；三枚按钮均以 `<Tooltip delay={0}>`
   包裹并带箭头，`placement="bottom"`；logo 为指向根路径 `/` 的普通链接（回到顶部由右下角
   回到顶部按钮承担）；无副标题、无文字 CTA、无章节锚点）→ Hero（真实数据快照计数器 + 364 格年热力图纹样，
   热力图与左侧文案垂直居中，下方为 33 枚来源 logo 双行反向循环；左侧文案先点明跨设备、跨模型
   用量难看清的痛点；双栏下方通栏给 5 条短收益点（数据自主 / 多设备 / 无需改造 / 仅元数据 / 成本拆解），
   `lg` 五列、`sm` 两列，不堆卡片，再往下才是真实数据统计；双 CTA =「立即部署」滚动到自部署段 +
-  「Deploy to Vercel」一键链接）→ 宣传片卡（16:9 封面 + 播放按钮，点击才加载
+  「Deploy to Vercel」一键链接）→ 下载区（`download.tsx`：三平台 hairline 卡片——Windows 桌面端
+  主按钮指向 `desktop-latest` 滚动 Release 的固定名称安装包 `token-usage-desktop-x64-setup.exe`（当前页直接下载，不新开窗口；点击后按钮短暂显示 Spinner +“正在下载…”约 2.5 秒），macOS / Linux 指向 `/docs/cli/` 的 CLI 本地查看器文档，
+  底部给全平台 CLI 的 npm 安装命令；桌面端仅 Windows 有安装包，不放 macOS / Linux 桌面下载按钮）→
+  宣传片卡（16:9 封面 + 播放按钮，点击才加载
   `public/video/token-usage-promo.mp4`，不自动播放）→ 三步 terminal → 仪表盘静态重绘 + 后台实拍轮播 →
   功能网格（成就币 / 四风格分享卡放大预览；来源 logo 墙已移到 Hero）→ 来源墙（`source-wall.tsx`：
   70 个采集来源按品牌合并为 67 项卡片网格，Logo + 名称，无 Logo 用确定性字母色块，暗色主题取

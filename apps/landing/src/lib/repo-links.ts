@@ -17,3 +17,6 @@ export const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
 export const THIRD_PARTY_URL = `${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md`;
 
 export const NPM_CLI_URL = "https://www.npmjs.com/package/tokenusage-cli";
+
+/** 桌面端 Windows 安装包稳定下载链接：滚动 Release `desktop-latest` 的固定名称镜像。 */
+export const DESKTOP_DOWNLOAD_URL = `${REPO_URL}/releases/download/desktop-latest/token-usage-desktop-x64-setup.exe`;

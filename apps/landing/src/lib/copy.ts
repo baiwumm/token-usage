@@ -28,6 +28,21 @@ export interface LandingCopy {
     /** 「截至」日期由 snapshot.json 的 fetchedAt 派生（部署同步时刷新）。 */
     snapshotNote: (asOf: string) => string;
   };
+  download: {
+    eyebrow: string;
+    title: string;
+    sub: string;
+    downloading: string;
+    platforms: Array<{
+      id: "windows" | "macos" | "linux";
+      name: string;
+      body: string;
+      meta: string;
+      cta: string;
+    }>;
+    cliNote: string;
+    cliCommand: string;
+  };
   promo: {
     title: string;
     play: string;
@@ -155,6 +170,37 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
       },
       snapshotNote: (asOf) =>
         `数据快照 · 截至 ${asOf} · 来自真实自部署实例的公开数据`,
+    },
+    download: {
+      eyebrow: "下载",
+      title: "选一个平台，马上用起来",
+      sub: "Windows 托盘桌面端，加上全平台通用的 CLI 本地查看器。",
+      downloading: "正在下载…",
+      platforms: [
+        {
+          id: "windows",
+          name: "Windows 桌面端",
+          body: "系统托盘常驻，实时查看本机用量、采集状态，一键 sync / 暂停 / 恢复。",
+          meta: "Windows · x64 · NSIS 安装包",
+          cta: "下载安装包",
+        },
+        {
+          id: "macos",
+          name: "macOS",
+          body: "通过 CLI 本地查看器使用同一份监控 UI（tokenusage start），按需前台运行。",
+          meta: "桌面端暂未提供 · 使用 CLI 本地查看器",
+          cta: "查看 CLI 文档",
+        },
+        {
+          id: "linux",
+          name: "Linux",
+          body: "通过 CLI 本地查看器使用同一份监控 UI（tokenusage start），按需前台运行。",
+          meta: "桌面端暂未提供 · 使用 CLI 本地查看器",
+          cta: "查看 CLI 文档",
+        },
+      ],
+      cliNote: "全平台 CLI 通过 npm 安装：",
+      cliCommand: "npm i -g tokenusage-cli",
     },
     promo: {
       title: "58 秒看完 Token Usage",
@@ -379,6 +425,37 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
       },
       snapshotNote: (asOf) =>
         `Data snapshot · as of ${asOf} · from a real self-hosted instance`,
+    },
+    download: {
+      eyebrow: "Download",
+      title: "Pick your platform and get started",
+      sub: "The Windows tray companion, plus a cross-platform CLI local viewer.",
+      downloading: "Downloading…",
+      platforms: [
+        {
+          id: "windows",
+          name: "Windows desktop",
+          body: "Lives in the system tray: local usage, capture health and one-click sync / pause / resume.",
+          meta: "Windows · x64 · NSIS installer",
+          cta: "Download installer",
+        },
+        {
+          id: "macos",
+          name: "macOS",
+          body: "Use the CLI local viewer for the same monitor UI (tokenusage start), running on demand.",
+          meta: "No desktop build yet · use the CLI local viewer",
+          cta: "Read CLI docs",
+        },
+        {
+          id: "linux",
+          name: "Linux",
+          body: "Use the CLI local viewer for the same monitor UI (tokenusage start), running on demand.",
+          meta: "No desktop build yet · use the CLI local viewer",
+          cta: "Read CLI docs",
+        },
+      ],
+      cliNote: "Install the cross-platform CLI via npm:",
+      cliCommand: "npm i -g tokenusage-cli",
     },
     promo: {
       title: "See Token Usage in 58 seconds",

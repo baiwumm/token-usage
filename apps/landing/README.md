@@ -56,6 +56,16 @@ pnpm build:landing:deploy                          # 同步 + 构建（部署用
 - 页脚徽章与 `/u/` 公开页**不受影响**：仍从仓库拷 README 解析、仍指操作者的生产实例
   （`src/lib/badge-url.ts` 不改），demo 只增加仪表盘入口。
 
+## 首页下载区
+
+`src/components/landing/download.tsx` 是 Hero 下方三平台下载区：Windows 主按钮指向
+`src/lib/repo-links.ts` 的 `DESKTOP_DOWNLOAD_URL`（滚动 Release `desktop-latest` 的固定
+安装包 `token-usage-desktop-x64-setup.exe`，由 `release-desktop-latest.yml` 在每次
+`desktop-v*` 发布后覆盖刷新）。点击不新开窗口，依赖 GitHub Release 资产的
+`Content-Disposition: attachment` 在当前页触发下载；跨域直链无法监听下载完成，按钮用
+2.5 秒短暂 Spinner +“正在下载…”做反馈。macOS / Linux 只给 `/docs/cli/` 文档入口与全平台
+CLI 的 npm 安装命令，桌面端仅 Windows 有安装包（`docs/desktop-plan.md` §10）。
+
 ## 首访体验（遮罩与徽章占位）
 
 - **首访遮罩**：根布局输出 `#boot-veil`（品牌 logo + 字标，`visibility:hidden` 待命）+

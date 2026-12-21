@@ -1,12 +1,14 @@
-name: Refresh Desktop Updater Manifest
+name: Refresh Desktop Rolling Release
 
-# updater 端点是 `releases/download/desktop-latest/latest.json`——一个滚动的
-# Release，永远只放最新的桌面端清单。原因：本仓库同时发 CLI 与桌面端，CLI 发版会
-# 占据 `/releases/latest`，而该 Release 没有 latest.json，已装桌面端点「检查更新」
-# 会报 `Could not fetch a valid release JSON`（2026-11-12 实测，cli-v0.5.5）。
+# 滚动 Release `desktop-latest` 放两样东西：
+#   - `latest.json`：updater 端点 `releases/download/desktop-latest/latest.json`；
+#   - `token-usage-desktop-x64-setup.exe`：固定名称安装包镜像，供落地页稳定下载链接使用。
+# 原因：本仓库同时发 CLI 与桌面端，CLI 发版会占据 `/releases/latest`，而该 Release
+# 没有 latest.json，已装桌面端点「检查更新」会报 `Could not fetch a valid release JSON`
+# （2026-11-12 实测，cli-v0.5.5）。
 #
-# 触发时机是「Release 已发布」：draft 阶段清单不上线，操作者 publish 仍是人工放行
-# 闸门（desktop-plan §11）。滚动 Release 用 `--latest=false` 创建，不抢 GitHub 的
+# 触发时机是「Release 已发布」：draft 阶段清单与固定安装包不上线，操作者 publish 仍是
+# 人工放行闸门（desktop-plan §9）。滚动 Release 用 `--latest=false` 创建，不抢 GitHub 的
 # latest 标记，CLI 的 `/releases/latest` 行为不变。
 
 on:
@@ -22,24 +24,30 @@ concurrency:
 
 jobs:
   mirror:
-    name: Mirror latest.json to desktop-latest
+    name: Mirror latest.json and installer to desktop-latest
     if: startsWith(github.event.release.tag_name, 'desktop-v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Download the published manifest
+      - name: Download the published manifest and installer
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#desktop-v}"
+          ASSET="token-usage-desktop_${VERSION}_x64-setup.exe"
           gh release download "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
             --pattern latest.json \
-            --dir "$RUNNER_TEMP/updater"
-          test -s "$RUNNER_TEMP/updater/latest.json" \
+            --pattern "$ASSET" \
+            --dir "$RUNNER_TEMP/rolling"
+          test -s "$RUNNER_TEMP/rolling/latest.json" \
             || { echo "::error::发布里没有 latest.json，updater 端点会继续 404"; exit 1; }
+          test -s "$RUNNER_TEMP/rolling/$ASSET" \
+            || { echo "::error::发布里没有 $ASSET，落地页稳定下载链接会继续 404"; exit 1; }
+          mv "$RUNNER_TEMP/rolling/$ASSET" "$RUNNER_TEMP/rolling/token-usage-desktop-x64-setup.exe"
 
-      - name: Publish the rolling manifest release
+      - name: Publish the rolling release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -48,9 +56,11 @@ jobs:
             gh release create desktop-latest \
               --repo "$GITHUB_REPOSITORY" \
               --latest=false \
-              --title "Desktop updater manifest" \
-              --notes "滚动更新清单（由 CI 在每次 desktop-v* 发布后覆盖，勿手改）。已安装客户端的 updater 端点读取此处的 latest.json。"
+              --title "Desktop rolling release" \
+              --notes "滚动桌面端发布（由 CI 在每次 desktop-v* 发布后覆盖，勿手改）：latest.json 服务 updater，token-usage-desktop-x64-setup.exe 是固定名称安装包镜像。"
           fi
-          gh release upload desktop-latest "$RUNNER_TEMP/updater/latest.json" \
+          gh release upload desktop-latest \
+            "$RUNNER_TEMP/rolling/latest.json" \
+            "$RUNNER_TEMP/rolling/token-usage-desktop-x64-setup.exe" \
             --repo "$GITHUB_REPOSITORY" --clobber
-          echo "::notice::desktop-latest/latest.json 已更新（来源 $GITHUB_REF_NAME）"
+          echo "::notice::desktop-latest/latest.json 与固定安装包已更新（来源 $GITHUB_REF_NAME）"
