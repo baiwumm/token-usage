@@ -60,7 +60,7 @@ const { buildLauncherPrelude, resolveLauncher, launcherCommand } = require("../l
 const { ensureRuntimeCopyFresh } = require("../lib/runtime-refresh");
 const { cliEntryPath } = require("../lib/scheduled-task");
 
-const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath, resolveDevecoNativeDbPath, ensureFlatCursor } = require("../lib/install-resolver");
+const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath, resolveDevecoNativeDbPath, resolveFreecodeNativeDbPath, ensureFlatCursor } = require("../lib/install-resolver");
 const { resolveLoomyNativeDbPath, readLoomyDbMessages, parseLoomyDbIncremental } = require("../lib/loomy-db");
 const { resolveScixNativeDbPath, readScixDbMessages, parseScixDbIncremental } = require("../lib/scix-db");
 const { resolveOfficeRaccoonSessionFiles, parseOfficeRaccoonIncremental } = require("../lib/office-raccoon");
@@ -215,6 +215,8 @@ const {
   resolveDroidModel,
   resolveDshSessionFiles,
   parseDshIncremental,
+  resolveQuworkSessionFiles,
+  parseQuworkIncremental,
   resolveCommandCodeSessionFiles,
   parseCommandCodeIncremental,
   resolveQwenSessionFiles,
@@ -416,6 +418,8 @@ const AUTO_SYNC_SOURCE_ALIASES = new Map([
   ["deveco-code", "deveco"],
   ["deveco-cli", "deveco"],
   ["everycode", "every-code"],
+  ["free-code", "freecode"],
+  ["freecode-desktop", "freecode"],
   ["kilo", "kilo-cli"],
   ["kilo-code", "kilocode"],
   ["joycode-desktop", "joycode"],
@@ -425,6 +429,9 @@ const AUTO_SYNC_SOURCE_ALIASES = new Map([
   ["pi-desktop-app", "pi-desktop"],
   ["pi_desktop", "pi-desktop"],
   ["phanthycode", "phanthy-code"],
+  ["qurwork", "quwork"],
+  ["qurwork-desktop", "quwork"],
+  ["quwork-desktop", "quwork"],
   ["qwen-work", "qwenwork"],
   ["roo-code", "roocode"],
   ["step-code", "stepcode"],
@@ -457,6 +464,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "every-code",
   "freebuff",
   "free-pi",
+  "freecode",
   "gemini",
   "goose",
   "grok",
@@ -488,6 +496,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "prime-agent",
   "qoder",
   "qoder-cn",
+  "quwork",
   "qwen",
   "qwenwork",
   "reasonix",
@@ -2251,6 +2260,41 @@ async function cmdSync(argv, context = {}) {
       }
     }
 
+    // ── QuWork desktop — bundled DSH harness home
+    // (~/.qurwork-desktop-dsh/.dsh/sessions), same v4 zstd log format ──
+    let quworkResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0, deferredMigrations: 0 };
+    if (sourceAllowed("quwork")) {
+      const quworkSessionFiles = await resolveQuworkSessionFiles(process.env);
+      if (quworkSessionFiles.length > 0) {
+        if (progress?.enabled) {
+          progress.start(
+            `Parsing QuWork ${renderBar(0)} 0/${formatNumber(
+              quworkSessionFiles.length,
+            )} sessions | buckets 0`,
+          );
+        }
+        try {
+          quworkResult = await parseQuworkIncremental({
+            sessionFiles: quworkSessionFiles,
+            cursors,
+            queuePath,
+            onProgress: makeProviderProgress("QuWork"),
+          });
+          if (quworkResult.deferredMigrations > 0) {
+            warnProviderParseFailure(
+              "QuWork",
+              new Error(
+                `${quworkResult.deferredMigrations} artifact migration(s) deferred; inspect cursors.quwork.deferredMigrations and retry after the replacement is complete`,
+              ),
+              opts,
+            );
+          }
+        } catch (err) {
+          warnProviderParseFailure("QuWork", err, opts);
+        }
+      }
+    }
+
     // ── Command Code (`cmd`) — passive read of ~/.commandcode session logs ──
     let commandCodeResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
     if (sourceAllowed("command-code")) {
@@ -2319,6 +2363,26 @@ async function cmdSync(argv, context = {}) {
             queuePath, projectQueuePath, onProgress: makeProviderProgress("Qwen Work"),
           });
         } catch (err) { warnProviderParseFailure("Qwen Work", err, opts); }
+      }
+    }
+
+    // ── Freecode desktop — OpenCode v2 kernel SQLite DB
+    // (`~/.freecode/native/data/opencode/opencode.db`, `session_message` +
+    // `session_v2`). The shared reader restores `session_v2.directory` as
+    // `data.path.cwd` for project attribution; `providerID` is `freecode`.
+    let freecodeResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (sourceAllowed("freecode")) {
+      const freecodeNativeValue = resolveFreecodeNativeDbPath({ home });
+      const freecodePaths = resolveInstallPaths({ nativeValue: freecodeNativeValue });
+      if (freecodePaths.native || freecodePaths.wsl) {
+        if (progress?.enabled) progress.start(`Parsing Freecode ${renderBar(0)} | buckets 0`);
+        try {
+          freecodeResult = await multiInstallParse({
+            paths: freecodePaths, parserFn: parseOpencodeDbForInstall, providerName: "freecode",
+            cursors, getParams: (p) => ({ dbPath: p, readFn: readOpencodeDbMessages, source: "freecode", cursorKey: "freecode" }),
+            queuePath, projectQueuePath, onProgress: makeProviderProgress("Freecode"),
+          });
+        } catch (err) { warnProviderParseFailure("Freecode", err, opts); }
       }
     }
 
@@ -4305,9 +4369,11 @@ async function cmdSync(argv, context = {}) {
       zedResult.recordsProcessed +
       gooseResult.recordsProcessed +
       dshResult.recordsProcessed +
+      quworkResult.recordsProcessed +
       commandCodeResult.recordsProcessed +
       qwenResult.recordsProcessed +
       qwenWorkResult.recordsProcessed +
+      freecodeResult.recordsProcessed +
       phanthyCodeResult.recordsProcessed +
       devecoResult.recordsProcessed +
       loomyResult.recordsProcessed +
@@ -4374,9 +4440,11 @@ async function cmdSync(argv, context = {}) {
       zedResult.bucketsQueued +
       gooseResult.bucketsQueued +
       dshResult.bucketsQueued +
+      quworkResult.bucketsQueued +
       commandCodeResult.bucketsQueued +
       qwenResult.bucketsQueued +
       qwenWorkResult.bucketsQueued +
+      freecodeResult.bucketsQueued +
       phanthyCodeResult.bucketsQueued +
       devecoResult.bucketsQueued +
       loomyResult.bucketsQueued +

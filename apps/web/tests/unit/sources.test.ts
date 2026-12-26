@@ -126,6 +126,23 @@ describe("source logo and label", () => {
     expect(sourceLogoFile("catpaw")).toBe("/brand-logos/catpaw.png");
   });
 
+  it("resolves Freecode and QuWork marks, aliases and the QuWork dark twin", () => {
+    expect(canonicalSource("freecode")).toBe("freecode");
+    expect(canonicalSource("freecode-desktop")).toBe("freecode");
+    expect(canonicalSource("free-code")).toBe("freecode");
+    expect(sourceDisplayLabel("freecode")).toBe("Freecode");
+    expect(sourceLogoFile("freecode")).toBe("/brand-logos/freecode.png");
+    expect(canonicalSource("quwork")).toBe("quwork");
+    expect(canonicalSource("qurwork")).toBe("quwork");
+    expect(canonicalSource("qurwork-desktop")).toBe("quwork");
+    expect(canonicalSource("quwork-desktop")).toBe("quwork");
+    expect(sourceDisplayLabel("quwork")).toBe("QuWork");
+    expect(sourceLogoFile("quwork")).toBe("/brand-logos/quwork.png");
+    expect(darkLogoFile("/brand-logos/quwork.png")).toBe(
+      "/brand-logos/quwork-dark.png",
+    );
+  });
+
   it("maps the remaining local source labels and brand files", () => {
     expect(sourceDisplayLabel("workbuddy-ai")).toBe("WorkBuddy AI");
     expect(sourceLogoFile("workbuddy-ai")).toBe("/brand-logos/workbuddy.svg");

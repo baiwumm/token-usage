@@ -5,8 +5,9 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
+const zlib = require("node:zlib");
 
-const { resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath, resolveDevecoNativeDbPath } = require("../src/lib/install-resolver");
+const { resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath, resolveDevecoNativeDbPath, resolveFreecodeNativeDbPath } = require("../src/lib/install-resolver");
 const { resolveLoomyNativeDbPath, readLoomyDbMessages, normalizeLoomyUsage, parseLoomyDbIncremental } = require("../src/lib/loomy-db");
 const { resolveScixNativeDbPath, readScixDbMessages, normalizeScixUsage, parseScixDbIncremental } = require("../src/lib/scix-db");
 const {
@@ -38,6 +39,10 @@ const {
   parseFreePiIncremental,
   resolveSclawSessionFiles,
   parseSclawIncremental,
+  resolveQuworkHome,
+  resolveQuworkSessionFiles,
+  parseQuworkIncremental,
+  parseDshIncremental,
 } = require("../src/lib/rollout");
 const {
   discoverSessionFiles,
@@ -266,6 +271,127 @@ test("DevEco Code reads its OpenCode-fork SQLite DB once and stays idempotent", 
     assert.equal(rows[0].cached_input_tokens, 26314);
     assert.equal(rows[0].output_tokens, 9);
     assert.equal(rows[0].total_tokens, 26324);
+  });
+});
+
+test("Freecode reads its OpenCode v2 SQLite DB once and stays idempotent", { skip: !DatabaseSync }, async () => {
+  await withTempDir(async (dir) => {
+    const dataDir = path.join(dir, ".freecode", "native", "data", "opencode");
+    fs.mkdirSync(dataDir, { recursive: true });
+    const dbPath = path.join(dataDir, "opencode.db");
+    const db = new DatabaseSync(dbPath);
+    db.exec(`
+      CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, time_created INTEGER, time_updated INTEGER);
+      CREATE TABLE session_message (
+        id TEXT PRIMARY KEY, session_id TEXT NOT NULL, type TEXT NOT NULL, seq INTEGER NOT NULL,
+        time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, data TEXT NOT NULL
+      );
+    `);
+    const ts = Date.UTC(2026, 11, 25, 16, 47, 19);
+    db.prepare("INSERT INTO session_v2 (id, directory, time_created, time_updated) VALUES (?, ?, ?, ?)")
+      .run("ses-freecode-1", "F:/projects/okr-tree", ts, ts + 1000);
+    db.prepare("INSERT INTO session_message (id, session_id, type, seq, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run("msg-1", "ses-freecode-1", "assistant", 1, ts, ts + 1000, JSON.stringify({
+        model: { id: "free", providerID: "freecode", variant: "default" },
+        tokens: { input: 20610, output: 212, reasoning: 0, cache: { read: 0, write: 0 } },
+        cost: 0,
+        time: { created: ts, completed: ts + 1000 },
+      }));
+    db.close();
+
+    assert.equal(
+      resolveFreecodeNativeDbPath({ home: dir, env: {} }),
+      dbPath,
+    );
+    assert.equal(
+      resolveFreecodeNativeDbPath({ home: dir, env: { TOKENUSAGE_FREECODE_HOME: dataDir } }),
+      dbPath,
+    );
+    const dbMessages = readOpencodeDbMessages(dbPath);
+    assert.equal(dbMessages.length, 1);
+    assert.equal(dbMessages[0].data.path.cwd, "F:/projects/okr-tree");
+
+    const queuePath = path.join(dir, "queue.jsonl");
+    const cursors = {};
+    const first = await parseOpencodeDbIncremental({
+      dbMessages, dbPath, source: "freecode", cursorKey: "freecode", cursors, queuePath,
+    });
+    const second = await parseOpencodeDbIncremental({
+      dbMessages, dbPath, source: "freecode", cursorKey: "freecode", cursors, queuePath,
+    });
+    const rows = readQueue(queuePath).filter((r) => r.total_tokens > 0);
+
+    assert.equal(first.eventsAggregated, 1);
+    assert.equal(second.eventsAggregated, 0);
+    assert.ok(rows.length >= 1);
+    assert.equal(rows[0].source, "freecode");
+    assert.equal(rows[0].model, "free");
+    assert.equal(rows[0].input_tokens, 20610);
+    assert.equal(rows[0].output_tokens, 212);
+    assert.equal(rows[0].total_tokens, 20822);
+  });
+});
+
+test("QuWork reads its bundled DSH v4 zstd session logs once and stays idempotent", async () => {
+  await withTempDir(async (dir) => {
+    const sessionDir = path.join(dir, "sessions", "--F-projects-demo--", "session-quwork-1");
+    fs.mkdirSync(sessionDir, { recursive: true });
+    const filePath = path.join(sessionDir, "session.v4.jsonl.zstd");
+    const header = JSON.stringify({
+      type: "session", version: 4, id: "session-quwork-1", createdAt: 1798254577604, cwd: "F:\\projects\\demo",
+    });
+    const headerEvent = JSON.stringify({
+      type: "request/header", seq: 1, time: 1798254577608,
+      data: { header: { config: { provider: "deepseek-official", model: "deepseek-flash" } } },
+    });
+    const assistant = JSON.stringify({
+      type: "assistant/message", seq: 18, time: 1798254501114,
+      data: {
+        message: { role: "assistant", source: { kind: "model", provider: "deepseek-official", model: "deepseek-flash" } },
+        usage: { inputTokens: 2171, outputTokens: 396, cacheReadTokens: 20608, cacheWriteTokens: 0, totalTokens: 23175 },
+      },
+    });
+    // Harness appends one independent zstd frame per batch; the kernel must
+    // decode every concatenated frame, not just the first.
+    fs.writeFileSync(filePath, Buffer.concat([
+      zlib.zstdCompressSync(Buffer.from(`${header}\n${headerEvent}\n`)),
+      zlib.zstdCompressSync(Buffer.from(`${assistant}\n`)),
+    ]));
+
+    const env = { TOKENUSAGE_QUWORK_HOME: dir };
+    assert.equal(resolveQuworkHome(env), dir);
+    const sessionFiles = await resolveQuworkSessionFiles(env);
+    assert.deepEqual(sessionFiles, [filePath]);
+
+    const queuePath = path.join(dir, "queue.jsonl");
+    const cursors = {};
+    const first = await parseQuworkIncremental({ sessionFiles, cursors, queuePath });
+    const second = await parseQuworkIncremental({ sessionFiles, cursors, queuePath });
+    const rows = readQueue(queuePath).filter((r) => r.total_tokens > 0);
+
+    assert.equal(first.eventsAggregated, 1);
+    assert.equal(second.eventsAggregated, 0);
+    assert.ok(rows.length >= 1);
+    assert.equal(rows[0].source, "quwork");
+    assert.equal(rows[0].model, "deepseek-flash");
+    assert.equal(rows[0].input_tokens, 2171);
+    assert.equal(rows[0].cached_input_tokens, 20608);
+    assert.equal(rows[0].output_tokens, 396);
+    assert.equal(rows[0].total_tokens, 23175);
+    assert.ok(cursors.quwork, "QuWork owns its own cursor namespace");
+    assert.equal(cursors.dsh, undefined, "QuWork must not write the standalone dsh cursor");
+
+    // The standalone DeepSeek Harness path keeps its default source + cursor.
+    const dshQueuePath = path.join(dir, "dsh-queue.jsonl");
+    const dshCursors = {};
+    const dshResult = await parseDshIncremental({
+      sessionFiles, cursors: dshCursors, queuePath: dshQueuePath,
+    });
+    const dshRows = readQueue(dshQueuePath).filter((r) => r.total_tokens > 0);
+    assert.equal(dshResult.eventsAggregated, 1);
+    assert.ok(dshCursors.dsh, "default dsh parser still uses cursors.dsh");
+    assert.equal(dshRows[0].source, "dsh");
+    assert.equal(dshRows[0].total_tokens, 23175);
   });
 });
 
@@ -679,6 +805,10 @@ test("new source resolvers never treat a directory as the database file", async 
     );
     assert.equal(
       resolvePhanthyCodeNativeDbPath({ home: dir, env: { TOKENUSAGE_PHANTHY_CODE_HOME: dataDir } }),
+      path.join(dataDir, "opencode.db"),
+    );
+    assert.equal(
+      resolveFreecodeNativeDbPath({ home: dir, env: { TOKENUSAGE_FREECODE_HOME: dataDir } }),
       path.join(dataDir, "opencode.db"),
     );
     assert.equal(

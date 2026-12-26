@@ -24763,6 +24763,17 @@ function resolveDshHome(env = process.env) {
   return path.join(os.homedir(), ".dsh");
 }
 
+// QuWork desktop bundles its own DSH harness home
+// (~/.qurwork-desktop-dsh/.dsh), independent of ~/.dsh. Session logs use the
+// same v4 zstd JSONL format, so the DSH kernel serves both with a dedicated
+// source id + cursor namespace.
+function resolveQuworkHome(env = process.env) {
+  const explicit =
+    (typeof env?.TOKENUSAGE_QUWORK_HOME === "string" && env.TOKENUSAGE_QUWORK_HOME.trim()) || "";
+  if (explicit) return path.resolve(explicit);
+  return path.join(os.homedir(), ".qurwork-desktop-dsh", ".dsh");
+}
+
 // Windows users commonly run Harness inside WSL while tokenusage itself runs
 // natively. Respect the repository-wide WSL mode contract and keep explicit
 // DSH home overrides authoritative: an override is a complete user choice, not
@@ -24809,10 +24820,10 @@ function parseDshVersion(name) {
 // Walk the harness sessions root for per-session log artifacts. The tree is
 // `<sessions-root>/<project-key>/<session-id>/session[.v3].jsonl[.zstd]`; only
 // the matching leaf names are collected so unrelated harness files are ignored.
-async function resolveDshSessionFiles(env = process.env, deps = {}) {
+async function collectDshSessionFiles(homes) {
   const out = [];
   const seen = new Set();
-  for (const dshHome of resolveDshHomes(env, deps)) {
+  for (const dshHome of homes) {
     const sessionsRoot = path.join(dshHome, "sessions");
     const projects = await safeReadDir(sessionsRoot);
     for (const project of projects) {
@@ -24864,6 +24875,14 @@ async function resolveDshSessionFiles(env = process.env, deps = {}) {
   }
   out.sort((a, b) => a.localeCompare(b));
   return out;
+}
+
+async function resolveDshSessionFiles(env = process.env, deps = {}) {
+  return collectDshSessionFiles(resolveDshHomes(env, deps));
+}
+
+async function resolveQuworkSessionFiles(env = process.env) {
+  return collectDshSessionFiles([resolveQuworkHome(env)]);
 }
 
 // Inspect concatenated Zstandard frames without decompressing them. Harness
@@ -25078,8 +25097,8 @@ function storedDshContributions(state) {
   return normalized;
 }
 
-function addDshContribution(contributions, model, bucketStart, totals) {
-  const key = bucketKey(DSH_SOURCE, model, bucketStart);
+function addDshContribution(contributions, model, bucketStart, totals, source = DSH_SOURCE) {
+  const key = bucketKey(source, model, bucketStart);
   let contribution = contributions[key];
   if (!contribution) {
     contribution = {
@@ -25092,17 +25111,17 @@ function addDshContribution(contributions, model, bucketStart, totals) {
   addTotals(contribution.totals, totals);
 }
 
-function dshContributionsFromDeltas(deltas) {
+function dshContributionsFromDeltas(deltas, source = DSH_SOURCE) {
   const contributions = {};
   for (const delta of deltas || []) {
     const bucketStart = toUtcHalfHourStart(delta.timeMs);
     if (!bucketStart || !delta.model || !delta.totals) continue;
-    addDshContribution(contributions, delta.model, bucketStart, delta.totals);
+    addDshContribution(contributions, delta.model, bucketStart, delta.totals, source);
   }
   return contributions;
 }
 
-function legacyDshContributionsFromSnapshot(snapshot, previousState) {
+function legacyDshContributionsFromSnapshot(snapshot, previousState, source = DSH_SOURCE) {
   if (
     !snapshot?.text ||
     !previousState ||
@@ -25122,6 +25141,7 @@ function legacyDshContributionsFromSnapshot(snapshot, previousState) {
   if (parsed.deltas.some((delta) => !Number.isSafeInteger(delta.seq))) return null;
   return dshContributionsFromDeltas(
     parsed.deltas.filter((delta) => delta.seq <= previousState.lastSeq),
+    source,
   );
 }
 
@@ -25150,10 +25170,10 @@ function dshContributionsCoverPrior(prior, candidate) {
   return true;
 }
 
-function dshContributionsFitHourlyState(hourlyState, contributions) {
+function dshContributionsFitHourlyState(hourlyState, contributions, source = DSH_SOURCE) {
   for (const contribution of Object.values(contributions || {})) {
     if (!contribution?.model || !contribution.bucketStart || !contribution.totals) continue;
-    const key = bucketKey(DSH_SOURCE, contribution.model, contribution.bucketStart);
+    const key = bucketKey(source, contribution.model, contribution.bucketStart);
     const bucket = hourlyState?.buckets?.[key];
     if (!bucket?.totals) return false;
     for (const field of [
@@ -25177,18 +25197,24 @@ function dshContributionsFitHourlyState(hourlyState, contributions) {
   return true;
 }
 
-function applyDshContributions({ hourlyState, touchedBuckets, contributions, subtract = false }) {
+function applyDshContributions({
+  hourlyState,
+  touchedBuckets,
+  contributions,
+  subtract = false,
+  source = DSH_SOURCE,
+}) {
   for (const contribution of Object.values(contributions || {})) {
     if (!contribution?.model || !contribution.bucketStart || !contribution.totals) continue;
     const bucket = getHourlyBucket(
       hourlyState,
-      DSH_SOURCE,
+      source,
       contribution.model,
       contribution.bucketStart,
     );
     if (subtract) subtractTotals(bucket.totals, contribution.totals);
     else addTotals(bucket.totals, contribution.totals);
-    touchedBuckets.add(bucketKey(DSH_SOURCE, contribution.model, contribution.bucketStart));
+    touchedBuckets.add(bucketKey(source, contribution.model, contribution.bucketStart));
   }
 }
 
@@ -25489,11 +25515,22 @@ function extractDshSessionUsage(text, lastSeq = -1) {
 // changed, dedup via the per-file seq watermark, accumulate into hourly
 // buckets, then flush touched buckets to the queue. Session contribution ledgers
 // make artifact-path migrations replace one session instead of resetting DSH.
-async function parseDshIncremental({ sessionFiles, cursors, queuePath, onProgress }) {
+async function parseDshIncremental({
+  sessionFiles,
+  cursors,
+  queuePath,
+  onProgress,
+  source = DSH_SOURCE,
+  stateKey = "dsh",
+} = {}) {
   await ensureDir(path.dirname(queuePath));
   if (!cursors || typeof cursors !== "object") cursors = {};
-  if (!cursors.dsh || typeof cursors.dsh !== "object") cursors.dsh = {};
-  const dshState = cursors.dsh;
+  const resolvedSource = normalizeSourceInput(source) || DSH_SOURCE;
+  const resolvedStateKey = typeof stateKey === "string" && stateKey.trim() ? stateKey.trim() : "dsh";
+  if (!cursors[resolvedStateKey] || typeof cursors[resolvedStateKey] !== "object") {
+    cursors[resolvedStateKey] = {};
+  }
+  const dshState = cursors[resolvedStateKey];
   const storedFileState =
     dshState.files && typeof dshState.files === "object" ? dshState.files : {};
   let fileState = { ...storedFileState };
@@ -25637,7 +25674,7 @@ async function parseDshIncremental({ sessionFiles, cursors, queuePath, onProgres
       if (!parsed.complete) snapshot.mtimeMs = -1;
     } catch (error) {
       if (process.env.TOKENUSAGE_DEBUG) {
-        process.stderr.write(`[dsh] skipped ${filePath}: ${error?.message || error}\n`);
+        process.stderr.write(`[${resolvedSource}] skipped ${filePath}: ${error?.message || error}\n`);
       }
       // A replacement artifact may have an old path that is no longer in the
       // selected file list. Keep that cursor until the replacement is readable
@@ -25689,7 +25726,7 @@ async function parseDshIncremental({ sessionFiles, cursors, queuePath, onProgres
       // A pure rename preserves the same bytes. Reusing the parsed full
       // contribution is safe here because replacement below subtracts and
       // re-adds it; no sequence watermark is transferred.
-      oldContributions = dshContributionsFromDeltas(parsed.deltas);
+      oldContributions = dshContributionsFromDeltas(parsed.deltas, resolvedSource);
     }
 
     // Cursors written before the contribution ledger existed can still be
@@ -25700,7 +25737,7 @@ async function parseDshIncremental({ sessionFiles, cursors, queuePath, onProgres
     if (sessionId && previousPath && !oldContributions) {
       const oldState = fileState[previousPath];
       const oldSnapshot = await readDshSessionSnapshot(previousPath).catch(() => null);
-      oldContributions = legacyDshContributionsFromSnapshot(oldSnapshot, oldState);
+      oldContributions = legacyDshContributionsFromSnapshot(oldSnapshot, oldState, resolvedSource);
     }
     const replaceSession = Boolean(
       sessionId &&
@@ -25730,7 +25767,7 @@ async function parseDshIncremental({ sessionFiles, cursors, queuePath, onProgres
       reportProgress(idx, recordsProcessed, eventsAggregated, total);
       continue;
     }
-    const candidateContributions = dshContributionsFromDeltas(parsed.deltas);
+    const candidateContributions = dshContributionsFromDeltas(parsed.deltas, resolvedSource);
     if (
       replaceSession &&
       oldContributionCount > 0 &&
@@ -25745,7 +25782,7 @@ async function parseDshIncremental({ sessionFiles, cursors, queuePath, onProgres
       reportProgress(idx, recordsProcessed, eventsAggregated, total);
       continue;
     }
-    if (replaceSession && !dshContributionsFitHourlyState(hourlyState, oldContributions)) {
+    if (replaceSession && !dshContributionsFitHourlyState(hourlyState, oldContributions, resolvedSource)) {
       // Never let subtractTotals clamp away another session's history when the
       // persisted ledger and hourly bucket disagree. Defer for a repairable,
       // visible retry instead.
@@ -25762,6 +25799,7 @@ async function parseDshIncremental({ sessionFiles, cursors, queuePath, onProgres
         touchedBuckets,
         contributions: oldContributions,
         subtract: true,
+        source: resolvedSource,
       });
       if (previousPath && !presentFiles.has(previousPath)) delete fileState[previousPath];
     }
@@ -25770,16 +25808,18 @@ async function parseDshIncremental({ sessionFiles, cursors, queuePath, onProgres
       ? {}
       : sessionContributions || fileContributions || {};
     if (fullParsed) {
-      nextContributions = dshContributionsFromDeltas(fullParsed.deltas);
+      nextContributions = dshContributionsFromDeltas(fullParsed.deltas, resolvedSource);
     }
 
     for (const delta of parsed.deltas) {
       const bucketStart = toUtcHalfHourStart(delta.timeMs);
       if (!bucketStart) continue;
-      const bucket = getHourlyBucket(hourlyState, DSH_SOURCE, delta.model, bucketStart);
+      const bucket = getHourlyBucket(hourlyState, resolvedSource, delta.model, bucketStart);
       addTotals(bucket.totals, delta.totals);
-      touchedBuckets.add(bucketKey(DSH_SOURCE, delta.model, bucketStart));
-      if (!fullParsed) addDshContribution(nextContributions, delta.model, bucketStart, delta.totals);
+      touchedBuckets.add(bucketKey(resolvedSource, delta.model, bucketStart));
+      if (!fullParsed) {
+        addDshContribution(nextContributions, delta.model, bucketStart, delta.totals, resolvedSource);
+      }
       eventsAggregated += 1;
     }
 
@@ -25846,6 +25886,17 @@ async function parseDshIncremental({ sessionFiles, cursors, queuePath, onProgres
     bucketsQueued,
     deferredMigrations: deferredMigrationPaths.size,
   };
+}
+
+// QuWork desktop runs a bundled DSH harness in its own home; reuse the DSH
+// kernel with a dedicated source id and cursor namespace so it can never share
+// dedup state with the standalone DeepSeek Harness source.
+async function parseQuworkIncremental(options = {}) {
+  return parseDshIncremental({
+    ...options,
+    source: "quwork",
+    stateKey: "quwork",
+  });
 }
 
 
@@ -26196,6 +26247,8 @@ module.exports = {
   resolveDshHome,
   resolveDshHomes,
   resolveDshSessionFiles,
+  resolveQuworkHome,
+  resolveQuworkSessionFiles,
   isDshSessionLogName,
   parseDshVersion,
   readDshSessionText,
@@ -26205,6 +26258,7 @@ module.exports = {
   dshUsageToTotals,
   extractDshSessionUsage,
   parseDshIncremental,
+  parseQuworkIncremental,
   // Command Code (`cmd`) — passive session-log reader
   resolveCommandCodeHome,
   resolveCommandCodeHomes,
