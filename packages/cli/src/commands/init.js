@@ -130,7 +130,7 @@ const DIVIDER = "----------------------------------------------";
 // resolve it through runtime-config, never re-declare it.
 
 // Single source of truth for the welcome screen's provider count + sample list.
-// test/discovery-metadata.test.js keeps this aligned with public tool copy.
+// test/sync-source-wiring.test.js keeps the count aligned with AUTO_SYNC_SOURCES.
 const SUPPORTED_PROVIDERS = [
   "Claude Code",
   "Codex CLI",
@@ -144,6 +144,7 @@ const SUPPORTED_PROVIDERS = [
   "Every Code",
   "Hermes Agent",
   "GitHub Copilot",
+  "Kimi",
   "Kimi Code",
   "CodeBuddy",
   "WorkBuddy",
@@ -152,7 +153,6 @@ const SUPPORTED_PROVIDERS = [
   "oh-my-pi",
   "OmO",
   "pi",
-  "Dots",
   "Prime Agent",
   "Craft Agents",
   "Reasonix",
@@ -167,6 +167,7 @@ const SUPPORTED_PROVIDERS = [
   "DuMate",
   "ZCode",
   "Qoder",
+  "Qoder CN",
   "AnythingLLM Desktop",
   "Claude Science",
   "DeepSeek Harness",
@@ -180,12 +181,15 @@ const SUPPORTED_PROVIDERS = [
   "Command Code",
   "Qwen Code",
   "Qwen Work",
+  "QuWork",
   "Phanthy Code",
   "DevEco Code",
   "Loomy",
   "Scix",
   "JoyCode",
+  "Freebuff",
   "Free Pi",
+  "Freecode",
   "SClaw",
   "Office Raccoon",
   "CatPaw",
@@ -196,6 +200,10 @@ const SUPPORTED_PROVIDERS = [
   "Amp",
   "Warp Agent",
   "StepCode",
+  "CodeArts Agent",
+  "KinetAios",
+  "OpenSquilla",
+  "TeleAgent",
 ];
 
 // Hook-writing integrations only. These modify another tool's config, so they
@@ -2553,6 +2561,7 @@ module.exports = {
   cmdInit,
   parseArgs,
   parseIntegrationsFlag,
+  SUPPORTED_PROVIDERS,
   SELECTABLE_INTEGRATIONS,
   buildNotifyHandler,
   installLocalTrackerApp,
