@@ -6,6 +6,29 @@
 > 0.4.x 之前的条目为压缩摘要；细节与当时的验收记录见 `docs/cli-release.md`
 > 与 `docs/archive/`。
 
+## 0.13.0
+
+2026-12-26。**新来源 2 个**（来源总数 72 = 69 本地 + 3 账户级，品牌合并后 69 项），全部本地直读、零凭据：
+
+- `freecode`（Freecode 桌面端）：读 `~/.freecode/native/data/opencode/opencode.db`（OpenCode v2
+  `session_message` + `session_v2`），复用 opencode 共享读取器与增量内核（source/cursor
+  `freecode`，别名 `freecode-desktop` / `free-code`），项目归因走 `session_v2.directory`；
+  `free` / `muse-ember` 保持 unpriced（成本 0 与行内 `cost: 0` 一致）。
+- `quwork`（QuWork 桌面端）：DSH 内核参数化 `source` / `stateKey`（默认仍为 `dsh` /
+  `cursors.dsh`，行为不变），读 `~/.qurwork-desktop-dsh/.dsh/sessions/**/session.v4.jsonl.zstd`
+  （source/cursor `quwork`，别名 `qurwork` / `qurwork-desktop` / `quwork-desktop`）；
+  `text_point_*` 积分表不读不换算；不建项目桶（同 `dsh`）。
+
+同时：
+
+- **欢迎屏来源清单**：`SUPPORTED_PROVIDERS` 对齐 `AUTO_SYNC_SOURCES` 的 72 项（移除过期的
+  `Dots`，补上 Kimi、Qoder CN、Freebuff、Freecode、QuWork、CodeArts Agent、KinetAios、
+  OpenSquilla、TeleAgent），并加数量/重名防漂移测试；
+- **品牌与文档**：Web / monitor-ui / 落地页登记 Freecode 与 QuWork 的显示名、别名与 Logo
+  （QuWork 含黑底白标亮色版 + 白底黑标暗色版）；README、UI 规范、成就方案、来源审计/计划与
+  CLI 契约中的来源计数统一为 72 raw / 69 canonical；
+- 仅来源与展示扩充，**零契约 / DB 变更**。
+
 ## 0.12.0
 
 2026-12-19。**新来源 4 个**（来源总数 70 = 67 本地 + 3 账户级），全部本地直读、零凭据：
