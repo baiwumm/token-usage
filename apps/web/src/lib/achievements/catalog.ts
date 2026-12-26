@@ -368,8 +368,8 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     copyKey: "achievements.multitool.name",
     descriptionKey: "achievements.multitool.description",
     // Counted through canonicalSource(): Pi's pi-* provider variants fold to
-    // `pi`. The CLI source catalog grew to 66 raw / 63 canonical entries, so
-    // the 20 king threshold from calibration was too easy to touch.
+    // `pi`. The CLI source catalog has grown to 72 raw / 69 canonical entries,
+    // so the 20 king threshold from calibration was too easy to touch.
     thresholds: [2, 4, 6, 12, 30],
   },
   {
