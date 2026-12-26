@@ -20,6 +20,7 @@ const {
   AUTO_SYNC_SOURCE_ALIASES,
   BACKGROUND_AUTO_SYNC_SOURCES,
 } = require("../src/commands/sync");
+const { SUPPORTED_PROVIDERS } = require("../src/commands/init");
 
 const syncJsPath = path.join(__dirname, "..", "src", "commands", "sync.js");
 const syncJs = fs.readFileSync(syncJsPath, "utf8");
@@ -86,4 +87,21 @@ test("registry ids are normalized collector ids (lowercase kebab)", () => {
   for (const id of AUTO_SYNC_SOURCES) {
     assert.match(id, /^[a-z0-9-]+$/, `source id "${id}" is not a normalized collector id`);
   }
+});
+
+test("welcome provider list stays aligned with the auto-sync registry", () => {
+  assert.equal(
+    SUPPORTED_PROVIDERS.length,
+    AUTO_SYNC_SOURCES.size,
+    "welcome screen provider count drifted from AUTO_SYNC_SOURCES",
+  );
+  assert.equal(
+    new Set(SUPPORTED_PROVIDERS).size,
+    SUPPORTED_PROVIDERS.length,
+    "welcome provider list contains duplicate names",
+  );
+  assert.ok(
+    SUPPORTED_PROVIDERS.every((name) => typeof name === "string" && name.trim().length > 0),
+    "welcome provider list contains an empty name",
+  );
 });

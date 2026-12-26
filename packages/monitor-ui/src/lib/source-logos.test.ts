@@ -116,6 +116,15 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
     );
     expect(sourceDisplayLabel("catpaw")).toBe("CatPaw");
     expect(sourceLogoFile("catpaw")).toBe("/brand-logos/catpaw.png");
+    expect(canonicalSource("freecode")).toBe("freecode");
+    expect(canonicalSource("freecode-desktop")).toBe("freecode");
+    expect(sourceDisplayLabel("freecode")).toBe("Freecode");
+    expect(sourceLogoFile("freecode")).toBe("/brand-logos/freecode.png");
+    expect(canonicalSource("quwork")).toBe("quwork");
+    expect(canonicalSource("qurwork")).toBe("quwork");
+    expect(canonicalSource("qurwork-desktop")).toBe("quwork");
+    expect(sourceDisplayLabel("quwork")).toBe("QuWork");
+    expect(sourceLogoFile("quwork")).toBe("/brand-logos/quwork.png");
   });
 
   it("only hands out dark twins that are registered", () => {
@@ -130,6 +139,9 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
     );
     expect(darkLogoFile("/brand-logos/deveco.svg")).toBe(
       "/brand-logos/deveco-dark.svg",
+    );
+    expect(darkLogoFile("/brand-logos/quwork.png")).toBe(
+      "/brand-logos/quwork-dark.png",
     );
     // base 相对形态（viewer 构建）同样能解析出 dark twin。
     expect(darkLogoFile("./brand-logos/codex.svg")).toBe(

@@ -1,7 +1,7 @@
 // Landing 来源墙数据：与 apps/web/src/lib/sources.ts 的 canonical id / 显示名 /
-// Logo 映射保持同源；当前 70 个采集来源按品牌合并为 67 项（qoder-cn→Qoder、
+// Logo 映射保持同源；当前 72 个采集来源按品牌合并为 69 项（qoder-cn→Qoder、
 // trae-cn→Trae、kilo-cli/kilocode→Kilo）。Landing 是暗色单主题，优先使用已登记
-// 的 -dark 变体；当前 67 项均已配置 Logo，未来新增未知无图来源仍回退确定性字母色块。
+// 的 -dark 变体；当前 69 项均已配置 Logo，未来新增未知无图来源仍回退确定性字母色块。
 
 export interface LandingSource {
   id: string;
@@ -9,7 +9,7 @@ export interface LandingSource {
   logo: string | null;
 }
 
-export const COLLECTOR_SOURCE_COUNT = 70;
+export const COLLECTOR_SOURCE_COUNT = 72;
 
 export const LANDING_SOURCES: LandingSource[] = [
   { id: "amp", label: "Amp", logo: "/brand-logos/amp.svg" },
@@ -59,6 +59,7 @@ export const LANDING_SOURCES: LandingSource[] = [
   },
   { id: "free-pi", label: "Free Pi", logo: "/brand-logos/free-pi.svg" },
   { id: "freebuff", label: "Freebuff", logo: "/brand-logos/freebuff.png" },
+  { id: "freecode", label: "Freecode", logo: "/brand-logos/freecode.png" },
   { id: "gemini", label: "Gemini", logo: "/brand-logos/gemini.svg" },
   { id: "goose", label: "Goose", logo: "/brand-logos/goose-dark.png" },
   { id: "grok", label: "Grok", logo: "/brand-logos/grok-dark.svg" },
@@ -106,6 +107,7 @@ export const LANDING_SOURCES: LandingSource[] = [
   { id: "qoder", label: "Qoder", logo: "/brand-logos/qoder.svg" },
   { id: "qwen", label: "Qwen Code", logo: "/brand-logos/qwen-code.png" },
   { id: "qwenwork", label: "Qwen Work", logo: "/brand-logos/qwenwork.png" },
+  { id: "quwork", label: "QuWork", logo: "/brand-logos/quwork-dark.png" },
   { id: "reasonix", label: "Reasonix", logo: "/brand-logos/reasonix.png" },
   { id: "roocode", label: "Roo Code", logo: "/brand-logos/roocode.png" },
   { id: "scix", label: "Scix", logo: "/brand-logos/scix.png" },

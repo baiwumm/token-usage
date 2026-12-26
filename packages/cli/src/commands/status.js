@@ -120,6 +120,8 @@ const {
   resolveDroidSessionsDir,
   resolveDshHomes,
   resolveDshSessionFiles,
+  resolveQuworkHome,
+  resolveQuworkSessionFiles,
   resolveCommandCodeHomes,
   resolveCommandCodeSessionFiles,
   resolveTraeStoragePath,
@@ -146,7 +148,7 @@ const {
 } = require("../lib/trae-cn-config");
 const wsl = require("../lib/wsl-probe");
 const { getWslMode, isInvalidWslMode, shouldProbeWsl, discoverWslHome } = wsl;
-const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath, resolveDevecoNativeDbPath } = require("../lib/install-resolver");
+const { resolveInstallPaths, resolveZcodeNativeDbPath, resolveMimoNativeDbPath, resolveQwenWorkNativeDbPath, resolvePhanthyCodeNativeDbPath, resolveDevecoNativeDbPath, resolveFreecodeNativeDbPath } = require("../lib/install-resolver");
 const { resolveLoomyNativeDbPath } = require("../lib/loomy-db");
 const { resolveScixNativeDbPath } = require("../lib/scix-db");
 const { resolveOfficeRaccoonSessionsDir, resolveOfficeRaccoonSessionFiles } = require("../lib/office-raccoon");
@@ -812,6 +814,13 @@ async function cmdStatus(argv = []) {
   const devecoInstalled = devecoActive.length > 0;
   const devecoDbPath = devecoActive.join(" | ");
 
+  // Freecode desktop — OpenCode v2 kernel SQLite DB
+  // (~/.freecode/native/data/opencode/opencode.db).
+  const freecodeNativeValue = resolveFreecodeNativeDbPath({ home });
+  const freecodeActive = formatResolvedPaths(resolveInstallPaths({ nativeValue: freecodeNativeValue }));
+  const freecodeInstalled = freecodeActive.length > 0;
+  const freecodeDbPath = freecodeActive.join(" | ");
+
   // Loomy desktop — usage_json SQLite DB (`~/.loomy/data/loomy.sqlite`).
   const loomyNativeValue = resolveLoomyNativeDbPath({ home });
   const loomyActive = formatResolvedPaths(resolveInstallPaths({ nativeValue: loomyNativeValue }));
@@ -961,6 +970,9 @@ async function cmdStatus(argv = []) {
   const dshSessionsDir = dshHomes.map((homeDir) => path.join(homeDir, "sessions")).join(", ");
   const dshSessionFiles = await resolveDshSessionFiles(process.env);
   const dshInstalled = dshSessionFiles.length > 0;
+  const quworkHome = resolveQuworkHome(process.env);
+  const quworkSessionFiles = await resolveQuworkSessionFiles(process.env).catch(() => []);
+  const quworkInstalled = quworkSessionFiles.length > 0;
   let commandCodeProjectsDir = "";
   let commandCodeSessionFiles = [];
   let commandCodeDiscoveryError = null;
@@ -1415,6 +1427,9 @@ async function cmdStatus(argv = []) {
         dsh: dshInstalled
           ? { installed: true, files: dshSessionFiles.length, detail: dshSessionsDir }
           : { installed: false },
+        quwork: quworkInstalled
+          ? { installed: true, files: quworkSessionFiles.length, detail: path.join(quworkHome, "sessions") }
+          : { installed: false },
         "command-code": commandCodeInstalled
           ? {
               installed: true,
@@ -1471,6 +1486,9 @@ async function cmdStatus(argv = []) {
           : { installed: false },
         deveco: devecoInstalled
           ? { installed: true, detail: devecoDbPath }
+          : { installed: false },
+        freecode: freecodeInstalled
+          ? { installed: true, detail: freecodeDbPath }
           : { installed: false },
         loomy: loomyInstalled
           ? { installed: true, detail: loomyDbPath }
@@ -1672,6 +1690,7 @@ async function cmdStatus(argv = []) {
         ? `- Phanthy Code: passive reader (${phanthyCodeDbPath})`
         : null,
       devecoInstalled ? `- DevEco Code: passive reader (${devecoDbPath})` : null,
+      freecodeInstalled ? `- Freecode: passive reader (${freecodeDbPath})` : null,
       loomyInstalled ? `- Loomy: passive reader (${loomyDbPath})` : null,
       scixInstalled ? `- Scix: passive reader (${scixDbPath})` : null,
       codeInstalled
@@ -1722,6 +1741,9 @@ async function cmdStatus(argv = []) {
         : null,
       dshInstalled
         ? `- DeepSeek Harness: passive reader (${dshSessionFiles.length} session${dshSessionFiles.length !== 1 ? "s" : ""} in ${dshSessionsDir})`
+        : null,
+      quworkInstalled
+        ? `- QuWork: passive reader (${quworkSessionFiles.length} session${quworkSessionFiles.length !== 1 ? "s" : ""} in ${path.join(quworkHome, "sessions")})`
         : null,
       commandCodeInstalled
         ? `- Command Code: passive reader (${commandCodeSessionFiles.length} session${commandCodeSessionFiles.length !== 1 ? "s" : ""} in ${commandCodeProjectsDir})`

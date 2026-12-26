@@ -68,6 +68,15 @@ const CANONICAL_RULES: Array<[test: string, id: string]> = [
   ["kinetaios", "kinetaios"],
   ["opensquilla", "opensquilla"],
   ["teleagent", "teleagent"],
+  // Freecode desktop (OpenCode v2 kernel) and QuWork desktop (bundled DSH
+  // harness) keep independent local logs and their own product marks.
+  ["free-code", "freecode"],
+  ["freecode-desktop", "freecode"],
+  ["freecode", "freecode"],
+  ["qurwork-desktop", "quwork"],
+  ["qurwork", "quwork"],
+  ["quwork-desktop", "quwork"],
+  ["quwork", "quwork"],
   ["deepseek", "deepseek"],
   // Kilo Code ships as a VS Code extension (kilocode) and a CLI (kilo-cli);
   // both collect the same product, so both fold into the existing "kilo"
@@ -130,6 +139,8 @@ const SOURCE_LABELS: Record<string, string> = {
   kinetaios: "KinetAios",
   opensquilla: "OpenSquilla",
   teleagent: "TeleAgent",
+  freecode: "Freecode",
+  quwork: "QuWork",
   "workbuddy-ai": "WorkBuddy AI",
   craft: "Craft Agents",
   roocode: "Roo Code",
@@ -204,6 +215,8 @@ const SOURCE_LOGOS: Record<string, string> = {
   kinetaios: "kinetaios.svg",
   opensquilla: "opensquilla.png",
   teleagent: "teleagent.png",
+  freecode: "freecode.png",
+  quwork: "quwork.png",
   craft: "craft-agents.png",
   droid: "droid.svg",
   dumate: "dumate.svg",
@@ -260,6 +273,7 @@ const DARK_LOGO_FILES = new Set<string>([
   "grok.svg",
   "hermes.svg",
   "mimo.svg",
+  "quwork.png",
   "stepfun.svg",
   "zcode.svg",
   "zed.svg",

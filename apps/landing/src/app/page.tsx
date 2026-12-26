@@ -46,7 +46,7 @@ const SOFTWARE_JSON_LD = {
     "Multi-device pairing with per-account aggregation",
     "Dashboard, sessions, projects, achievements and yearly wrapped",
     "Windows tray companion plus a cross-platform local viewer (tokenusage start)",
-    "70 capture sources with model-level cost attribution",
+    "72 capture sources with model-level cost attribution",
     "Public SVG badge and login-free public usage page",
     "Self-hosted: every instance keeps its own Supabase data",
   ],
