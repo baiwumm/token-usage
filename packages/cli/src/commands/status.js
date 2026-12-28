@@ -122,6 +122,8 @@ const {
   resolveDshSessionFiles,
   resolveQuworkHome,
   resolveQuworkSessionFiles,
+  resolveLobsteraiHome,
+  resolveLobsteraiSessionFiles,
   resolveCommandCodeHomes,
   resolveCommandCodeSessionFiles,
   resolveTraeStoragePath,
@@ -973,6 +975,9 @@ async function cmdStatus(argv = []) {
   const quworkHome = resolveQuworkHome(process.env);
   const quworkSessionFiles = await resolveQuworkSessionFiles(process.env).catch(() => []);
   const quworkInstalled = quworkSessionFiles.length > 0;
+  const lobsteraiHome = resolveLobsteraiHome(process.env);
+  const lobsteraiSessionFiles = await resolveLobsteraiSessionFiles(process.env).catch(() => []);
+  const lobsteraiInstalled = lobsteraiSessionFiles.length > 0;
   let commandCodeProjectsDir = "";
   let commandCodeSessionFiles = [];
   let commandCodeDiscoveryError = null;
@@ -1430,6 +1435,9 @@ async function cmdStatus(argv = []) {
         quwork: quworkInstalled
           ? { installed: true, files: quworkSessionFiles.length, detail: path.join(quworkHome, "sessions") }
           : { installed: false },
+        lobsterai: lobsteraiInstalled
+          ? { installed: true, files: lobsteraiSessionFiles.length, detail: path.join(lobsteraiHome, "sessions") }
+          : { installed: false },
         "command-code": commandCodeInstalled
           ? {
               installed: true,
@@ -1744,6 +1752,9 @@ async function cmdStatus(argv = []) {
         : null,
       quworkInstalled
         ? `- QuWork: passive reader (${quworkSessionFiles.length} session${quworkSessionFiles.length !== 1 ? "s" : ""} in ${path.join(quworkHome, "sessions")})`
+        : null,
+      lobsteraiInstalled
+        ? `- LobsterAI: passive reader (${lobsteraiSessionFiles.length} session${lobsteraiSessionFiles.length !== 1 ? "s" : ""} in ${path.join(lobsteraiHome, "sessions")})`
         : null,
       commandCodeInstalled
         ? `- Command Code: passive reader (${commandCodeSessionFiles.length} session${commandCodeSessionFiles.length !== 1 ? "s" : ""} in ${commandCodeProjectsDir})`

@@ -204,6 +204,7 @@ const SUPPORTED_PROVIDERS = [
   "KinetAios",
   "OpenSquilla",
   "TeleAgent",
+  "LobsterAI",
 ];
 
 // Hook-writing integrations only. These modify another tool's config, so they

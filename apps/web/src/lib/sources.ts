@@ -77,6 +77,9 @@ const CANONICAL_RULES: Array<[test: string, id: string]> = [
   ["qurwork", "quwork"],
   ["quwork-desktop", "quwork"],
   ["quwork", "quwork"],
+  // LobsterAI desktop (bundled DSH harness in the Electron userData home).
+  ["lobster-ai", "lobsterai"],
+  ["lobsterai", "lobsterai"],
   ["deepseek", "deepseek"],
   // Kilo Code ships as a VS Code extension (kilocode) and a CLI (kilo-cli);
   // both collect the same product, so both fold into the existing "kilo"
@@ -141,6 +144,7 @@ const SOURCE_LABELS: Record<string, string> = {
   teleagent: "TeleAgent",
   freecode: "Freecode",
   quwork: "QuWork",
+  lobsterai: "LobsterAI",
   "workbuddy-ai": "WorkBuddy AI",
   craft: "Craft Agents",
   roocode: "Roo Code",
@@ -217,6 +221,7 @@ const SOURCE_LOGOS: Record<string, string> = {
   teleagent: "teleagent.png",
   freecode: "freecode.png",
   quwork: "quwork.png",
+  lobsterai: "lobsterai.png",
   craft: "craft-agents.png",
   droid: "droid.svg",
   dumate: "dumate.svg",

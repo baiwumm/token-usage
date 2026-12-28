@@ -217,6 +217,8 @@ const {
   parseDshIncremental,
   resolveQuworkSessionFiles,
   parseQuworkIncremental,
+  resolveLobsteraiSessionFiles,
+  parseLobsteraiIncremental,
   resolveCommandCodeSessionFiles,
   parseCommandCodeIncremental,
   resolveQwenSessionFiles,
@@ -424,6 +426,8 @@ const AUTO_SYNC_SOURCE_ALIASES = new Map([
   ["kilo-code", "kilocode"],
   ["joycode-desktop", "joycode"],
   ["kimi_code", "kimi-code"],
+  ["lobster-ai", "lobsterai"],
+  ["lobster", "lobsterai"],
   ["loomy-desktop", "loomy"],
   ["pidesktop", "pi-desktop"],
   ["pi-desktop-app", "pi-desktop"],
@@ -478,6 +482,7 @@ const AUTO_SYNC_SOURCES = new Set([
   "kinetaios",
   "lmstudio",
   "loomy",
+  "lobsterai",
   "mimo",
   "minimax-code",
   "muse",
@@ -2291,6 +2296,41 @@ async function cmdSync(argv, context = {}) {
           }
         } catch (err) {
           warnProviderParseFailure("QuWork", err, opts);
+        }
+      }
+    }
+
+    // ── LobsterAI desktop — bundled DSH harness home
+    // (%APPDATA%/LobsterAI/dsh-profile/sessions), same v4 zstd log format ──
+    let lobsteraiResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0, deferredMigrations: 0 };
+    if (sourceAllowed("lobsterai")) {
+      const lobsteraiSessionFiles = await resolveLobsteraiSessionFiles(process.env);
+      if (lobsteraiSessionFiles.length > 0) {
+        if (progress?.enabled) {
+          progress.start(
+            `Parsing LobsterAI ${renderBar(0)} 0/${formatNumber(
+              lobsteraiSessionFiles.length,
+            )} sessions | buckets 0`,
+          );
+        }
+        try {
+          lobsteraiResult = await parseLobsteraiIncremental({
+            sessionFiles: lobsteraiSessionFiles,
+            cursors,
+            queuePath,
+            onProgress: makeProviderProgress("LobsterAI"),
+          });
+          if (lobsteraiResult.deferredMigrations > 0) {
+            warnProviderParseFailure(
+              "LobsterAI",
+              new Error(
+                `${lobsteraiResult.deferredMigrations} artifact migration(s) deferred; inspect cursors.lobsterai.deferredMigrations and retry after the replacement is complete`,
+              ),
+              opts,
+            );
+          }
+        } catch (err) {
+          warnProviderParseFailure("LobsterAI", err, opts);
         }
       }
     }
@@ -4374,6 +4414,7 @@ async function cmdSync(argv, context = {}) {
       gooseResult.recordsProcessed +
       dshResult.recordsProcessed +
       quworkResult.recordsProcessed +
+      lobsteraiResult.recordsProcessed +
       commandCodeResult.recordsProcessed +
       qwenResult.recordsProcessed +
       qwenWorkResult.recordsProcessed +
@@ -4445,6 +4486,7 @@ async function cmdSync(argv, context = {}) {
       gooseResult.bucketsQueued +
       dshResult.bucketsQueued +
       quworkResult.bucketsQueued +
+      lobsteraiResult.bucketsQueued +
       commandCodeResult.bucketsQueued +
       qwenResult.bucketsQueued +
       qwenWorkResult.bucketsQueued +

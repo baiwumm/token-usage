@@ -42,6 +42,9 @@ const {
   resolveQuworkHome,
   resolveQuworkSessionFiles,
   parseQuworkIncremental,
+  resolveLobsteraiHome,
+  resolveLobsteraiSessionFiles,
+  parseLobsteraiIncremental,
   parseDshIncremental,
 } = require("../src/lib/rollout");
 const {
@@ -392,6 +395,74 @@ test("QuWork reads its bundled DSH v4 zstd session logs once and stays idempoten
     assert.ok(dshCursors.dsh, "default dsh parser still uses cursors.dsh");
     assert.equal(dshRows[0].source, "dsh");
     assert.equal(dshRows[0].total_tokens, 23175);
+  });
+});
+
+test("LobsterAI reads its bundled DSH v4 zstd session logs once and stays idempotent", async () => {
+  await withTempDir(async (dir) => {
+    const sessionDir = path.join(dir, "sessions", "--E-projects-demo--", "session-lobsterai-1");
+    fs.mkdirSync(sessionDir, { recursive: true });
+    const filePath = path.join(sessionDir, "session.v4.jsonl.zstd");
+    const header = JSON.stringify({
+      type: "session", version: 4, id: "session-lobsterai-1", createdAt: 1798429086524, cwd: "E:\\projects\\demo",
+    });
+    const headerEvent = JSON.stringify({
+      type: "request/header", seq: 1, time: 1798429087098,
+      data: { header: { config: { provider: "lobsterai-server", model: "kimi-k3.2-flash" } } },
+    });
+    const assistant = JSON.stringify({
+      type: "assistant/message", seq: 22, time: 1798429094642,
+      data: {
+        message: { role: "assistant", source: { kind: "model", provider: "lobsterai-server", model: "kimi-k3.2-flash" } },
+        usage: { inputTokens: 166, outputTokens: 735, cacheReadTokens: 5632, cacheWriteTokens: 7168, totalTokens: 13701 },
+      },
+    });
+    fs.writeFileSync(filePath, Buffer.concat([
+      zlib.zstdCompressSync(Buffer.from(`${header}\n${headerEvent}\n`)),
+      zlib.zstdCompressSync(Buffer.from(`${assistant}\n`)),
+    ]));
+
+    // Default home: Electron userData directory + dsh-profile per platform.
+    assert.equal(
+      resolveLobsteraiHome(
+        { APPDATA: "C:\\Users\\demo\\AppData\\Roaming" },
+        { platform: "win32", home: "C:\\Users\\demo" },
+      ),
+      path.join("C:\\Users\\demo\\AppData\\Roaming", "LobsterAI", "dsh-profile"),
+    );
+    assert.equal(
+      resolveLobsteraiHome({}, { platform: "darwin", home: "/Users/demo" }),
+      path.join("/Users/demo", "Library", "Application Support", "LobsterAI", "dsh-profile"),
+    );
+    assert.equal(
+      resolveLobsteraiHome({}, { platform: "linux", home: "/home/demo" }),
+      path.join("/home/demo", ".config", "LobsterAI", "dsh-profile"),
+    );
+
+    const env = { TOKENUSAGE_LOBSTERAI_HOME: dir };
+    assert.equal(resolveLobsteraiHome(env), dir);
+    const sessionFiles = await resolveLobsteraiSessionFiles(env);
+    assert.deepEqual(sessionFiles, [filePath]);
+
+    const queuePath = path.join(dir, "queue.jsonl");
+    const cursors = {};
+    const first = await parseLobsteraiIncremental({ sessionFiles, cursors, queuePath });
+    const second = await parseLobsteraiIncremental({ sessionFiles, cursors, queuePath });
+    const rows = readQueue(queuePath).filter((r) => r.total_tokens > 0);
+
+    assert.equal(first.eventsAggregated, 1);
+    assert.equal(second.eventsAggregated, 0);
+    assert.ok(rows.length >= 1);
+    assert.equal(rows[0].source, "lobsterai");
+    assert.equal(rows[0].model, "kimi-k3.2-flash");
+    assert.equal(rows[0].input_tokens, 166);
+    assert.equal(rows[0].cached_input_tokens, 5632);
+    assert.equal(rows[0].cache_creation_input_tokens, 7168);
+    assert.equal(rows[0].output_tokens, 735);
+    assert.equal(rows[0].total_tokens, 13701);
+    assert.ok(cursors.lobsterai, "LobsterAI owns its own cursor namespace");
+    assert.equal(cursors.quwork, undefined, "LobsterAI must not write the QuWork cursor");
+    assert.equal(cursors.dsh, undefined, "LobsterAI must not write the standalone dsh cursor");
   });
 });
 

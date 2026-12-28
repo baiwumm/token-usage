@@ -24774,6 +24774,34 @@ function resolveQuworkHome(env = process.env) {
   return path.join(os.homedir(), ".qurwork-desktop-dsh", ".dsh");
 }
 
+// LobsterAI desktop embeds the same DSH harness and points its DSH_HOME at
+// the Electron userData directory (Windows: %APPDATA%/LobsterAI/dsh-profile,
+// macOS: ~/Library/Application Support/LobsterAI/dsh-profile,
+// Linux: ${XDG_CONFIG_HOME:-~/.config}/LobsterAI/dsh-profile). Session logs
+// share the v4 zstd JSONL format, so the DSH kernel serves it with its own
+// source id + cursor namespace.
+function resolveLobsteraiHome(env = process.env, deps = {}) {
+  const explicit =
+    (typeof env?.TOKENUSAGE_LOBSTERAI_HOME === "string" && env.TOKENUSAGE_LOBSTERAI_HOME.trim()) ||
+    "";
+  if (explicit) return path.resolve(explicit);
+  const homeDir = typeof deps.home === "string" && deps.home ? deps.home : os.homedir();
+  const platform = deps.platform || process.platform;
+  if (platform === "win32") {
+    const appData =
+      (typeof env?.APPDATA === "string" && env.APPDATA.trim()) ||
+      path.join(homeDir, "AppData", "Roaming");
+    return path.join(appData, "LobsterAI", "dsh-profile");
+  }
+  if (platform === "darwin") {
+    return path.join(homeDir, "Library", "Application Support", "LobsterAI", "dsh-profile");
+  }
+  const xdgConfig =
+    (typeof env?.XDG_CONFIG_HOME === "string" && env.XDG_CONFIG_HOME.trim()) ||
+    path.join(homeDir, ".config");
+  return path.join(xdgConfig, "LobsterAI", "dsh-profile");
+}
+
 // Windows users commonly run Harness inside WSL while tokenusage itself runs
 // natively. Respect the repository-wide WSL mode contract and keep explicit
 // DSH home overrides authoritative: an override is a complete user choice, not
@@ -24883,6 +24911,10 @@ async function resolveDshSessionFiles(env = process.env, deps = {}) {
 
 async function resolveQuworkSessionFiles(env = process.env) {
   return collectDshSessionFiles([resolveQuworkHome(env)]);
+}
+
+async function resolveLobsteraiSessionFiles(env = process.env, deps = {}) {
+  return collectDshSessionFiles([resolveLobsteraiHome(env, deps)]);
 }
 
 // Inspect concatenated Zstandard frames without decompressing them. Harness
@@ -25899,6 +25931,17 @@ async function parseQuworkIncremental(options = {}) {
   });
 }
 
+// LobsterAI desktop runs a bundled DSH harness in its Electron userData
+// directory; reuse the DSH kernel with a dedicated source id and cursor
+// namespace so it can never share dedup state with standalone dsh or QuWork.
+async function parseLobsteraiIncremental(options = {}) {
+  return parseDshIncremental({
+    ...options,
+    source: "lobsterai",
+    stateKey: "lobsterai",
+  });
+}
+
 
 const {
   resolveCommandCodeHome,
@@ -26249,6 +26292,8 @@ module.exports = {
   resolveDshSessionFiles,
   resolveQuworkHome,
   resolveQuworkSessionFiles,
+  resolveLobsteraiHome,
+  resolveLobsteraiSessionFiles,
   isDshSessionLogName,
   parseDshVersion,
   readDshSessionText,
@@ -26259,6 +26304,7 @@ module.exports = {
   extractDshSessionUsage,
   parseDshIncremental,
   parseQuworkIncremental,
+  parseLobsteraiIncremental,
   // Command Code (`cmd`) — passive session-log reader
   resolveCommandCodeHome,
   resolveCommandCodeHomes,

@@ -1,7 +1,7 @@
 // Landing 来源墙数据：与 apps/web/src/lib/sources.ts 的 canonical id / 显示名 /
-// Logo 映射保持同源；当前 72 个采集来源按品牌合并为 69 项（qoder-cn→Qoder、
+// Logo 映射保持同源；当前 73 个采集来源按品牌合并为 70 项（qoder-cn→Qoder、
 // trae-cn→Trae、kilo-cli/kilocode→Kilo）。Landing 是暗色单主题，优先使用已登记
-// 的 -dark 变体；当前 69 项均已配置 Logo，未来新增未知无图来源仍回退确定性字母色块。
+// 的 -dark 变体；当前 70 项均已配置 Logo，未来新增未知无图来源仍回退确定性字母色块。
 
 export interface LandingSource {
   id: string;
@@ -9,7 +9,7 @@ export interface LandingSource {
   logo: string | null;
 }
 
-export const COLLECTOR_SOURCE_COUNT = 72;
+export const COLLECTOR_SOURCE_COUNT = 73;
 
 export const LANDING_SOURCES: LandingSource[] = [
   { id: "amp", label: "Amp", logo: "/brand-logos/amp.svg" },
@@ -143,6 +143,7 @@ export const LANDING_SOURCES: LandingSource[] = [
     logo: "/brand-logos/opensquilla.png",
   },
   { id: "teleagent", label: "TeleAgent", logo: "/brand-logos/teleagent.png" },
+  { id: "lobsterai", label: "LobsterAI", logo: "/brand-logos/lobsterai.png" },
 ];
 
 // 与 apps/web / monitor-ui 的 source-logos 字母色块同一算法与色板。

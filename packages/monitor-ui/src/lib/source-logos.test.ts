@@ -125,6 +125,10 @@ describe("sourceDisplayLabel / sourceLogoFile", () => {
     expect(canonicalSource("qurwork-desktop")).toBe("quwork");
     expect(sourceDisplayLabel("quwork")).toBe("QuWork");
     expect(sourceLogoFile("quwork")).toBe("/brand-logos/quwork.png");
+    expect(canonicalSource("lobsterai")).toBe("lobsterai");
+    expect(canonicalSource("lobster-ai")).toBe("lobsterai");
+    expect(sourceDisplayLabel("lobsterai")).toBe("LobsterAI");
+    expect(sourceLogoFile("lobsterai")).toBe("/brand-logos/lobsterai.png");
   });
 
   it("only hands out dark twins that are registered", () => {

@@ -161,6 +161,13 @@ describe("source logo and label", () => {
     expect(sourceLogoFile("omo")).toBe("/brand-logos/omo.svg");
   });
 
+  it("resolves the LobsterAI mark, label and aliases", () => {
+    expect(canonicalSource("lobsterai")).toBe("lobsterai");
+    expect(canonicalSource("lobster-ai")).toBe("lobsterai");
+    expect(sourceDisplayLabel("lobsterai")).toBe("LobsterAI");
+    expect(sourceLogoFile("lobsterai")).toBe("/brand-logos/lobsterai.png");
+  });
+
   it("returns null for sources without a shipped logo", () => {
     expect(sourceLogoFile("totally-unknown-cli")).toBeNull();
   });

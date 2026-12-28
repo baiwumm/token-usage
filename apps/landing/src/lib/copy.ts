@@ -271,7 +271,7 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
         },
         {
           title: "来源与模型双维度",
-          body: "72 个采集来源（Claude Code / Codex / Cursor / ZCode / Qwen / Amp / Warp / StepCode…），模型级成本归因。",
+          body: "73 个采集来源（Claude Code / Codex / Cursor / ZCode / Qwen / Amp / Warp / StepCode…），模型级成本归因。",
         },
         {
           title: "credits 独立维度",
@@ -286,8 +286,8 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
     },
     sources: {
       eyebrow: "04 / 来源",
-      title: "覆盖 72 个采集来源",
-      sub: "本地日志、SQLite 与账户级 API 全覆盖；按工具品牌合并展示 69 项，持续覆盖主流 AI 编码工具。",
+      title: "覆盖 73 个采集来源",
+      sub: "本地日志、SQLite 与账户级 API 全覆盖；按工具品牌合并展示 70 项，持续覆盖主流 AI 编码工具。",
       docsCta: "查看来源覆盖文档",
     },
     ownership: {

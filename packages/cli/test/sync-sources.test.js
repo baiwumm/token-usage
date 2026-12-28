@@ -121,6 +121,15 @@ test("freecode and quwork are selectable sources with their aliases", () => {
   assert.equal(resolveManualSourceScope({ source: "freecode-desktop" }), "freecode");
 });
 
+test("lobsterai resolves with its aliases", () => {
+  assert.equal(normalizeSyncSource("lobsterai"), "lobsterai");
+  assert.equal(normalizeSyncSource("lobster-ai"), "lobsterai");
+  assert.equal(normalizeSyncSource("lobster"), "lobsterai");
+  assert.equal(parseSyncSourceArg("lobster-ai"), "lobsterai");
+  assert.equal(resolveManualSourceScope({ source: "lobster-ai" }), "lobsterai");
+  assert.match(formatSyncSourceList(), /\blobsterai\b/);
+});
+
 test("unknown ids still fail loudly instead of degrading to a full scan", () => {
   assert.equal(normalizeSyncSource("totally-unknown-cli"), null);
   assert.throws(() => parseSyncSourceArg("totally-unknown-cli"), /Unknown --source value/);
