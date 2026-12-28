@@ -97,8 +97,9 @@ CLI 的 npm 安装命令，桌面端仅 Windows 有安装包（`docs/desktop-pla
   `\|`）；图片走白名单里的原生 `img` 映射（外链徽章 URL 过不了 next/image 的
   remotePatterns）。
 - **搜索**：静态导出没有服务端运行时，`src/app/api/search/route.ts` 用
-  `force-static` + `staticGET` 把索引固化成 `out/api/search` 静态文件，前端 RootProvider
-  以 `type: "static"` 客户端拉取后本地搜索。
+  `force-static` + `staticGET` 把索引固化成 `out/api/search` 静态文件，前端
+  `components/search-dialog.tsx`（`useStaticSearch`，经 RootProvider
+  `search.SearchDialog` 注入）拉取后本地搜索。
 - **主题**：本站暗色单主题——根布局 `forcedTheme: "dark"` + `DocsLayout`
   `themeSwitch: { enabled: false }`；`globals.css` 里 `--color-fd-*` 主色映射到
   Vermillion `--accent`，文档区与首页同一品牌色。

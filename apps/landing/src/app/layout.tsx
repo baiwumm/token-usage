@@ -5,6 +5,7 @@ import { RootProvider } from "fumadocs-ui/provider/next";
 
 import "@/styles/globals.css";
 
+import StaticSearchDialog from "@/components/search-dialog";
 import { UI_TRANSLATIONS } from "@/lib/fumadocs-i18n";
 import { serializeJsonLd } from "@/lib/json-ld";
 import {
@@ -93,7 +94,8 @@ const BOOT_VEIL_SCRIPT = `(function(){var v=document.getElementById("boot-veil")
 export default function RootLayout({ children }: { children: ReactNode }) {
   // 暗色单主题（2026-11-08 拍板）：class 写死在 html 上。文档区的 fumadocs
   // RootProvider 也要 forcedTheme dark（组件内部 useTheme 恒读 dark），搜索
-  // 索引走 staticClient 拉构建期固化的 out/api/search——本站无服务端运行时。
+  // 索引走 StaticSearchDialog（useStaticSearch 拉构建期固化的 out/api/search
+  // 整份索引本地检索）——本站无服务端运行时。
   return (
     // suppressHydrationWarning：next-themes（经 RootProvider）水合时会改
     // <html> 的 class / color-scheme 内联样式，需要豁免这条属性差异
@@ -130,7 +132,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         />
         <RootProvider
           i18n={{ locale: "zh-CN", translations: UI_TRANSLATIONS }}
-          search={{ options: { type: "static", api: "/api/search" } }}
+          search={{
+            SearchDialog: StaticSearchDialog,
+            options: { api: "/api/search" },
+          }}
           theme={{
             attribute: "class",
             defaultTheme: "dark",

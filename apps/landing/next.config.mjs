@@ -7,7 +7,7 @@ import { createMDX } from "fumadocs-mdx/next";
 // /docs 文档区的静态导出链路（同 better-admin/apps/website 验证过的组合）：
 // - fumadocs 原生 /api/search 服务端搜索不可用 → route 改 `staticGET` +
 //   `force-static`，构建期把索引固化为 out/api/search 静态文件，前端
-//   RootProvider 用 staticClient 拉取；
+//   StaticSearchDialog 用 useStaticSearch 拉取；
 // - trailingSlash: true 让每篇文档落到 out/docs/<slug>/index.html，静态
 //   托管无需扩展名改写；根路径 / 不受影响。
 const nextConfig = {
