@@ -1,0 +1,35 @@
+name: Dependabot cleanup
+
+# Dependabot PR 关闭后清理 head 分支：已合并的 PR 由仓库设置
+# delete_branch_on_merge 自动删除；未合并就关闭的（例如 major 升级被新提交
+# 取代后手动关闭）GitHub 不会删分支，这里补一刀，避免残留 dependabot/* 分支。
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dependabot-cleanup-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  cleanup:
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Delete Dependabot branch if present
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if gh api "repos/$REPO/git/ref/heads/$HEAD_REF" >/dev/null 2>&1; then
+            gh api --method DELETE "repos/$REPO/git/refs/heads/$HEAD_REF"
+          else
+            echo "branch already deleted: $HEAD_REF"
+          fi
