@@ -6,6 +6,19 @@
 > 0.4.x 之前的条目为压缩摘要；细节与当时的验收记录见 `docs/cli-release.md`
 > 与 `docs/archive/`。
 
+## 0.13.1
+
+2026-12-28。修 TeleAgent v3.4 采集（来源 `teleagent`，零契约 / DB 变更）：
+
+- **TeleAgent v3.4 DB 面**：Windows 新版（v3.4.0-rc.1）把数据目录改到 XDG 布局
+  `~/.local/share/TeleAgent/users/<owner>/`，日志不再写 `[cost]` 行，用量落到 OpenCode v1
+  结构的 `teleagent.db`；新增 `resolveTeleAgentDbFiles` / `readTeleAgentDbMessages`，复用
+  `readOpencodeDbMessages` + `parseOpencodeDbIncremental`，按实测口径（`total = input + output`、
+  `contextUsage.categories` 之和等于 `input`、`reasoning <= output`）拆包含式 input/cacheRead
+  与 output/reasoning，`session.directory` 补项目 `cwd`；
+- **路径与兼容**：Windows 保留 `%LOCALAPPDATA%/TeleAgent/users` 旧位置并补 XDG 候选，
+  macOS 也补 XDG 候选；旧日志解析器与 DB 面共存，`cursors.teleagent` 内状态互不覆盖。
+
 ## 0.13.0
 
 2026-12-26。**新来源 2 个**（来源总数 72 = 69 本地 + 3 账户级，品牌合并后 69 项），全部本地直读、零凭据：
