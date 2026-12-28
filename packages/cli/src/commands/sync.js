@@ -68,7 +68,7 @@ const { resolveCatPawNativeDbPaths, parseCatPawIncremental } = require("../lib/c
 const { resolveCodeArtsAgentDbPath, parseCodeArtsAgentIncremental } = require("../lib/codearts-agent");
 const { kinetaiosDbPath, parseKinetaiosIncremental } = require("../lib/kinetaios");
 const { resolveOpenSquillaDbPaths, parseOpenSquillaIncremental } = require("../lib/opensquilla");
-const { resolveTeleAgentLogFiles, parseTeleAgentIncremental } = require("../lib/teleagent");
+const { resolveTeleAgentLogFiles, resolveTeleAgentDbFiles, parseTeleAgentIncremental } = require("../lib/teleagent");
 const { resolveWpsComateSessionFiles, parseWpsComateIncremental } = require("../lib/wps-comate");
 const { resolvePiDesktopDbPath, parsePiDesktopIncremental } = require("../lib/pi-desktop");
 const { resolveAutoclawRoots, resolveAutoclawSessionFiles, parseAutoclawIncremental } = require("../lib/autoclaw");
@@ -2553,17 +2553,21 @@ async function cmdSync(argv, context = {}) {
       }
     }
 
-    // ── TeleAgent (中国电信) — `super-agent-server-*.log` cost lines ──
+    // ── TeleAgent (中国电信) — legacy `super-agent-server-*.log` cost lines
+    //    and v3.3+ `teleagent.db` (OpenCode-shaped message.data.tokens) ──
     let teleAgentResult = { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
     if (sourceAllowed("teleagent")) {
       const teleAgentFiles = resolveTeleAgentLogFiles({ home, env: process.env, platform: process.platform });
-      if (teleAgentFiles.length > 0) {
+      const teleAgentDbs = resolveTeleAgentDbFiles({ home, env: process.env, platform: process.platform });
+      if (teleAgentFiles.length > 0 || teleAgentDbs.length > 0) {
         if (progress?.enabled) progress.start(`Parsing TeleAgent ${renderBar(0)} | buckets 0`);
         try {
           teleAgentResult = await parseTeleAgentIncremental({
             files: teleAgentFiles,
+            dbPaths: teleAgentDbs,
             cursors,
             queuePath,
+            projectQueuePath,
             onProgress: makeProviderProgress("TeleAgent"),
           });
         } catch (err) { warnProviderParseFailure("TeleAgent", err, opts); }

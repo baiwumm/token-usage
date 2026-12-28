@@ -5,17 +5,24 @@ const fssync = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const { parseOpencodeDbIncremental } = require("./rollout");
+const { readOpencodeDbMessages, parseOpencodeDbIncremental } = require("./rollout");
+const { readSqliteJsonRows } = require("./sqlite-reader");
 
 // ── TeleAgent (中国电信 TeleAgent 桌面端) ─────────────────────────────────
 //
-// The desktop agent appends one log file per day under its `users` directory:
+// The desktop agent keeps its per-owner data under a `users/<owner>` directory.
+// Older builds only wrote logs; v3.3/v3.4 also stores an OpenCode-shaped
+// SQLite database (`teleagent.db`) next to them:
 //
-//   Windows: %LOCALAPPDATA%/TeleAgent/users
+//   Windows: %LOCALAPPDATA%/TeleAgent/users           (legacy logs)
+//            ${XDG_DATA_HOME:-~/.local/share}/TeleAgent/users  (v3.3+, logs + DB)
 //   macOS:   ~/Library/Application Support/TeleAgent/users
 //            ~/Library/Logs/TeleAgent/users
+//            ${XDG_DATA_HOME:-~/.local/share}/TeleAgent/users
 //   Linux:   ${XDG_DATA_HOME:-~/.local/share}/TeleAgent/users
 //   override: TOKENUSAGE_TELEAGENT_LOGS (a directory)
+//
+// Log surface (`super-agent-server-<date>.log`) — old builds only:
 //
 // Files are named `super-agent-server-<date>.log`. Every model call prints one
 // `[Info]` record whose Go logger sometimes wraps the payload onto the next
@@ -43,6 +50,24 @@ const { parseOpencodeDbIncremental } = require("./rollout");
 // unattributed: the shared OpenCode kernel still needs a `dbPath`, which is the
 // log file itself, and no `project`/`cwd` is invented here.
 //
+// DB surface (`users/<owner>/teleagent.db`) — v3.4 on this box:
+//
+// The v3.4 Windows build no longer emits any `[cost]` log lines (measured
+// 0 hits in the live `super-agent-server-*.log`); usage lives in the SQLite
+// `message` table as `data.tokens`, the same OpenCode v1 shape the shared
+// reader already serves. Two counter differences from OpenCode proper:
+//
+// * `total = input + output` (52/52 live rows) and the `contextUsage.categories`
+//   breakdown sums to `input` — so `input` is the INCLUSIVE prompt count (cache
+//   reads sit inside it) and must be split before the kernel sees it, or cache
+//   is billed at full price on top of the prompt.
+// * `reasoning <= output` on every row — reasoning is a subset of output and is
+//   split out of `output` (same discipline as ZCode's inclusive counters).
+//
+// Project attribution comes from `session.directory` (the v1 `message.data`
+// path.cwd is often empty); `providerID` (`NewApi`) is the routing vendor, so
+// every assistant row counts. `cost` is always 0 → read-time pricing.
+//
 // Incremental state lives in `cursors.teleagent` (the same namespace the kernel
 // uses for its per-message index, so the file cursors are re-attached after
 // every kernel call):
@@ -56,16 +81,20 @@ const MAX_LAST_MODELS = 500;
 const MAX_SEEN_HASHES = 50_000;
 /** Directory recursion cap when discovering log files below `users/`. */
 const MAX_LOG_WALK_DEPTH = 6;
+/** Directory recursion cap when discovering `teleagent.db` below `users/`. */
+const MAX_DB_WALK_DEPTH = 4;
 /** A single log line beyond this size is dropped instead of buffered. */
 const MAX_LOG_LINE_BYTES = 1024 * 1024;
 /** Read chunk size for the byte-offset reader. */
 const READ_CHUNK_BYTES = 1024 * 1024;
 
 const LOG_FILE_NAME_RE = /^super-agent-server-.*\.log$/i;
+const DB_FILE_NAME_RE = /^teleagent\.db$/i;
 const LOG_TIME_RE = /^(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?/;
 const REQUEST_ID_RE = /\[request_id:([^\]\s]+)\]/;
 const MODEL_NAME_RE = /GetModelCapabilities\b[^\n]*?\bmodel="([^"]+)"/;
 const COST_TOKENS_RE = /\[cost\b[^\n]*?\btokens\(\s*in=(\d+)\s+out=(\d+)\s+cacheRead=(\d+)\s*\)/;
+const DB_SESSION_DIRECTORY_SQL = "SELECT id, directory FROM session";
 
 function nonEmptyString(value) {
   return typeof value === "string" && value.trim() ? value.trim() : "";
@@ -77,7 +106,7 @@ function toNonNegativeInt(value) {
   return Math.floor(num);
 }
 
-/** TeleAgent 日志根目录候选（按平台划分）。`TOKENUSAGE_TELEAGENT_LOGS` 覆盖优先。 */
+/** TeleAgent 数据根目录候选（按平台划分）。`TOKENUSAGE_TELEAGENT_LOGS` 覆盖优先。 */
 function resolveTeleAgentLogDirs({
   home = os.homedir(),
   env = process.env,
@@ -86,43 +115,44 @@ function resolveTeleAgentLogDirs({
   const override = nonEmptyString(env.TOKENUSAGE_TELEAGENT_LOGS);
   if (override) return [path.resolve(override)];
 
+  const xdgData =
+    nonEmptyString(env.XDG_DATA_HOME) || path.join(home, ".local", "share");
+  const xdgUsersDir = path.join(xdgData, "TeleAgent", "users");
+
   if (platform === "win32") {
     const localAppData =
       nonEmptyString(env.LOCALAPPDATA) || path.join(home, "AppData", "Local");
-    return [path.join(localAppData, "TeleAgent", "users")];
+    // v3.3+ Windows builds switched to the XDG data layout
+    // (`~/.local/share/TeleAgent/users`); keep the legacy location as well.
+    return [...new Set([
+      path.join(localAppData, "TeleAgent", "users"),
+      xdgUsersDir,
+    ])];
   }
   if (platform === "darwin") {
     return [...new Set([
       path.join(home, "Library", "Application Support", "TeleAgent", "users"),
       path.join(home, "Library", "Logs", "TeleAgent", "users"),
+      xdgUsersDir,
     ])];
   }
-  const xdgData =
-    nonEmptyString(env.XDG_DATA_HOME) || path.join(home, ".local", "share");
-  return [path.join(xdgData, "TeleAgent", "users")];
+  return [xdgUsersDir];
 }
 
 /**
- * Recursively discover `super-agent-server-*.log` files below the platform
- * candidate directories. Returns `{ filePath, size, mtimeMs, ino }` snapshots
- * sorted by path so callers can persist them directly.
+ * Recursively discover files matching `nameRe` below the given roots. Returns
+ * `{ filePath, size, mtimeMs, ino }` snapshots sorted by path so callers can
+ * persist them directly.
  */
-function resolveTeleAgentLogFiles({
-  home = os.homedir(),
-  env = process.env,
-  platform = process.platform,
-  dirs,
-  deps = {},
-} = {}) {
+function walkTeleAgentFiles({ roots, nameRe, maxDepth, deps = {} }) {
   const existsSync = deps.existsSync || fssync.existsSync;
   const readdirSync = deps.readdirSync || fssync.readdirSync;
   const statSync = deps.statSync || fssync.statSync;
-  const roots = Array.isArray(dirs) ? dirs : resolveTeleAgentLogDirs({ home, env, platform });
   const found = new Map();
   const visited = new Set();
 
   const walk = (dir, depth) => {
-    if (depth > MAX_LOG_WALK_DEPTH) return;
+    if (depth > maxDepth) return;
     const key = path.resolve(dir);
     if (visited.has(key)) return;
     visited.add(key);
@@ -150,7 +180,7 @@ function resolveTeleAgentLogFiles({
         continue;
       }
       if (typeof entry !== "string" && !entry.isFile()) continue;
-      if (!LOG_FILE_NAME_RE.test(name)) continue;
+      if (!nameRe.test(name)) continue;
       try {
         const stat = statSync(full);
         if (!stat.isFile()) continue;
@@ -168,6 +198,46 @@ function resolveTeleAgentLogFiles({
 
   for (const root of roots) walk(root, 0);
   return [...found.values()].sort((a, b) => a.filePath.localeCompare(b.filePath));
+}
+
+/**
+ * Recursively discover `super-agent-server-*.log` files below the platform
+ * candidate directories.
+ */
+function resolveTeleAgentLogFiles({
+  home = os.homedir(),
+  env = process.env,
+  platform = process.platform,
+  dirs,
+  deps = {},
+} = {}) {
+  const roots = Array.isArray(dirs) ? dirs : resolveTeleAgentLogDirs({ home, env, platform });
+  return walkTeleAgentFiles({
+    roots,
+    nameRe: LOG_FILE_NAME_RE,
+    maxDepth: MAX_LOG_WALK_DEPTH,
+    deps,
+  });
+}
+
+/**
+ * Recursively discover `teleagent.db` files below the platform candidate
+ * directories (one DB per signed-in owner: `users/<owner>/teleagent.db`).
+ */
+function resolveTeleAgentDbFiles({
+  home = os.homedir(),
+  env = process.env,
+  platform = process.platform,
+  dirs,
+  deps = {},
+} = {}) {
+  const roots = Array.isArray(dirs) ? dirs : resolveTeleAgentLogDirs({ home, env, platform });
+  return walkTeleAgentFiles({
+    roots,
+    nameRe: DB_FILE_NAME_RE,
+    maxDepth: MAX_DB_WALK_DEPTH,
+    deps,
+  });
 }
 
 /** `2026/09/21 09:49:46.820855`（本地时区）→ epoch ms。 */
@@ -211,6 +281,79 @@ function parseCostLine(line) {
   const input = Math.max(0, inclusiveInput - cacheRead);
   if (input === 0 && output === 0 && cacheRead === 0) return null;
   return { input, output, cacheRead };
+}
+
+/**
+ * Split TeleAgent v3.4's inclusive counters into the disjoint columns the
+ * shared OpenCode kernel expects. Live rows satisfy `total = input + output`,
+ * `contextUsage.categories` sums to `input` (so cache reads sit inside
+ * `input`) and `reasoning <= output` (reasoning is a subset of output).
+ */
+function normalizeTeleAgentDbTokens(tokens) {
+  if (!tokens || typeof tokens !== "object") return tokens;
+  const rawInput = toNonNegativeInt(tokens.input);
+  const rawOutput = toNonNegativeInt(tokens.output);
+  const reasoning = toNonNegativeInt(tokens.reasoning);
+  const cacheRead = toNonNegativeInt(tokens.cache?.read);
+  const cacheWrite = toNonNegativeInt(tokens.cache?.write);
+  return {
+    ...tokens,
+    input: Math.max(0, rawInput - cacheRead - cacheWrite),
+    output: Math.max(0, rawOutput - reasoning),
+    reasoning,
+    cache: {
+      ...(tokens.cache && typeof tokens.cache === "object" ? tokens.cache : {}),
+      read: cacheRead,
+      write: cacheWrite,
+    },
+  };
+}
+
+/**
+ * Read the usage-bearing assistant rows of `teleagent.db` in the entry shape
+ * the shared OpenCode kernel consumes: `{ id, sessionID, timeUpdated, data }`.
+ * v1 `message.data.path.cwd` is often empty, so a missing cwd is filled from
+ * `session.directory`. Read failures propagate; a missing DB or missing tables
+ * is a normal miss and yields an empty list.
+ */
+function readTeleAgentDbMessages(dbPath, sqliteOptions = {}) {
+  if (!dbPath || !fssync.existsSync(dbPath)) return [];
+  const readOptions = {
+    label: "TeleAgent",
+    maxBuffer: 50 * 1024 * 1024,
+    timeout: 30_000,
+    ...sqliteOptions,
+  };
+  const messages = readOpencodeDbMessages(dbPath, readOptions, { propagateReadFailure: true });
+  if (!Array.isArray(messages) || messages.length === 0) return [];
+
+  const sessionDirs = new Map();
+  try {
+    for (const row of readSqliteJsonRows(dbPath, DB_SESSION_DIRECTORY_SQL, readOptions) || []) {
+      const id = nonEmptyString(row?.id);
+      const directory = nonEmptyString(row?.directory);
+      if (id && directory) sessionDirs.set(id, directory);
+    }
+  } catch (_error) {
+    // A DB without a `session` table still yields usage, just unattributed.
+  }
+
+  return messages.map((message) => {
+    const data = message?.data && typeof message.data === "object" ? message.data : null;
+    if (!data) return message;
+    const next = { ...data, tokens: normalizeTeleAgentDbTokens(data.tokens) };
+    const cwd = nonEmptyString(next.path?.cwd);
+    if (cwd) {
+      next.path = { ...(next.path && typeof next.path === "object" ? next.path : {}), cwd };
+    } else {
+      const sessionId = nonEmptyString(message?.sessionID || next.sessionID || next.session_id);
+      const directory = sessionId ? sessionDirs.get(sessionId) : "";
+      if (directory) {
+        next.path = { ...(next.path && typeof next.path === "object" ? next.path : {}), cwd: directory };
+      }
+    }
+    return { ...message, data: next };
+  });
 }
 
 function sha1Hex(value) {
@@ -370,13 +513,17 @@ function collectTeleAgentEntries({
 }
 
 /**
- * Incremental TeleAgent reader. Converts each log file's `[cost]` lines into
- * OpenCode entries and hands them to the shared kernel (per-request dedup,
- * half-hour buckets, source `teleagent`). No project attribution is emitted:
- * the log has no workspace path.
+ * Incremental TeleAgent reader. Handles both surfaces through the shared
+ * kernel (per-message dedup, half-hour buckets, source `teleagent`):
+ *
+ * * log files — each `[cost]` line becomes an OpenCode entry; no project
+ *   attribution (the log has no workspace path);
+ * * `teleagent.db` — OpenCode v1 `message` rows with inclusive counters split
+ *   by `normalizeTeleAgentDbTokens` and cwd restored from `session.directory`.
  */
 async function parseTeleAgentIncremental({
   files,
+  dbPaths,
   cursors,
   queuePath,
   onProgress,
@@ -428,7 +575,16 @@ async function parseTeleAgentIncremental({
     if (!fssync.existsSync(known)) delete fileCursors[known];
   }
 
-  if (targets.length === 0) {
+  const discoveredDbs = Array.isArray(dbPaths)
+    ? dbPaths
+    : resolveTeleAgentDbFiles({ home, env, platform });
+  const dbTargets = [];
+  for (const entry of discoveredDbs) {
+    const dbPath = typeof entry === "string" ? entry : entry?.filePath;
+    if (dbPath) dbTargets.push(dbPath);
+  }
+
+  if (targets.length === 0 && dbTargets.length === 0) {
     persistState();
     return totals;
   }
@@ -518,6 +674,44 @@ async function parseTeleAgentIncremental({
     }
   }
 
+  for (let index = 0; index < dbTargets.length; index += 1) {
+    const dbPath = dbTargets[index];
+    let stat;
+    try {
+      stat = fssync.statSync(dbPath);
+    } catch (_error) {
+      continue;
+    }
+    if (!stat.isFile()) continue;
+
+    const dbMessages = readTeleAgentDbMessages(dbPath);
+    if (dbMessages.length > 0) {
+      const result = await parseOpencodeDbIncremental({
+        ...rest,
+        dbMessages,
+        dbPath,
+        cursors: cursorState,
+        queuePath,
+        source: "teleagent",
+        cursorKey: "teleagent",
+      });
+      totals.recordsProcessed += result.messagesProcessed || 0;
+      totals.eventsAggregated += result.eventsAggregated || 0;
+      totals.bucketsQueued += result.bucketsQueued || 0;
+    }
+    persistState();
+
+    if (typeof onProgress === "function") {
+      onProgress({
+        index: index + 1,
+        total: dbTargets.length,
+        recordsProcessed: totals.recordsProcessed,
+        eventsAggregated: totals.eventsAggregated,
+        bucketsQueued: totals.bucketsQueued,
+      });
+    }
+  }
+
   persistState();
   return totals;
 }
@@ -525,8 +719,11 @@ async function parseTeleAgentIncremental({
 module.exports = {
   resolveTeleAgentLogDirs,
   resolveTeleAgentLogFiles,
+  resolveTeleAgentDbFiles,
   parseLogTimestampMs,
   parseCostLine,
+  normalizeTeleAgentDbTokens,
+  readTeleAgentDbMessages,
   collectTeleAgentEntries,
   parseTeleAgentIncremental,
 };
