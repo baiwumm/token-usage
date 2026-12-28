@@ -6,6 +6,20 @@
 > 0.4.x 之前的条目为压缩摘要；细节与当时的验收记录见 `docs/cli-release.md`
 > 与 `docs/archive/`。
 
+## 0.14.0
+
+2026-12-28。新增本地来源 `lobsterai`（来源总数 73 = 70 本地 + 3 账户级，品牌合并后 70 项）：
+
+- **LobsterAI 桌面端**：内嵌 DSH harness，读 Electron userData 下的
+  `dsh-profile/sessions/**/session.v4.jsonl.zstd`（Windows `%APPDATA%/LobsterAI`、macOS
+  `~/Library/Application Support/LobsterAI`、Linux `${XDG_CONFIG_HOME:-~/.config}/LobsterAI`，
+  env `TOKENUSAGE_LOBSTERAI_HOME`），复用 DSH 增量内核（source/cursor `lobsterai`，别名
+  `lobster-ai` / `lobster`），与 `dsh` / `quwork` 游标隔离；`kimi-k3.2-flash` 由 curated
+  fuzzy `kimi-k3` 定价；不建项目桶（同 `dsh`）；
+- **展示与文档**：Web / monitor-ui / 落地页登记 LobsterAI 的显示名、别名与 Logo
+  （`lobsterai.png`，取自安装包 `resources/app-icon/512x512.png`）；来源墙 / README / UI 规范 /
+  来源审计与计划 / CLI 契约中的来源计数统一为 73 raw / 70 canonical；零契约 / DB 变更。
+
 ## 0.13.1
 
 2026-12-28。修 TeleAgent v3.4 采集（来源 `teleagent`，零契约 / DB 变更）：
