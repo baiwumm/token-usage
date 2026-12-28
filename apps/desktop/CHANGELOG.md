@@ -4,6 +4,16 @@
 发版时在顶部新增一节，`## <版本号>` 行会被 release workflow 取作 GitHub Release
 正文。
 
+## 0.6.7
+
+2026-12-28。跟上 CLI 0.14.0 新增的 `lobsterai` 来源。
+
+- **来源标识**：补上 LobsterAI 的名称与图标（`lobsterai.png`，取自安装包
+  `resources/app-icon/512x512.png`），队列里出现 `lobsterai` 时不再显示原始 id 与首字母
+  色块；
+- 采集与上传仍由本机安装的 `tokenusage-cli` 负责（桌面端只做展示与 CLI 操作台）；建议同时把
+  CLI 升到 0.14.0。
+
 ## 0.6.6
 
 2026-12-26。跟上 CLI 新增的两个来源（Freecode / QuWork）。
