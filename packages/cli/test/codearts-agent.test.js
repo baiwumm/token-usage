@@ -15,6 +15,7 @@ const { test } = require("node:test");
 const {
   resolveCodeArtsAgentDbPath,
   readCodeArtsAgentMessages,
+  readCodeArtsAgentMessagesIncremental,
   parseCodeArtsAgentIncremental,
 } = require("../src/lib/codearts-agent");
 
@@ -160,6 +161,7 @@ test("CodeArts Agent reads v1 message rows once and stays idempotent", { skip: !
     assert.equal(first.recordsProcessed, 2);
     assert.equal(first.eventsAggregated, 2);
     assert.equal(first.bucketsQueued, 2);
+    assert.ok(cursors.codeartsAgent?.dbCursor, "the first read must persist a DB watermark");
 
     const rows = readQueue(queuePath).filter((row) => row.total_tokens > 0);
     assert.equal(rows.length, 2);
@@ -174,12 +176,40 @@ test("CodeArts Agent reads v1 message rows once and stays idempotent", { skip: !
     assert.equal(rows[0].conversation_count, 1);
     assert.equal(rows[1].total_tokens, 180);
 
-    // Same inputs + same cursor state: no new queue lines.
+    // Same inputs + same cursor state: only the boundary row is re-read so
+    // corrections remain visible, and no new queue lines are produced.
     const second = await parseCodeArtsAgentIncremental({ dbPath, cursors, queuePath });
-    assert.equal(second.recordsProcessed, 2);
+    assert.equal(second.recordsProcessed, 1);
     assert.equal(second.eventsAggregated, 0);
     assert.equal(second.bucketsQueued, 0);
     assert.equal(readQueue(queuePath).length, rows.length);
+
+    const idleRead = readCodeArtsAgentMessagesIncremental(
+      dbPath,
+      cursors.codeartsAgent.dbCursor,
+    );
+    assert.equal(idleRead.messages.length, 1);
+    assert.deepEqual(idleRead.cursor, cursors.codeartsAgent.dbCursor);
+
+    // A row appended after the watermark is still picked up.
+    const append = new DatabaseSync(dbPath);
+    append.prepare(V1_INSERT).run(
+      "msg-3",
+      "ses-1",
+      day + 60 * 60 * 1000,
+      day + 60 * 60 * 1000 + 1000,
+      messageData({
+        modelID: "pangu-code-1",
+        providerID: "huawei",
+        created: day + 60 * 60 * 1000,
+        completed: day + 60 * 60 * 1000 + 1000,
+      }),
+    );
+    append.close();
+    const third = await parseCodeArtsAgentIncremental({ dbPath, cursors, queuePath });
+    assert.equal(third.recordsProcessed, 2);
+    assert.equal(third.eventsAggregated, 1);
+    assert.equal(third.bucketsQueued, 1);
   });
 });
 

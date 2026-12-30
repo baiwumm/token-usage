@@ -14,6 +14,7 @@ import {
   getUser,
   insert,
   select,
+  update,
   upsert,
   __resetClientsForTests,
   assertConfigured,
@@ -105,6 +106,26 @@ describe("supabase-js semantics via the wrapper", () => {
 
     expect(rows).toHaveLength(1);
     expect(rows[0].id).toBe("a");
+  });
+
+  it("updates only rows matched by an in filter", async () => {
+    fake
+      .table("token_devices")
+      .push(
+        { id: "in-a", user_id: "u1", name: "one" },
+        { id: "in-b", user_id: "u1", name: "two" },
+        { id: "in-c", user_id: "u2", name: "three" },
+      );
+
+    const rows = await update("token_devices", { name: "renamed" }, [
+      ["id", "in", ["in-a", "in-b"]],
+      ["user_id", "eq", "u1"],
+    ]);
+
+    expect(rows.map((row) => row.id).sort()).toEqual(["in-a", "in-b"]);
+    expect(
+      fake.table("token_devices").find((row) => row.id === "in-c")?.name,
+    ).toBe("three");
   });
 
   it("upserts with ignore-duplicates for atomic first-write-wins", async () => {
