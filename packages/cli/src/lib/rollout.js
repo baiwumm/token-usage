@@ -25990,28 +25990,35 @@ const {
 
 const parseQwenIncremental = qwen.createQwenParser({
   ensureDir,
+  initTotals,
   normalizeHourlyState,
   getHourlyBucket,
   addTotals,
+  subtractTotals,
+  parseBucketKey,
   bucketKey,
   enqueueTouchedBuckets,
 });
 const parseAmpIncremental = amp.createAmpParser({
   ensureDir,
+  initTotals,
   normalizeHourlyState,
   getHourlyBucket,
   addTotals,
+  subtractTotals,
+  parseBucketKey,
   bucketKey,
   enqueueTouchedBuckets,
 });
 const parseWarpIncremental = warp.createWarpParser({
   ensureDir,
+  initTotals,
   normalizeHourlyState,
   getHourlyBucket,
   addTotals,
   subtractTotals,
+  parseBucketKey,
   bucketKey,
-  totalsKey,
   enqueueTouchedBuckets,
 });
 

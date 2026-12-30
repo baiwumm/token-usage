@@ -1,15 +1,22 @@
 "use strict";
 
+const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 
+const {
+  applySnapshotDiff,
+  buildSourceBuckets,
+  createSnapshotRecord,
+  pruneMissingFileSnapshots,
+  resetSourceBuckets,
+} = require("./bucket-snapshot");
 const { toNonNegativeInt, toUtcHalfHourStart } = require("./shared");
 
 const AMP_SOURCE = "amp";
 const AMP_CURSOR_KEY = "amp";
 const MAX_THREAD_BYTES = 32 * 1024 * 1024;
-const MAX_SEEN_IDS = 10_000;
 
 function resolveAmpRoots(env = process.env) {
   const explicit =
@@ -37,8 +44,9 @@ async function walkThreads(directory, depth = 0) {
   let entries;
   try {
     entries = await fs.readdir(directory, { withFileTypes: true });
-  } catch {
-    return [];
+  } catch (error) {
+    if (error?.code === "ENOENT") return [];
+    throw error;
   }
   const files = [];
   for (const entry of entries) {
@@ -154,9 +162,12 @@ function extractAmpThread(thread) {
 function createAmpParser(deps) {
   const {
     ensureDir,
+    initTotals,
     normalizeHourlyState,
     getHourlyBucket,
     addTotals,
+    subtractTotals,
+    parseBucketKey,
     bucketKey,
     enqueueTouchedBuckets,
   } = deps;
@@ -176,12 +187,50 @@ function createAmpParser(deps) {
       state.fileOffsets && typeof state.fileOffsets === "object"
         ? { ...state.fileOffsets }
         : {};
-    const seenIds = new Set(Array.isArray(state.seenIds) ? state.seenIds : []);
-    const hourlyState = normalizeHourlyState(cursors?.hourly);
+    const hourlyState = normalizeHourlyState(
+      structuredClone(cursors?.hourly || {}),
+    );
     const touchedBuckets = new Set();
     const threadFiles = Array.isArray(files)
       ? files
       : await resolveAmpThreadFiles(process.env);
+    const activeFiles = new Set(threadFiles);
+    const legacyState =
+      state.version !== 3 ||
+      Array.isArray(state.seenIds) ||
+      Object.values(fileOffsets).some(
+        (entry) =>
+          !entry ||
+          typeof entry !== "object" ||
+          !entry.records ||
+          typeof entry.contentHash !== "string" ||
+          !Array.isArray(entry.bucketKeys),
+      );
+    let previousSourceBuckets =
+      state.sourceBuckets &&
+      typeof state.sourceBuckets === "object" &&
+      !Array.isArray(state.sourceBuckets)
+        ? state.sourceBuckets
+        : null;
+    let changed = legacyState;
+    const ensurePreviousSourceBuckets = () => {
+      if (previousSourceBuckets) return;
+      previousSourceBuckets = buildSourceBuckets(state.fileOffsets || fileOffsets, {
+        addTotals,
+        initTotals,
+      });
+    };
+    if (legacyState) {
+      previousSourceBuckets = {};
+      resetSourceBuckets({
+        source: AMP_SOURCE,
+        hourlyState,
+        touchedBuckets,
+        parseBucketKey,
+        subtractTotals,
+      });
+      for (const key of Object.keys(fileOffsets)) delete fileOffsets[key];
+    }
     let recordsProcessed = 0;
     let eventsAggregated = 0;
 
@@ -190,44 +239,81 @@ function createAmpParser(deps) {
       let stat;
       try {
         stat = await fs.stat(filePath);
-      } catch {
-        continue;
+      } catch (error) {
+        if (error?.code === "ENOENT") {
+          if (fileOffsets[filePath]) {
+            ensurePreviousSourceBuckets();
+            changed = true;
+          }
+          delete fileOffsets[filePath];
+          continue;
+        }
+        throw error;
       }
-      const previous = fileOffsets[filePath] || {};
+      const previous = fileOffsets[filePath];
       if (
+        previous?.records &&
         previous.size === stat.size &&
+        previous.fileSize === stat.size &&
         previous.mtimeMs === stat.mtimeMs &&
+        previous.ctimeMs === stat.ctimeMs &&
         typeof previous.ino === "number" &&
         previous.ino === stat.ino
       ) {
         continue;
       }
       if (stat.size > MAX_THREAD_BYTES) continue;
+      const content = await fs.readFile(filePath);
+      if (content.length > MAX_THREAD_BYTES) continue;
+      const contentHash = crypto.createHash("sha256").update(content).digest("hex");
       let thread;
       try {
-        thread = JSON.parse(await fs.readFile(filePath, "utf8"));
-      } catch {
-        continue;
+        thread = JSON.parse(content.toString("utf8"));
+      } catch (error) {
+        if (error instanceof SyntaxError) {
+          throw new Error(`Invalid Amp thread JSON: ${filePath}`, {
+            cause: error,
+          });
+        }
+        throw error;
+      }
+      ensurePreviousSourceBuckets();
+      changed = true;
+      const records = extractAmpThread(thread);
+      const uniqueRecords = new Map();
+      for (const record of records) {
+        uniqueRecords.set(record.id, record);
+      }
+      const recordsById = {};
+      const bucketKeys = [];
+      const bucketIndexes = new Map();
+      for (const record of uniqueRecords.values()) {
+        const bucketStart = toUtcHalfHourStart(record.timestamp);
+        if (!bucketStart) continue;
+        Object.defineProperty(recordsById, record.id, {
+          value: createSnapshotRecord(
+            bucketKey(AMP_SOURCE, record.model, bucketStart),
+            record.totals,
+            bucketKeys,
+            bucketIndexes,
+          ),
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
       }
       fileOffsets[filePath] = {
         size: stat.size,
+        fileSize: stat.size,
         mtimeMs: stat.mtimeMs,
+        ctimeMs: stat.ctimeMs,
         ino: stat.ino,
+        contentHash,
+        records: recordsById,
+        bucketKeys,
       };
-      for (const record of extractAmpThread(thread)) {
-        recordsProcessed += 1;
-        if (seenIds.has(record.id)) continue;
-        const bucketStart = toUtcHalfHourStart(record.timestamp);
-        if (!bucketStart) continue;
-        addTotals(
-          getHourlyBucket(hourlyState, AMP_SOURCE, record.model, bucketStart)
-            .totals,
-          record.totals,
-        );
-        touchedBuckets.add(bucketKey(AMP_SOURCE, record.model, bucketStart));
-        seenIds.add(record.id);
-        eventsAggregated += 1;
-      }
+      recordsProcessed += records.length;
+      eventsAggregated += uniqueRecords.size;
       if (typeof onProgress === "function") {
         onProgress({
           index: fileIndex + 1,
@@ -239,9 +325,32 @@ function createAmpParser(deps) {
       }
     }
 
-    const seen = Array.from(seenIds);
-    const cappedSeen =
-      seen.length > MAX_SEEN_IDS ? seen.slice(-MAX_SEEN_IDS) : seen;
+    if (pruneMissingFileSnapshots(fileOffsets, activeFiles)) {
+      ensurePreviousSourceBuckets();
+      changed = true;
+    }
+    if (!changed) {
+      return {
+        recordsProcessed,
+        eventsAggregated,
+        bucketsQueued: 0,
+        cursorUnchanged: true,
+      };
+    }
+    const nextSourceBuckets = buildSourceBuckets(fileOffsets, {
+      addTotals,
+      initTotals,
+    });
+    applySnapshotDiff({
+      previous: previousSourceBuckets,
+      next: nextSourceBuckets,
+      hourlyState,
+      touchedBuckets,
+      parseBucketKey,
+      getHourlyBucket,
+      subtractTotals,
+      addTotals,
+    });
     const bucketsQueued = await enqueueTouchedBuckets({
       queuePath,
       hourlyState,
@@ -250,10 +359,13 @@ function createAmpParser(deps) {
     const updatedAt = new Date().toISOString();
     if (bucketsQueued > 0) hourlyState.updatedAt = updatedAt;
     cursors.hourly = hourlyState;
+    const nextState = { ...state };
+    delete nextState.seenIds;
     cursors[AMP_CURSOR_KEY] = {
-      ...state,
+      ...nextState,
+      version: 3,
       fileOffsets,
-      seenIds: cappedSeen,
+      sourceBuckets: nextSourceBuckets,
       updatedAt,
     };
 

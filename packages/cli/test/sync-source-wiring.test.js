@@ -68,6 +68,19 @@ test("every registered source has at least one sourceAllowed scan branch", () =>
   );
 });
 
+test("Qwen and Amp scan branches run when all source files disappear", () => {
+  assert.match(
+    syncJs,
+    /if \(qwenFiles\.length > 0 \|\| cursors\.qwen\)/,
+    "Qwen must run with an empty file list while a cursor exists so missing files are retracted and legacy state is rebuilt",
+  );
+  assert.match(
+    syncJs,
+    /if \(ampFiles\.length > 0 \|\| cursors\.amp\)/,
+    "Amp must run with an empty file list while a cursor exists so missing files are retracted and legacy state is rebuilt",
+  );
+});
+
 test("alias targets are registered source ids", () => {
   for (const [alias, target] of AUTO_SYNC_SOURCE_ALIASES) {
     assert.ok(

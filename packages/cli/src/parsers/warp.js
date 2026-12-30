@@ -5,11 +5,15 @@ const os = require("node:os");
 const path = require("node:path");
 
 const { readSqliteJsonRows } = require("../lib/sqlite-reader");
+const {
+  addSnapshotRecord,
+  applySnapshotDiff,
+  resetSourceBuckets,
+} = require("./bucket-snapshot");
 const { toNonNegativeInt, toUtcHalfHourStart } = require("./shared");
 
 const WARP_SOURCE = "warp";
 const WARP_CURSOR_KEY = "warp";
-const MAX_OBSERVATIONS = 10_000;
 
 function resolveWarpDbPaths(env = process.env) {
   const explicit =
@@ -63,7 +67,7 @@ function resolveWarpDbPaths(env = process.env) {
             path.join(home, ".config", "warp", "warp.sqlite"),
           ];
 
-  return candidates.filter((candidate) => fssync.existsSync(candidate));
+  return candidates;
 }
 
 function parseJsonObject(value) {
@@ -152,33 +156,55 @@ function readWarpUsageRows(dbPath, sqliteOptions = {}) {
     label: "Warp",
     maxBuffer: 16 * 1024 * 1024,
     timeout: 15_000,
+    throwOnReadFailure: true,
     ...sqliteOptions,
   };
-  let rows = readSqliteJsonRows(
-    dbPath,
-    "SELECT * FROM agent_conversations",
-    options,
-  )
-    .map(normalizeWarpRow)
-    .filter(Boolean);
+  let rows;
+  let agentTableExists = false;
+  try {
+    rows = readSqliteJsonRows(
+      dbPath,
+      "SELECT * FROM agent_conversations",
+      options,
+    )
+      .map(normalizeWarpRow)
+      .filter(Boolean);
+    agentTableExists = true;
+  } catch (error) {
+    if (!/no such table/i.test(formatReadError(error))) throw error;
+    rows = [];
+  }
   if (rows.length > 0) return rows;
 
-  rows = readSqliteJsonRows(dbPath, "SELECT * FROM ai_queries", options)
-    .map(normalizeWarpRow)
-    .filter(Boolean);
+  try {
+    rows = readSqliteJsonRows(dbPath, "SELECT * FROM ai_queries", options)
+      .map(normalizeWarpRow)
+      .filter(Boolean);
+  } catch (error) {
+    if (!/no such table/i.test(formatReadError(error))) throw error;
+    if (agentTableExists) return [];
+    throw new Error(`Warp database has no supported usage tables: ${dbPath}`, {
+      cause: error,
+    });
+  }
 
   return rows;
+}
+
+function formatReadError(error) {
+  return `${error?.message || ""} ${error?.cliError?.message || ""} ${error?.nodeSqliteError?.message || ""}`;
 }
 
 function createWarpParser(deps) {
   const {
     ensureDir,
+    initTotals,
     normalizeHourlyState,
     getHourlyBucket,
     addTotals,
     subtractTotals,
+    parseBucketKey,
     bucketKey,
-    totalsKey,
     enqueueTouchedBuckets,
   } = deps;
 
@@ -194,74 +220,85 @@ function createWarpParser(deps) {
       cursors?.[WARP_CURSOR_KEY] && typeof cursors[WARP_CURSOR_KEY] === "object"
         ? cursors[WARP_CURSOR_KEY]
         : {};
-    const observations =
-      state.observations && typeof state.observations === "object"
-        ? { ...state.observations }
-        : {};
-    const hourlyState = normalizeHourlyState(cursors?.hourly);
+    const hourlyState = normalizeHourlyState(
+      structuredClone(cursors?.hourly || {}),
+    );
     const touchedBuckets = new Set();
     const paths = Array.isArray(dbPaths)
       ? dbPaths
       : resolveWarpDbPaths(process.env);
+    const legacyState =
+      state.version !== 2 ||
+      (state.observations && typeof state.observations === "object");
+    if (legacyState) {
+      resetSourceBuckets({
+        source: WARP_SOURCE,
+        hourlyState,
+        touchedBuckets,
+        parseBucketKey,
+        subtractTotals,
+      });
+    }
+    const rowsById = new Map();
+    const progress = [];
     let recordsProcessed = 0;
-    let eventsAggregated = 0;
 
     for (let index = 0; index < paths.length; index += 1) {
       const dbPath = paths[index];
-      if (!dbPath || !fssync.existsSync(dbPath)) continue;
+      if (!dbPath) continue;
+      try {
+        const stat = fssync.statSync(dbPath);
+        if (!stat.isFile()) {
+          throw new Error(`Warp database path is not a file: ${dbPath}`);
+        }
+      } catch (error) {
+        if (error?.code === "ENOENT") continue;
+        throw error;
+      }
       const rows = readWarpUsageRows(dbPath, sqliteOptions);
       for (const row of rows) {
         recordsProcessed += 1;
-        const bucketStart = toUtcHalfHourStart(row.timestamp);
-        if (!bucketStart) continue;
-        const previous = observations[row.id];
-        if (
-          previous &&
-          previous.bucketStart === bucketStart &&
-          previous.model === row.model &&
-          totalsKey(previous.totals) === totalsKey(row.totals)
-        ) {
-          continue;
-        }
-        if (previous) {
-          subtractTotals(
-            getHourlyBucket(
-              hourlyState,
-              WARP_SOURCE,
-              previous.model,
-              previous.bucketStart,
-            ).totals,
-            previous.totals,
-          );
-          touchedBuckets.add(
-            bucketKey(WARP_SOURCE, previous.model, previous.bucketStart),
-          );
-        }
-        addTotals(
-          getHourlyBucket(hourlyState, WARP_SOURCE, row.model, bucketStart)
-            .totals,
-          row.totals,
-        );
-        touchedBuckets.add(bucketKey(WARP_SOURCE, row.model, bucketStart));
-        observations[row.id] = { ...row, bucketStart };
-        eventsAggregated += 1;
+        rowsById.set(row.id, row);
       }
-      if (typeof onProgress === "function") {
+      progress.push({
+        index: index + 1,
+        total: paths.length,
+        recordsProcessed,
+        eventsAggregated: rowsById.size,
+      });
+    }
+
+    const nextBuckets = {};
+    for (const row of rowsById.values()) {
+      const bucketStart = toUtcHalfHourStart(row.timestamp);
+      if (!bucketStart) continue;
+      addSnapshotRecord(
+        nextBuckets,
+        bucketKey(WARP_SOURCE, row.model, bucketStart),
+        row.totals,
+        { addTotals, initTotals },
+      );
+    }
+    applySnapshotDiff({
+      previous: legacyState ? undefined : state.buckets,
+      next: nextBuckets,
+      hourlyState,
+      touchedBuckets,
+      parseBucketKey,
+      getHourlyBucket,
+      subtractTotals,
+      addTotals,
+    });
+    if (typeof onProgress === "function") {
+      for (const entry of progress) {
         onProgress({
-          index: index + 1,
-          total: paths.length,
-          recordsProcessed,
-          eventsAggregated,
+          ...entry,
+          eventsAggregated: rowsById.size,
           bucketsQueued: touchedBuckets.size,
         });
       }
     }
 
-    const observationEntries = Object.entries(observations);
-    const cappedObservations =
-      observationEntries.length > MAX_OBSERVATIONS
-        ? Object.fromEntries(observationEntries.slice(-MAX_OBSERVATIONS))
-        : observations;
     const bucketsQueued = await enqueueTouchedBuckets({
       queuePath,
       hourlyState,
@@ -270,13 +307,16 @@ function createWarpParser(deps) {
     const updatedAt = new Date().toISOString();
     if (bucketsQueued > 0) hourlyState.updatedAt = updatedAt;
     cursors.hourly = hourlyState;
+    const nextState = { ...state };
+    delete nextState.observations;
     cursors[WARP_CURSOR_KEY] = {
-      ...state,
-      observations: cappedObservations,
+      ...nextState,
+      version: 2,
+      buckets: nextBuckets,
       updatedAt,
     };
 
-    return { recordsProcessed, eventsAggregated, bucketsQueued };
+    return { recordsProcessed, eventsAggregated: rowsById.size, bucketsQueued };
   };
 }
 

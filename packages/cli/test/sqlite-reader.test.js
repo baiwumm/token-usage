@@ -96,6 +96,20 @@ test("throwOnReadFailure 下 CLI 安全边界错误向上抛出且带 cliError",
   );
 });
 
+test("throwOnReadFailure 下数据库消失不会静默返回空数组", async () => {
+  fs.unlinkSync(dbPath);
+  assert.throws(
+    () => readSqliteJsonRows(dbPath, "SELECT 1;", { throwOnReadFailure: true }),
+    /file does not exist/,
+  );
+  await assert.rejects(
+    readSqliteJsonRowsAsync(dbPath, "SELECT 1;", { throwOnReadFailure: true }),
+    /file does not exist/,
+  );
+  assert.deepEqual(readSqliteJsonRows(dbPath, "SELECT 1;"), []);
+  assert.deepEqual(await readSqliteJsonRowsAsync(dbPath, "SELECT 1;"), []);
+});
+
 test("async 路径同纪律：超时不回退、返回空数组", async () => {
   const execFile = async () => {
     throw SYNC_TIMEOUT_ERROR;
