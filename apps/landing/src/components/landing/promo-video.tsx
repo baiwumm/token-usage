@@ -26,7 +26,6 @@ export function PromoVideo() {
       <div className="mx-auto w-full max-w-6xl px-6 py-14 sm:py-16">
         <div className="relative aspect-video overflow-hidden rounded-2xl border border-default/50 bg-surface-secondary">
           {playing ? (
-            // eslint-disable-next-line jsx-a11y/media-has-caption
             <video
               autoPlay
               controls
@@ -35,7 +34,15 @@ export function PromoVideo() {
               poster={POSTER_SRC}
               preload="none"
               src={VIDEO_SRC}
-            />
+            >
+              <track
+                default
+                kind="captions"
+                label="中文"
+                src="/video/token-usage-promo.zh-CN.vtt"
+                srcLang="zh-CN"
+              />
+            </video>
           ) : (
             <button
               aria-label={copy.promo.play}

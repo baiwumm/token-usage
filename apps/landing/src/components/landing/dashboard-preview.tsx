@@ -6,8 +6,9 @@
 // 2026-11-08 增补：重绘卡下方加「后台实拍」轮播（操作者指令——真实实例
 // 截图，深色 + netflix 主题色与本页朱红同调，侧栏邮箱区域已打码）。
 
-import { useEffect, useRef, useState } from "react";
-import { Typography } from "@heroui/react";
+import { useEffect, useState } from "react";
+import { PauseFill, PlayFill } from "@gravity-ui/icons";
+import { Button, Tooltip, Typography } from "@heroui/react";
 
 import { FlowNumber } from "./flow-number";
 import { SectionHeader } from "./section-header";
@@ -226,7 +227,8 @@ function MiniHeatmap({ cells }: { cells: Array<[string, number, number]> }) {
 
 // 后台实拍轮播：真实实例截图（1440×900，深色 + netflix 主题色，侧栏邮箱
 // 区域已打码）。四张全部预载（absolute 叠放 + opacity 过渡即交叉淡入）；
-// 每 6s 自动前进，悬停暂停；prefers-reduced-motion 时不自动轮播。
+// 每 6s 自动前进，悬停/聚焦暂停，并提供暂停按钮；prefers-reduced-motion
+// 时不自动轮播。
 const SHOTS = [
   { file: "/dashboard/app-overview.webp", alt: "仪表盘总览截图" },
   { file: "/dashboard/app-trends.webp", alt: "用量趋势截图" },
@@ -239,17 +241,37 @@ const SHOT_INTERVAL_MS = 6000;
 function ShotsCarousel() {
   const copy = LANDING_COPY.zh;
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const reducedRef = useRef(false);
+  const [manuallyPaused, setManuallyPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
 
   useEffect(() => {
-    reducedRef.current = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReducedMotion(query.matches);
+
+    update();
+    query.addEventListener("change", update);
+
+    return () => query.removeEventListener("change", update);
   }, []);
 
+  const paused = manuallyPaused || hovered || focused || reducedMotion;
+
+  const togglePaused = () => {
+    if (paused) {
+      setManuallyPaused(false);
+      setHovered(false);
+      setFocused(false);
+
+      return;
+    }
+
+    setManuallyPaused(true);
+  };
+
   useEffect(() => {
-    if (paused || reducedRef.current) return;
+    if (paused) return;
 
     const timer = setInterval(() => {
       setIndex((current) => (current + 1) % SHOTS.length);
@@ -261,8 +283,17 @@ function ShotsCarousel() {
   return (
     <div
       className="mt-12 flex flex-col gap-5"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
+      onBlurCapture={(event) => {
+        if (
+          !(event.relatedTarget instanceof Node) ||
+          !event.currentTarget.contains(event.relatedTarget)
+        ) {
+          setFocused(false);
+        }
+      }}
+      onFocusCapture={() => setFocused(true)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <Typography type="body-sm" weight="semibold">
@@ -296,12 +327,44 @@ function ShotsCarousel() {
           {copy.preview.shots[index]}
         </Typography>
         <div className="flex items-center gap-2">
+          <Tooltip delay={0}>
+            <Tooltip.Trigger>
+              <Button
+                isIconOnly
+                aria-label={
+                  reducedMotion
+                    ? copy.preview.shotsReducedMotion
+                    : paused
+                      ? copy.preview.shotsPlay
+                      : copy.preview.shotsPause
+                }
+                isDisabled={reducedMotion}
+                size="sm"
+                variant="ghost"
+                onPress={togglePaused}
+              >
+                {paused ? (
+                  <PlayFill aria-hidden="true" className="size-4" />
+                ) : (
+                  <PauseFill aria-hidden="true" className="size-4" />
+                )}
+              </Button>
+            </Tooltip.Trigger>
+            <Tooltip.Content showArrow>
+              <Tooltip.Arrow />
+              {reducedMotion
+                ? copy.preview.shotsReducedMotion
+                : paused
+                  ? copy.preview.shotsPlay
+                  : copy.preview.shotsPause}
+            </Tooltip.Content>
+          </Tooltip>
           {SHOTS.map((shot, shotIndex) => (
             <button
               key={shot.file}
               aria-current={shotIndex === index ? "true" : undefined}
               aria-label={`切换到第 ${shotIndex + 1} 张：${shot.alt}`}
-              className="rounded-full p-1"
+              className="flex size-6 items-center justify-center rounded-full"
               type="button"
               onClick={() => setIndex(shotIndex)}
             >

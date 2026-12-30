@@ -70,6 +70,9 @@ export interface LandingCopy {
     heatmapTitle: string;
     shotsTitle: string;
     shotsNote: string;
+    shotsPause: string;
+    shotsPlay: string;
+    shotsReducedMotion: string;
     /** 与组件内 SHOTS 文件顺序一一对应。 */
     shots: string[];
   };
@@ -229,6 +232,9 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
       heatmapTitle: "近一年活跃热力图",
       shotsTitle: "后台实拍",
       shotsNote: "真实实例截图 · 深色主题，与本页同一抹朱红",
+      shotsPause: "暂停自动轮播",
+      shotsPlay: "播放自动轮播",
+      shotsReducedMotion: "系统已启用减少动态效果，自动轮播已关闭",
       shots: [
         "仪表盘总览 —— 总量、来源构成与模型占比",
         "用量趋势 —— 按日/按月切换、构成拆分与成本分析",
@@ -485,6 +491,10 @@ export const LANDING_COPY: Record<"zh" | "en", LandingCopy> = {
       shotsTitle: "Inside the app",
       shotsNote:
         "Real instance screenshots · dark theme, the same vermillion as this page",
+      shotsPause: "Pause automatic rotation",
+      shotsPlay: "Resume automatic rotation",
+      shotsReducedMotion:
+        "Reduced motion is enabled, so automatic rotation is off",
       shots: [
         "Dashboard overview — totals, source mix and model shares",
         "Usage trends — daily/monthly, composition breakdown, cost analysis",

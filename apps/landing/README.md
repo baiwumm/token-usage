@@ -251,6 +251,8 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
 - `public/video/token-usage-promo.mp4`：产品宣传片（1920×1080、58.8s、H.264/AAC，约 4.7MB；
   原片按 CRF 24 重编码，兼顾画质与体积）。首页宣传片卡只在点击后挂载 `<video preload="none">`，
   首屏不加载该文件；README 里内嵌的同一条片子是 GitHub user-attachments 副本，换片时两处一起换。
+- `public/video/token-usage-promo.zh-CN.vtt`：宣传片中文 WebVTT 字幕，随 `<track default kind="captions">`
+  挂载；换片或改旁白时必须同步更新时间轴与文案。
 - `public/video/token-usage-promo-cover.webp`：宣传片封面（1920×1080，WebP quality 80，约 68KB），
   由 `.video-work/token-usage-film/covers/cover-16x9.png` 压缩，供首页视频卡使用。
 - `public/brand-logos/`、`public/achievement-art/`：从 `assets/brand-logos/` 与 apps/web public

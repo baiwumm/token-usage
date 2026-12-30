@@ -78,23 +78,29 @@ export function NavBar() {
 
         <div className="ml-auto flex items-center gap-2">
           <NavTooltip label={copy.nav.docs}>
-            <Link {...navIconLink("/docs/", false)}>
+            <Link {...navIconLink("/docs/", false)} aria-label={copy.nav.docs}>
               <BookOpen className="size-4" />
             </Link>
           </NavTooltip>
           <NavTooltip label={copy.nav.liveDemo}>
-            <Link {...navIconLink(DEMO_URL, true)}>
+            <Link
+              {...navIconLink(DEMO_URL, true)}
+              aria-label={copy.nav.liveDemo}
+            >
               <ChartLineArrowUp className="size-4" />
             </Link>
           </NavTooltip>
           <div className="hidden items-center gap-2 md:flex">
             <NavTooltip label="npm · tokenusage-cli">
-              <Link {...navIconLink(NPM_CLI_URL, true)}>
+              <Link
+                {...navIconLink(NPM_CLI_URL, true)}
+                aria-label="npm · tokenusage-cli"
+              >
                 <NpmIcon className="size-4" />
               </Link>
             </NavTooltip>
             <NavTooltip label="GitHub">
-              <Link {...navIconLink(REPO_URL, true)}>
+              <Link {...navIconLink(REPO_URL, true)} aria-label="GitHub">
                 <LogoGithub className="size-4" />
               </Link>
             </NavTooltip>

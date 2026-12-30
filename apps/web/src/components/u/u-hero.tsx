@@ -72,6 +72,7 @@ export function UHero({
             <Tooltip delay={0}>
               <Focusable>
                 <span
+                  aria-label={`${copy.allTime} · ${periodRange}`}
                   className="text-foreground font-medium outline-none focus-visible:outline-accent focus-visible:outline-2 focus-visible:outline-offset-2"
                   role="button"
                 >

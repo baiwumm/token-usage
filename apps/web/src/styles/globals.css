@@ -5,6 +5,16 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
+ * HeroUI's light success-soft foreground mixes the bright success hue with
+ * only 60% foreground, which falls below WCAG AA on the soft surface. Keep
+ * the soft background and status hue, but use a darker green for small text.
+ * Dark mode already clears 4.5:1 and is intentionally left untouched.
+ */
+:root:not(.dark):not([data-theme="dark"]) {
+  --success-soft-foreground: #166534;
+}
+
+/*
  * Maple Mono CN — self-hosted subset font.
  * Source: Maple Mono (OFL-1.1, https://github.com/subframe7536/maple-font v7.9).
  * Subset: GB2312 common hanzi + ASCII + CJK punctuation (6,893 glyphs, ~1.7 MB).
