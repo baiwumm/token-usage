@@ -225,6 +225,12 @@ dependencies` 保持 Enabled。`apps/web` 或其依赖变动才构建，`apps/de
 会被跳过；workspace 定义之外的文件（`docs/`、`.github/`、根级配置）算全局变更，docs-only 的
 push 也会部署 web。
 
+**安全响应头**：`apps/web/next.config.mjs` 对所有路径统一设置
+`Strict-Transport-Security: max-age=31536000`、`X-Content-Type-Options: nosniff`、
+`Referrer-Policy: strict-origin-when-cross-origin`、`X-Frame-Options: DENY` 与
+`Permissions-Policy: camera=(), microphone=(), geolocation=()`。自定义部署若在反向代理层覆盖
+这些响应头，应保留同等语义；落地站的静态托管响应头由根 `edgeone.json` 管理。
+
 **完成条件**：打开 `https://<部署域名>/api/functions/token-usage-public-config` 返回含
 `supabase_url` 的 JSON。
 
