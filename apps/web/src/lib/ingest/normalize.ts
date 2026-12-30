@@ -381,7 +381,16 @@ export function dedupeStates(
   const stateMap = new Map<string, NormalizedSessionState>();
 
   for (const state of states) {
-    stateMap.set(`${state.source}|${state.session_id}`, state);
+    const key = `${state.source}|${state.session_id}`;
+    const previous = stateMap.get(key);
+
+    if (
+      !previous ||
+      Date.parse(state.snapshot_verified_at) >
+        Date.parse(previous.snapshot_verified_at)
+    ) {
+      stateMap.set(key, state);
+    }
   }
 
   return Array.from(stateMap.values());

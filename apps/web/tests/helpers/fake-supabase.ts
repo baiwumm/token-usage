@@ -786,11 +786,64 @@ export class FakeSupabase {
     req: IncomingMessage,
     res: ServerResponse,
   ): Promise<void> {
+    const body = await this.readJsonBody(req);
+
+    if (name === "token_upsert_account_session_states") {
+      const userId = String(body.p_user_id ?? "");
+      const states = Array.isArray(body.p_states)
+        ? (body.p_states as Row[])
+        : [];
+      const def = this.tables.token_account_session_states;
+      let upserted = 0;
+
+      for (const entry of states) {
+        const candidate = this.applyDefaults(def, {
+          user_id: userId,
+          source: entry.source,
+          session_id: entry.session_id,
+          model: entry.model,
+          bucket_start: entry.bucket_start,
+          snapshot_verified_at: entry.snapshot_verified_at,
+          input_tokens: entry.input_tokens,
+          cached_input_tokens: entry.cached_input_tokens,
+          cache_creation_input_tokens: entry.cache_creation_input_tokens,
+          output_tokens: entry.output_tokens,
+          reasoning_output_tokens: entry.reasoning_output_tokens,
+          total_tokens: entry.total_tokens,
+          updated_at: new Date().toISOString(),
+        });
+        const existing = def.rows.find(
+          (row) =>
+            row.user_id === candidate.user_id &&
+            row.source === candidate.source &&
+            row.session_id === candidate.session_id,
+        );
+
+        if (!existing) {
+          def.rows.push(candidate);
+          upserted += 1;
+          continue;
+        }
+        if (
+          Date.parse(String(candidate.snapshot_verified_at)) >
+          Date.parse(String(existing.snapshot_verified_at))
+        ) {
+          const createdAt = existing.created_at;
+
+          Object.assign(existing, candidate, { created_at: createdAt });
+          upserted += 1;
+        }
+      }
+
+      this.json(res, 200, { upserted, skipped: states.length - upserted });
+
+      return;
+    }
+
     if (name !== "token_upsert_sessions") {
       return this.json(res, 404, { message: `Unknown function ${name}` });
     }
 
-    const body = await this.readJsonBody(req);
     const userId = String(body.p_user_id ?? "");
     const deviceId = String(body.p_device_id ?? "");
     const sessions = Array.isArray(body.p_sessions)
