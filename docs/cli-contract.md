@@ -487,7 +487,8 @@ Query：`from`、`to`（ISO 瞬时，按 `hour_start ∈ [from,to)`）、`limit`
 - 客户端契约（`dashboard-client` 的 loadAll 版本门）：version 与缓存一致 → 直接水合缓存
   跳过七个重请求；不一致或查询失败 → 正常全量拉取（fail-open）。手动刷新绕过本门
   （兜 reconcile / replay 这类不建 run 行的改数盲区）。payload 按
-  `user(JWT sub) + range/tz/device` 键缓存在 sessionStorage（上限 4 组筛选键）。
+  `user(JWT sub) + range/tz/device` 键缓存在 sessionStorage（上限 4 组筛选键）；缓存带
+  schema 版本，仅在写入后 15 分钟内可水合，设备时钟超前超过 5 分钟也视为未命中。
 
 ### 2.15 `GET /api/functions/token-usage-account-project-profiles`（设备令牌或 JWT｜CLI 面 + Dashboard 面）
 

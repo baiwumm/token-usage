@@ -2,9 +2,11 @@
 // (dashboard-data-cache.ts): version-scoped hits, per-user namespaces,
 // filter-key scoping, persistence pruning and fail-open behaviour.
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  DASHBOARD_CACHE_MAX_AGE_MS,
+  DASHBOARD_CACHE_SCHEMA,
   dashboardFilterCacheKey,
   dashboardUserCacheKey,
   readDashboardCache,
@@ -46,6 +48,10 @@ class FakeStorage implements Storage {
 const USER = "11111111-1111-1111-1111-111111111111";
 const FILTER = "all||Asia/Shanghai|";
 const VERSION = "2026-10-31T12:00:00.000Z";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function payloads(): DashboardPayloads {
   return {
@@ -147,7 +153,12 @@ describe("read/write roundtrip", () => {
       "token-usage.dashboard-cache",
       JSON.stringify({
         [reloadedUser]: {
-          [FILTER]: { version: VERSION, savedAt: 1, payloads: payloads() },
+          [FILTER]: {
+            schema: DASHBOARD_CACHE_SCHEMA,
+            version: VERSION,
+            savedAt: Date.now(),
+            payloads: payloads(),
+          },
         },
       }),
     );
@@ -179,5 +190,59 @@ describe("read/write roundtrip", () => {
     store.setItem("token-usage.dashboard-cache", "{not json");
 
     expect(readDashboardCache(USER, FILTER, VERSION, store)).toBeNull();
+  });
+
+  it("rejects entries written before the current payload schema", () => {
+    const store = new FakeStorage();
+    const user = "44444444-4444-4444-8444-444444444444";
+
+    store.setItem(
+      "token-usage.dashboard-cache",
+      JSON.stringify({
+        [user]: {
+          [FILTER]: {
+            version: VERSION,
+            savedAt: Date.now(),
+            payloads: payloads(),
+          },
+        },
+      }),
+    );
+
+    expect(readDashboardCache(user, FILTER, VERSION, store)).toBeNull();
+  });
+
+  it("expires a snapshot after fifteen minutes even when the version matches", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-30T12:00:00.000Z"));
+    const store = new FakeStorage();
+    const user = "55555555-5555-4555-8555-555555555555";
+    const data = payloads();
+
+    writeDashboardCache(user, FILTER, VERSION, data, store);
+    vi.advanceTimersByTime(DASHBOARD_CACHE_MAX_AGE_MS + 1);
+
+    expect(readDashboardCache(user, FILTER, VERSION, store)).toBeNull();
+  });
+
+  it("rejects far-future timestamps from a skewed device clock", () => {
+    const store = new FakeStorage();
+    const user = "66666666-6666-4666-8666-666666666666";
+
+    store.setItem(
+      "token-usage.dashboard-cache",
+      JSON.stringify({
+        [user]: {
+          [FILTER]: {
+            schema: DASHBOARD_CACHE_SCHEMA,
+            version: VERSION,
+            savedAt: Date.now() + 6 * 60_000,
+            payloads: payloads(),
+          },
+        },
+      }),
+    );
+
+    expect(readDashboardCache(user, FILTER, VERSION, store)).toBeNull();
   });
 });

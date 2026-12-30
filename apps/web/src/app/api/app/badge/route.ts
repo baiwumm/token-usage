@@ -389,19 +389,21 @@ export async function PUT(request: NextRequest) {
     const fallbackBadgeIds: string[] = [];
 
     if (removed.length > 0) {
-      for (const row of await loadBadges(session.userId)) {
-        if (!row.project || !removed.includes(row.project)) continue;
-        const updated = await update(
+      const fallbackIds = (await loadBadges(session.userId))
+        .filter((row) => row.project && removed.includes(String(row.project)))
+        .map((row) => String(row.id));
+
+      if (fallbackIds.length > 0) {
+        await update(
           BADGES_TABLE,
           { project: null, updated_at: patch.updated_at },
           [
-            ["id", "eq", row.id],
             ["user_id", "eq", session.userId],
+            ["id", "in", fallbackIds],
           ],
-          { returning: true },
+          { returning: false },
         );
-
-        fallbackBadgeIds.push(String(updated[0]?.id ?? row.id));
+        fallbackBadgeIds.push(...fallbackIds);
       }
     }
 

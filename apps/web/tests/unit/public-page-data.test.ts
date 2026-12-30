@@ -237,6 +237,21 @@ describe("assemblePublicPageData (docs/badge.md §4.7)", () => {
     expect(data.meta.peakDay).toBeNull();
     expect(data.meta.longestStreakDays).toBe(0);
   });
+
+  it("keeps the avatar only in the top-level page field", () => {
+    const data = assemblePublicPageData(
+      baseInput({
+        account: {
+          ...account,
+          avatarDataUri: "data:image/png;base64,DUPLICATE",
+        },
+        avatarDataUri: "data:image/png;base64,TOP-LEVEL",
+      }),
+    );
+
+    expect(data.avatarDataUri).toBe("data:image/png;base64,TOP-LEVEL");
+    expect(data.account).not.toHaveProperty("avatarDataUri");
+  });
 });
 
 describe("unlockedAchievements (docs/badge.md §6.5)", () => {

@@ -2,8 +2,8 @@
 // snapshot, sessions and sync runs for one user, then run the pure compute.
 //
 // The session/sync window starts at a fixed instant so the cached window key
-// only changes once a day (loadSessionRows / loadSyncRunRows are keyed by the
-// exact window). Sessions before 2000-01-01 are not real data for this app.
+// only changes once a day. Sessions before 2000-01-01 are not real data for
+// this app.
 //
 // Auth stays in the route handler; this module takes the resolved user id so
 // it is testable against the fake Supabase backend without browser cookies.
@@ -16,8 +16,8 @@ import { loadAchievementSeen } from "./seen";
 import { parseTzContext, type TzContext } from "@/lib/account/series";
 import {
   loadAccountUsage,
-  loadSessionRows,
-  loadSyncRunRows,
+  loadAchievementSessionRows,
+  loadAchievementSyncRunRows,
 } from "@/lib/api/account-data";
 import { jsonResponse } from "@/lib/api/http";
 
@@ -113,15 +113,15 @@ export async function loadAchievementsSnapshot(
   const { from, to } = sessionWindow(now);
   const [usage, sessions, syncRuns] = await Promise.all([
     loadAccountUsage(userId),
-    loadSessionRows(userId, from, to),
-    loadSyncRunRows(userId, from, to),
+    loadAchievementSessionRows(userId, from, to),
+    loadAchievementSyncRunRows(userId, from, to),
   ]);
 
   return computeAchievements({
     hourly: usage.hourly,
     sessionStates: usage.sessionStates,
-    sessions: sessions.sessions,
-    syncRuns: syncRuns.runs,
+    sessions,
+    syncRuns,
     devices: usage.deviceRows,
     tzContext,
     now,

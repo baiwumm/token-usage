@@ -370,6 +370,12 @@ describe("/api/app/badge multi-badge config (docs/badge.md §7.1–7.3)", () => 
       ]),
     );
     expect(body.fallbackBadgeIds).toEqual([droppedId]);
+    expect(
+      fake.requests.filter(
+        (entry) =>
+          entry.method === "PATCH" && entry.table === "token_public_badges",
+      ),
+    ).toHaveLength(1);
 
     // The row itself was rewritten, not just the response.
     const dropped = fake

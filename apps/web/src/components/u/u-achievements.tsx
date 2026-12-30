@@ -9,15 +9,25 @@ import type { Locale } from "@/lib/copy/locale-config";
 import type { PublicPageCopy } from "@/lib/copy/public-page";
 
 import { Button, Description, Typography, cn } from "@heroui/react";
+import dynamic from "next/dynamic";
 import { useState } from "react";
-
-import { UAchievementDialog } from "./u-achievement-dialog";
 
 import { AchievementMedallion } from "@/components/achievement-medallion";
 import { TierBadge } from "@/components/achievement-tier-badge";
 import { achievementById, TIERS } from "@/lib/achievements/catalog";
 import { achievementCopy } from "@/lib/copy/achievements";
 import { formatMessage } from "@/lib/copy/message";
+
+const loadUAchievementDialog = () =>
+  import("./u-achievement-dialog").then((mod) => mod.UAchievementDialog);
+const UAchievementDialog = dynamic(loadUAchievementDialog, {
+  ssr: false,
+  loading: () => null,
+});
+
+function preloadUAchievementDialog(): void {
+  void loadUAchievementDialog().catch(() => undefined);
+}
 
 export function UAchievements({
   items,
@@ -72,6 +82,8 @@ export function UAchievements({
                 )}
                 style={{ animationDelay: `${360 + index * 60}ms` }}
                 variant="ghost"
+                onFocus={preloadUAchievementDialog}
+                onPointerEnter={preloadUAchievementDialog}
                 onPress={() => {
                   setSelected(item);
                   setOpen(true);
@@ -99,15 +111,17 @@ export function UAchievements({
         </div>
       )}
 
-      <UAchievementDialog
-        locale={locale}
-        open={open}
-        progress={selected}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) setSelected(null);
-        }}
-      />
+      {open ? (
+        <UAchievementDialog
+          locale={locale}
+          open={open}
+          progress={selected}
+          onOpenChange={(next) => {
+            setOpen(next);
+            if (!next) setSelected(null);
+          }}
+        />
+      ) : null}
     </section>
   );
 }

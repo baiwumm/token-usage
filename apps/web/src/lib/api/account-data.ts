@@ -599,3 +599,39 @@ export function loadSyncRunRows(
 
   return promise;
 }
+
+// Achievement computation needs only a narrow projection of the two large
+// history tables. Selecting every analytics column and re-reading devices for
+// each table multiplied bandwidth and memory for no additional signal; the
+// achievement device timeline comes from usage.deviceRows instead.
+export function loadAchievementSessionRows(
+  userId: string,
+  fromIso: string,
+  toIso: string,
+): Promise<RestRow[]> {
+  return selectAll("token_sessions", {
+    columns: "started_at,ended_at,project_key,total_tokens",
+    filters: [
+      ["user_id", "eq", userId],
+      ["ended_at", "gte", fromIso],
+      ["ended_at", "lt", toIso],
+    ],
+    order: "ended_at.asc,source.asc,session_id.asc,device_id.asc",
+  });
+}
+
+export function loadAchievementSyncRunRows(
+  userId: string,
+  fromIso: string,
+  toIso: string,
+): Promise<RestRow[]> {
+  return selectAll("token_sync_runs", {
+    columns: "started_at,result",
+    filters: [
+      ["user_id", "eq", userId],
+      ["started_at", "gte", fromIso],
+      ["started_at", "lt", toIso],
+    ],
+    order: "started_at.asc,run_id.asc,device_id.asc",
+  });
+}

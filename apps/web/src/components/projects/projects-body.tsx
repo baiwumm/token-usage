@@ -45,6 +45,8 @@ export interface ProjectsBodyProps {
   simulatedState:
     "ready" | "loading" | "empty" | "error" | "detailError" | null;
   onOpen: (project: ProjectItem) => void;
+  /** Warm the lazy detail chunk before activation. */
+  onOpenIntent?: () => void;
   onRetry: () => void;
 }
 
@@ -417,6 +419,7 @@ export function ProjectsBody(props: ProjectsBodyProps) {
     replayNonce,
     simulatedState,
     onOpen,
+    onOpenIntent,
     onRetry,
   } = props;
   const allProjects = payload?.projects ?? [];
@@ -551,6 +554,7 @@ export function ProjectsBody(props: ProjectsBodyProps) {
                   windowShare:
                     windowTotal > 0 ? project.total_tokens / windowTotal : 0,
                   onOpen: () => onOpen(project),
+                  onOpenIntent,
                 };
 
                 return view === "cards" ? (

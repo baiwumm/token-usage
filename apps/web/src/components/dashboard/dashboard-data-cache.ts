@@ -32,7 +32,15 @@ export interface DashboardPayloads {
   achievements: AchievementsPayload;
 }
 
+/** Bump whenever the persisted payload shape or interpretation changes. */
+export const DASHBOARD_CACHE_SCHEMA = 2;
+/** A reload may reuse a snapshot briefly, but never across a stale session. */
+export const DASHBOARD_CACHE_MAX_AGE_MS = 15 * 60_000;
+/** Tolerate small device-clock jumps without accepting far-future entries. */
+const MAX_FUTURE_SKEW_MS = 5 * 60_000;
+
 interface StoredEntry {
+  schema: number;
   version: string;
   savedAt: number;
   payloads: DashboardPayloads;
@@ -126,6 +134,7 @@ function isStoredEntry(value: unknown): value is StoredEntry {
   const entry = value as Partial<StoredEntry>;
 
   if (
+    entry.schema !== DASHBOARD_CACHE_SCHEMA ||
     typeof entry.version !== "string" ||
     typeof entry.savedAt !== "number" ||
     !Number.isFinite(entry.savedAt)
@@ -148,6 +157,12 @@ function isStoredEntry(value: unknown): value is StoredEntry {
   );
 }
 
+function isFreshEntry(entry: StoredEntry, now = Date.now()): boolean {
+  const age = now - entry.savedAt;
+
+  return age >= -MAX_FUTURE_SKEW_MS && age <= DASHBOARD_CACHE_MAX_AGE_MS;
+}
+
 function readStore(store: Storage | null): CacheStore {
   if (store == null) return {};
 
@@ -163,9 +178,12 @@ function readStore(store: Storage | null): CacheStore {
     for (const [userKey, entries] of Object.entries(parsed)) {
       if (entries == null || typeof entries !== "object") continue;
       const valid: Record<string, StoredEntry> = {};
+      const now = Date.now();
 
       for (const [filterKey, entry] of Object.entries(entries)) {
-        if (isStoredEntry(entry)) valid[filterKey] = entry;
+        if (isStoredEntry(entry) && isFreshEntry(entry, now)) {
+          valid[filterKey] = entry;
+        }
       }
       if (Object.keys(valid).length > 0) clean[userKey] = valid;
     }
@@ -211,14 +229,18 @@ export function readDashboardCache(
   const memoryHit = userMap(userKey).get(filterKey);
 
   if (memoryHit) {
-    return isStoredEntry(memoryHit) && memoryHit.version === version
-      ? memoryHit.payloads
-      : null;
+    if (!isFreshEntry(memoryHit)) {
+      userMap(userKey).delete(filterKey);
+
+      return null;
+    }
+
+    return memoryHit.version === version ? memoryHit.payloads : null;
   }
 
   const persisted = readStore(store)[userKey]?.[filterKey];
 
-  if (!isStoredEntry(persisted)) return null;
+  if (!isStoredEntry(persisted) || !isFreshEntry(persisted)) return null;
 
   userMap(userKey).set(filterKey, persisted);
 
@@ -234,12 +256,18 @@ export function writeDashboardCache(
   store: Storage | null = safeSessionStorage(),
 ): void {
   const entry: StoredEntry = {
+    schema: DASHBOARD_CACHE_SCHEMA,
     version,
     savedAt: Date.now(),
     payloads,
   };
 
   const map = userMap(userKey);
+  const now = Date.now();
+
+  for (const [key, candidate] of map) {
+    if (!isFreshEntry(candidate, now)) map.delete(key);
+  }
 
   map.delete(filterKey); // re-insert below so Map order tracks recency
   map.set(filterKey, entry);

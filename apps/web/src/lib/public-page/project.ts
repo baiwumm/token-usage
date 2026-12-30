@@ -6,7 +6,11 @@
 import type { AchievementProgress } from "@/lib/achievements/types";
 import type { BadgeData } from "@/lib/badge/types";
 import type { HeatmapPayload } from "@/lib/dashboard/api";
-import type { PublicPageData, PublicPageMeta } from "./types";
+import type {
+  PublicPageAccount,
+  PublicPageData,
+  PublicPageMeta,
+} from "./types";
 
 import {
   capDayPoints,
@@ -51,7 +55,16 @@ export function assemblePublicPageData(input: PublicPageInput): PublicPageData {
   };
 
   return {
-    account: input.account,
+    account: {
+      scope: input.account.scope,
+      project: input.account.project,
+      displayName: input.account.displayName,
+      range: input.account.range,
+      totals: input.account.totals,
+      sources: input.account.sources,
+      models: input.account.models,
+      series: input.account.series,
+    } satisfies PublicPageAccount,
     meta,
     avatarDataUri: input.avatarDataUri,
     timezone: input.timezone,

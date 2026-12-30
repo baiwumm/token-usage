@@ -136,6 +136,7 @@ interface FilterChainable {
   gt(column: string, value: unknown): FilterChainable;
   gte(column: string, value: unknown): FilterChainable;
   lt(column: string, value: unknown): FilterChainable;
+  in(column: string, values: readonly unknown[]): FilterChainable;
   is(column: string, value: unknown): FilterChainable;
   order(column: string, options: { ascending?: boolean }): FilterChainable;
 }
@@ -163,6 +164,9 @@ function applyFilters<C extends FilterChainable>(
         break;
       case "lt":
         result = result.lt(column, value) as C;
+        break;
+      case "in":
+        result = result.in(column, value as readonly unknown[]) as C;
         break;
       case "is":
         result = result.is(column, value === "null" ? null : value) as C;

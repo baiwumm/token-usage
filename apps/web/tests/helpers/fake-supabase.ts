@@ -219,6 +219,18 @@ function matchesFilter(
       return cell != null && compareValues(cell, value) >= 0;
     case "lt":
       return cell != null && compareValues(cell, value) < 0;
+    case "in": {
+      const body =
+        value.startsWith("(") && value.endsWith(")")
+          ? value.slice(1, -1)
+          : value;
+
+      return body.split(",").some((item) => {
+        const candidate = item.replace(/^"|"$/g, "");
+
+        return cell != null && String(cell) === candidate;
+      });
+    }
     case "is":
       if (value === "null") return cell == null;
       if (value === "not.null") return cell != null;
@@ -233,6 +245,11 @@ export class FakeSupabase {
   private server: Server | null = null;
   private port = 0;
   tables = defaultTables();
+  requests: Array<{
+    method: string;
+    table: string | null;
+    query: string;
+  }> = [];
   // device token → auth user accepted by /auth/v1/user
   authUsers = new Map<string, { id: string; email: string | null }>();
   // Tokens the fake Auth server rejects with a non-401 4xx (e.g. the 400
@@ -262,6 +279,7 @@ export class FakeSupabase {
 
   reset(): void {
     this.tables = defaultTables();
+    this.requests = [];
     this.conflictInjection = null;
     this.authUsers.clear();
     this.authUserErrors.clear();
@@ -656,6 +674,15 @@ export class FakeSupabase {
     res: ServerResponse,
   ): Promise<void> {
     const url = new URL(String(req.url), "http://localhost");
+    const requestTableMatch = url.pathname.match(/^\/rest\/v1\/([^/]+)$/);
+
+    this.requests.push({
+      method: req.method ?? "",
+      table: requestTableMatch
+        ? decodeURIComponent(requestTableMatch[1])
+        : null,
+      query: url.search,
+    });
     const path = url.pathname;
 
     if (path === "/auth/v1/user" && req.method === "GET") {
