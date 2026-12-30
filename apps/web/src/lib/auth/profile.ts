@@ -9,6 +9,7 @@
 import { useCallback, useEffect } from "react";
 
 import { authBrowserClient } from "@/lib/auth/browser";
+import { storageUploadErrorMessage } from "@/lib/api/storage-upload-error";
 import {
   useProfileStore,
   type Profile,
@@ -104,7 +105,15 @@ export function useAvatarUpload(): {
         .from(AVATAR_BUCKET)
         .upload(path, file, { upsert: true, contentType: file.type });
 
-      if (uploadError) return { error: uploadError.message };
+      if (uploadError) {
+        return {
+          error: storageUploadErrorMessage(
+            uploadError,
+            "Upload failed",
+            "2 MB",
+          ),
+        };
+      }
 
       const {
         data: { publicUrl },

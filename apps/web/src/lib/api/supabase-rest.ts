@@ -23,6 +23,11 @@ import {
   type AuthError,
 } from "@supabase/supabase-js";
 
+import {
+  isStorageSizeError,
+  storageUploadErrorMessage,
+} from "@/lib/api/storage-upload-error";
+
 export type RestRow = Record<string, unknown>;
 
 export class SupabaseError extends Error {
@@ -369,7 +374,13 @@ export async function storageUpload(
       upsert: false,
     });
 
-  if (error) throw new SupabaseError(error.message, 500, error);
+  if (error) {
+    throw new SupabaseError(
+      storageUploadErrorMessage(error, "Upload failed", "512 KB"),
+      isStorageSizeError(error) ? 413 : 500,
+      error,
+    );
+  }
 }
 
 export async function storageRemove(

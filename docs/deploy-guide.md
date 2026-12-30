@@ -93,7 +93,7 @@ npx supabase db push
 
 **方式 B：SQL Editor 手动执行**
 
-在 SQL Editor 按文件名顺序逐个粘贴执行（共 26 个）：
+在 SQL Editor 按文件名顺序逐个粘贴执行（共 27 个）：
 
 | 迁移 | 作用 |
 | --- | --- |
@@ -123,6 +123,7 @@ npx supabase db push
 | `20261201000000_revoke_recent_tables.sql` | 3 张新表的 `REVOKE/GRANT` 权限收口（幂等，审计加固） |
 | `20261202000000_avatars_mime_allowlist.sql` | `avatars` 桶仅允许 PNG / JPEG / WebP，Storage 层拒绝 SVG（幂等） |
 | `20261202000001_badge_label_unique.sql` | 徽章名称按用户 trim + 忽略大小写唯一，封住并发判重竞态（幂等） |
+| `20261231000000_avatars_file_size_limit.sql` | `avatars` 桶 2 MiB Storage 上限，与头像/项目 logo 入口限制对齐（幂等） |
 
 **完成条件**：Table Editor 里出现 `token_devices`、`token_device_tokens`、`token_device_codes`、
 `token_usage_hourly`、`token_account_session_states`、`token_sessions`、`token_sync_runs`、
@@ -131,7 +132,8 @@ npx supabase db push
 且**没有任何 policy**——RLS 全拒（客户端零直连）是本项目的安全姿态，数据只经应用服务端读写。
 （`token_allowed_emails` 与 `avatars` 桶随所选可选项出现。）`avatars` 桶建好后由
 `20261202000000` 把 MIME 白名单收紧为 PNG / JPEG / WebP；SVG 在浏览器上传入口与 Storage
-边界都会被拒绝。徽章名称唯一索引若因存量重复非空名称建失败，需先人工确认并处理重复行，迁移不会删改数据。
+边界都会被拒绝。`20261231000000` 把桶内对象限制为 2 MiB，与头像入口一致；项目 logo 仍由
+路由额外限制为 512 KiB。徽章名称唯一索引若因存量重复非空名称建失败，需先人工确认并处理重复行，迁移不会删改数据。
 
 > **升级提示（2026-11-13 徽章模型重置）**：`20261113000000` 会 drop 旧徽章表，历史令牌全部
 > 作废。升级后需在 `/settings?section=badges` 重新新增徽章、把新的 `api/badge?token=…` 链接
