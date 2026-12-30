@@ -56,12 +56,31 @@ export async function readJsonBody(request: Request): Promise<unknown> {
     throw new HttpError("Upload too large", 413);
   }
 
-  const text = await request.text();
+  if (!request.body) return {};
+
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let byteLength = 0;
+  let text = "";
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+
+      if (done) break;
+      byteLength += value.byteLength;
+      if (byteLength > MAX_BODY_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw new HttpError("Upload too large", 413);
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
 
   if (!text) return {};
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) {
-    throw new HttpError("Upload too large", 413);
-  }
 
   try {
     return JSON.parse(text) as unknown;
