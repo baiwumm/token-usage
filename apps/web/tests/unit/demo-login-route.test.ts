@@ -93,6 +93,23 @@ describe("demo-login route", () => {
     expect(target.search).toBe("");
   });
 
+  it.each([
+    "//evil.example/",
+    "/\\evil.example/",
+    "/\t/evil.example/",
+    "/foo/%2e%2e//evil.example/",
+  ])("rejects ambiguous next path %j", async (candidate) => {
+    const target = location(
+      await GET(
+        request(`/api/app/demo-login?next=${encodeURIComponent(candidate)}`),
+      ),
+    );
+
+    expect(target.origin).toBe("http://demo.localhost");
+    expect(target.pathname).toBe("/");
+    expect(target.search).toBe("");
+  });
+
   it("redirects auth failures to the login error page", async () => {
     auth.signInWithPassword.mockResolvedValue({
       error: { message: "invalid" },
