@@ -98,10 +98,20 @@ export async function markAchievementsSeen(
 const SHARED_TTL_MS = 15_000;
 const inFlight = new Map<string, Promise<AchievementsPayload>>();
 const settled = new Map<string, { at: number; payload: AchievementsPayload }>();
+let generation = 0;
+
+/** Monotonic revision used by consumers that reuse a payload across filters. */
+export function getAchievementsSharedGeneration(): number {
+  return generation;
+}
 
 /** Forget cached payloads after a seen-water mark write or a forced refresh. */
 export function invalidateAchievementsShared(): void {
+  generation += 1;
   settled.clear();
+  // An older request may still be running, but it must no longer satisfy the
+  // next read after a seen-water mark write. Its completion is ignored below.
+  inFlight.clear();
 }
 
 export function fetchAchievementsShared({
@@ -123,17 +133,27 @@ export function fetchAchievementsShared({
   }
   settled.delete(key);
 
+  const requestGeneration = generation;
   const request: Promise<AchievementsPayload> = fetchAchievements({
     tz,
     offsetMinutes,
   }).then(
     (payload) => {
-      settled.set(key, { at: Date.now(), payload });
+      if (requestGeneration === generation) {
+        settled.set(key, { at: Date.now(), payload });
 
-      return payload;
+        return payload;
+      }
+
+      // A seen-water mark landed while this GET was running. Do not hand the
+      // stale payload to the dashboard/watcher, and remove this request before
+      // retrying so the recursive read cannot dedupe onto itself.
+      if (inFlight.get(key) === request) inFlight.delete(key);
+
+      return fetchAchievementsShared({ tz, offsetMinutes });
     },
     (error: unknown) => {
-      settled.delete(key);
+      if (requestGeneration === generation) settled.delete(key);
       throw error;
     },
   );

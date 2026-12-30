@@ -36,6 +36,7 @@ interface StoredEntry {
   version: string;
   savedAt: number;
   payloads: DashboardPayloads;
+  achievementGeneration?: number;
 }
 
 type CacheStore = Record<string, Record<string, StoredEntry>>;
@@ -180,8 +181,14 @@ function writeStore(store: Storage, value: CacheStore): void {
   try {
     const raw = JSON.stringify(value);
 
-    // Too big to persist (heavy accounts): keep the memory copy only.
-    if (raw.length <= MAX_PERSIST_BYTES) store.setItem(STORAGE_KEY, raw);
+    // Too big to persist (heavy accounts): keep the memory copy only and
+    // remove the old snapshot so an older payload cannot resurface on reload.
+    if (raw.length > MAX_PERSIST_BYTES) {
+      store.removeItem(STORAGE_KEY);
+
+      return;
+    }
+    store.setItem(STORAGE_KEY, raw);
   } catch {
     // Quota or privacy-mode failures just mean no persistence.
   }
@@ -207,11 +214,15 @@ export function readDashboardCache(
   filterKey: string,
   version: string,
   store: Storage | null = safeSessionStorage(),
+  achievementGeneration?: number,
 ): DashboardPayloads | null {
   const memoryHit = userMap(userKey).get(filterKey);
 
   if (memoryHit) {
-    return isStoredEntry(memoryHit) && memoryHit.version === version
+    return isStoredEntry(memoryHit) &&
+      memoryHit.version === version &&
+      (achievementGeneration === undefined ||
+        memoryHit.achievementGeneration === achievementGeneration)
       ? memoryHit.payloads
       : null;
   }
@@ -222,7 +233,11 @@ export function readDashboardCache(
 
   userMap(userKey).set(filterKey, persisted);
 
-  return persisted.version === version ? persisted.payloads : null;
+  return persisted.version === version &&
+    (achievementGeneration === undefined ||
+      persisted.achievementGeneration === achievementGeneration)
+    ? persisted.payloads
+    : null;
 }
 
 /** Store a finished load; memory always, sessionStorage best-effort. */
@@ -232,11 +247,13 @@ export function writeDashboardCache(
   version: string,
   payloads: DashboardPayloads,
   store: Storage | null = safeSessionStorage(),
+  achievementGeneration?: number,
 ): void {
   const entry: StoredEntry = {
     version,
     savedAt: Date.now(),
     payloads,
+    ...(achievementGeneration === undefined ? {} : { achievementGeneration }),
   };
 
   const map = userMap(userKey);
