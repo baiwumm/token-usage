@@ -30,6 +30,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { authBrowserClient } from "@/lib/auth/browser";
 import { urlWithNext } from "@/lib/auth/next-path";
+import { invalidateAchievementsShared } from "@/lib/achievements/api";
 import { LOGIN_COPY, type LoginCopy } from "@/lib/copy/login";
 import { useLocale, type Locale } from "@/lib/copy/locale";
 
@@ -157,6 +158,9 @@ export function LoginBody({ next, callbackError }: LoginBodyProps) {
 
       return;
     }
+    // Password sign-in stays in the SPA, so clear the previous account's
+    // achievement payload before the protected shell mounts.
+    invalidateAchievementsShared();
     router.replace(next);
     router.refresh();
   }

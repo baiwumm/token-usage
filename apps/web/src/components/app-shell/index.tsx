@@ -32,6 +32,7 @@ import { useLocalHour } from "./use-local-hour";
 
 import { AchievementUnlockWatcher } from "@/components/achievement-unlock-watcher";
 import { BackToTop } from "@/components/back-to-top";
+import { invalidateAchievementsShared } from "@/lib/achievements/api";
 import { authBrowserClient } from "@/lib/auth/browser";
 import { useProfile } from "@/lib/auth/profile";
 import { NAV_COPY } from "@/lib/copy/nav";
@@ -79,6 +80,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       if (error) throw error;
       setSignOutOpen(false);
+      invalidateAchievementsShared();
       router.replace("/login");
       router.refresh();
     } catch {
