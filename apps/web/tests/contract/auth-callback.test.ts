@@ -8,7 +8,16 @@
 // response. Failure paths bounce back to /login with stable error codes.
 
 import { createServerClient } from "@supabase/ssr";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { FakeSupabase } from "../helpers/fake-supabase";
 
@@ -33,6 +42,10 @@ afterAll(async () => {
 
 beforeEach(() => {
   fake.reset();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 /** Browser leg: request the magic link, capture the verifier cookies. */
@@ -78,6 +91,25 @@ function setCookieNames(response: Response): string[] {
 }
 
 describe("GET /auth/callback", () => {
+  it("fails closed before auth I/O when the demo target is misconfigured", async () => {
+    vi.stubEnv("TOKEN_USAGE_DEMO", "on");
+    vi.stubEnv(
+      "NEXT_PUBLIC_SUPABASE_URL",
+      "https://zyxwvutsrqponmlkjihg.supabase.co",
+    );
+    vi.stubEnv("TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF", "abcdefghijklmnopqrst");
+
+    const response = await callbackGet(
+      callbackRequest("?code=notarealcode", []),
+    );
+    const target = new URL(response.headers.get("location") || "");
+
+    expect(response.status).toBe(307);
+    expect(target.pathname).toBe("/login");
+    expect(target.searchParams.get("error")).toBe("demo_unavailable");
+    expect(fake.issuedSessions).toHaveLength(0);
+  });
+
   it("exchanges the PKCE code and establishes the session", async () => {
     const cookies = await startMagicLinkFlow(USER_EMAIL);
     const authCode = fake.lastOtp!.authCode;

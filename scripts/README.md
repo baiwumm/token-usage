@@ -1,6 +1,8 @@
 # scripts/
 
-运维与资产生成脚本。默认**不参与 `pnpm verify`**；唯一例外是 `sync-brand-logos.mjs`，web / desktop / monitor-ui 的 dev/build/verify 会调用它同步品牌 Logo。
+运维与资产生成脚本。默认**不参与 `pnpm verify`**；例外是 `sync-brand-logos.mjs`（web / desktop /
+monitor-ui 的 dev/build/verify 会调用它同步品牌 Logo）与 `demo/*.test.mjs`（根 `pnpm test:scripts`
+纳入 verify，防止 demo 串库护栏回归）。
 每个文件只承担一件事，一次性脚本用完即删或移入 `archive/`。
 
 ## 活脚本（还会被用到）
@@ -16,6 +18,7 @@
 | `admin/desktop-release/assemble-updater-manifest.mjs` | 组装桌面端 updater 清单（`desktop-latest/latest.json`） | `release-desktop.yml` 发版时调用 |
 | `admin/build-viewer.mjs` | 构建 monitor-ui viewer SPA 并复制进 `packages/cli/vendor/monitor-ui`（`pnpm build:viewer`） | 本地跑 `tokenusage start` 前；`release-cli.yml` 发版时直接 `node scripts/admin/build-viewer.mjs` |
 | `demo/seed.mjs` | 向 Demo 实例写入确定性种子数据（先做多用户防呆校验再写入；`--dry-run` 全离线预览） | 建/重置 demo 实例，见 `docs/demo-instance.md` |
+| `demo/seed.test.mjs` | seed 的实例隔离单测（精确 project ref、拒绝串库 / 自托管 / 畸形 URL） | 改 seed 护栏时；`pnpm test:scripts` |
 | `demo/generate.mjs` | demo 种子数据集的确定性生成器（被 `seed.mjs` 引用） | 调整 demo 数据形态时 |
 | `selfhost/verify-two-device.cjs` | 两台采集机的聚合对账（契约端点 vs 表级真值） | 怀疑跨设备汇总漂移时 |
 | `selfhost/verify-cross-device.cjs` | 跨设备去重与账户级来源的对账（`--base-url`/`TOKEN_USAGE_BASE_URL` 必填，不默认指向任何线上实例） | 同上，覆盖 cursor 账户级来源 |

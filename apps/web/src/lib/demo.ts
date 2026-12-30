@@ -27,6 +27,20 @@ function hostOf(value: string): string {
   }
 }
 
+function supabaseProjectRef(value: string): string | null {
+  try {
+    const url = new URL(value);
+
+    if (url.protocol !== "https:") return null;
+
+    const match = /^([a-z0-9]{20})\.supabase\.co$/.exec(url.host);
+
+    return match?.[1] || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Server-side gate: is this deployment the public demo instance? */
 export function isDemoInstance(): boolean {
   return process.env.TOKEN_USAGE_DEMO === "on";
@@ -70,10 +84,9 @@ export function demoCredentials(): { email: string; password: string } | null {
 }
 
 /**
- * Boot-time sanity check. Returns an error message when the demo env is
- * misconfigured — the two failures that matter are "demo flag but pointing at
- * the production instance" (decision #19 isolation) and "demo flag without a
- * demo account to sign visitors into" (every page would bounce to /login).
+ * Boot-time sanity check. Returns an error message when the demo env cannot
+ * prove its exact hosted Supabase target (decision #19 isolation) or lacks the
+ * shared account used to sign visitors in.
  */
 export function demoMisconfiguration(): string | null {
   if (!isDemoInstance()) return null;
@@ -83,6 +96,27 @@ export function demoMisconfiguration(): string | null {
 
   if (host && PRODUCTION_INSTANCE_HOSTS.includes(host)) {
     return `demo mode points TOKEN_USAGE_DASHBOARD_URL at the production instance (${host})`;
+  }
+
+  const expectedRef = String(
+    process.env.TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF || "",
+  ).trim();
+
+  if (!expectedRef) {
+    return "demo mode requires TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF";
+  }
+
+  const configuredUrl = String(
+    process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "",
+  ).trim();
+  const actualRef = supabaseProjectRef(configuredUrl);
+
+  if (!actualRef) {
+    return "demo mode requires a hosted HTTPS Supabase project URL (https://<ref>.supabase.co)";
+  }
+
+  if (actualRef !== expectedRef) {
+    return `demo mode Supabase project mismatch (expected ${expectedRef}, got ${actualRef})`;
   }
 
   if (!demoCredentials()) {

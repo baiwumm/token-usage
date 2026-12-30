@@ -29,7 +29,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { generateDemoData } from './generate.mjs';
 
@@ -267,7 +267,7 @@ const INSERT_ORDER = [
   'token_public_badges',
 ];
 
-function assertDemoTarget() {
+export function assertDemoTarget(url) {
   if (process.env.TOKEN_USAGE_DEMO !== 'on' && !hasFlag('--force')) {
     throw new Error(
       'Refusing to seed: set TOKEN_USAGE_DEMO=on (demo instance env) or pass --force',
@@ -283,6 +283,43 @@ function assertDemoTarget() {
   if (dashboard && productionHosts.some((host) => dashboard.includes(host))) {
     throw new Error(
       `Refusing to seed: TOKEN_USAGE_DASHBOARD_URL points at the production instance (${dashboard})`,
+    );
+  }
+
+  const expectedRef = String(
+    process.env.TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF || '',
+  ).trim();
+
+  if (!expectedRef) {
+    throw new Error(
+      'Refusing to seed: set TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF to the exact demo Supabase project ref',
+    );
+  }
+
+  let actualRef = null;
+
+  try {
+    const parsed = new URL(url);
+
+    if (parsed.protocol === "https:") {
+      const match = /^([a-z0-9]{20})\.supabase\.co$/.exec(
+        parsed.host.toLowerCase(),
+      );
+      actualRef = match?.[1] || null;
+    }
+  } catch {
+    // The explicit error below is more actionable than a URL parser exception.
+  }
+
+  if (!actualRef) {
+    throw new Error(
+      'Refusing to seed: Supabase URL must be the hosted HTTPS demo project (https://<ref>.supabase.co)',
+    );
+  }
+
+  if (actualRef !== expectedRef) {
+    throw new Error(
+      `Refusing to seed: Supabase project ref mismatch (expected ${expectedRef}, got ${actualRef})`,
     );
   }
 
@@ -302,7 +339,7 @@ async function main() {
     throw new Error('Set TOKEN_USAGE_DEMO_EMAIL (the demo account address)');
   }
 
-  const dashboard = assertDemoTarget();
+  const dashboard = assertDemoTarget(url);
 
   console.log(`Project : ${url}`);
   console.log(`Env file: ${envFile || '(process env only)'}`);
@@ -401,7 +438,12 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(`\n${error.message}`);
-  process.exitCode = 1;
-});
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+) {
+  main().catch((error) => {
+    console.error(`\n${error.message}`);
+    process.exitCode = 1;
+  });
+}

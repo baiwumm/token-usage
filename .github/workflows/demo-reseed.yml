@@ -4,9 +4,8 @@
 # stale) and the free Supabase project sees activity, so it is not paused for
 # idleness. Secret names are documented in docs/demo-instance.md §5.
 #
-# The seed script refuses to run without TOKEN_USAGE_DEMO=on and refuses to
-# wipe a project that holds more than one user — the production instance can
-# therefore not be reached even if a secret were swapped by mistake.
+# The seed script requires an exact Supabase project-ref match before any auth
+# or table request, so a swapped secret cannot reach the production instance.
 
 name: Demo reseed
 
@@ -33,6 +32,7 @@ jobs:
         env:
           TOKEN_USAGE_DEMO: 'on'
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.DEMO_SUPABASE_URL }}
+          TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF: ${{ secrets.DEMO_SUPABASE_PROJECT_REF }}
           SUPABASE_SECRET_KEY: ${{ secrets.DEMO_SUPABASE_SECRET_KEY }}
           TOKEN_USAGE_DEMO_EMAIL: ${{ secrets.DEMO_EMAIL }}
           TOKEN_USAGE_DEMO_PASSWORD: ${{ secrets.DEMO_DEMO_PASSWORD }}

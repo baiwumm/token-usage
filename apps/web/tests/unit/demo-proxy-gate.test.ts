@@ -32,6 +32,9 @@ beforeEach(() => {
   process.env.TOKEN_USAGE_DEMO_EMAIL = "demo@example.test";
   process.env.TOKEN_USAGE_DEMO_PASSWORD = "fake-demo-password";
   process.env.TOKEN_USAGE_DASHBOARD_URL = "https://demo.token-usage.test";
+  process.env.NEXT_PUBLIC_SUPABASE_URL =
+    "https://abcdefghijklmnopqrst.supabase.co";
+  process.env.TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF = "abcdefghijklmnopqrst";
 });
 
 afterEach(() => {
@@ -39,6 +42,8 @@ afterEach(() => {
   delete process.env.TOKEN_USAGE_DEMO_EMAIL;
   delete process.env.TOKEN_USAGE_DEMO_PASSWORD;
   delete process.env.TOKEN_USAGE_DASHBOARD_URL;
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF;
 });
 
 describe("demo write gate", () => {
@@ -109,6 +114,53 @@ describe("demo page guard", () => {
 
     expect(response.status).toBe(500);
   });
+
+  it("fails closed before API reads when the Supabase project ref mismatches", async () => {
+    process.env.TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF = "other-ref";
+
+    const response = await proxy(request("/api/app/badge"));
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: "Demo instance misconfigured",
+    });
+  });
+
+  it("fails closed before contract reads when the Supabase project ref mismatches", async () => {
+    process.env.TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF = "other-ref";
+
+    const response = await proxy(
+      request("/api/functions/token-usage-public-config"),
+    );
+
+    expect(response.status).toBe(500);
+  });
+
+  it("fails closed before public-page reads when the Supabase project ref mismatches", async () => {
+    process.env.TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF = "other-ref";
+
+    const response = await proxy(request("/u/tu_page_demo"));
+
+    expect(response.status).toBe(500);
+  });
+
+  it("keeps contract OPTIONS available when the Supabase project ref mismatches", async () => {
+    process.env.TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF = "other-ref";
+
+    const response = await proxy(
+      request("/api/functions/token-usage-public-config", "OPTIONS"),
+    );
+
+    expect(response.status).toBe(204);
+  });
+
+  it("keeps the static login explanation reachable when the Supabase project ref mismatches", async () => {
+    process.env.TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF = "other-ref";
+
+    const response = await proxy(request("/login?error=demo_unavailable"));
+
+    expect(isPassThrough(response)).toBe(true);
+  });
 });
 
 describe("demo write-error copy", () => {
@@ -145,7 +197,8 @@ describe("demo login form", () => {
   // in (demo credentials + browser-auth env), so these tests provide the auth
   // pair the other cases leave out.
   beforeEach(() => {
-    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://demo-auth.example.test";
+    process.env.NEXT_PUBLIC_SUPABASE_URL =
+      "https://abcdefghijklmnopqrst.supabase.co";
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "fake-publishable-key";
   });
 

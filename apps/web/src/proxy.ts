@@ -77,6 +77,24 @@ function demoWriteResponse(
   });
 }
 
+function demoConfigurationResponse(pathname: string): NextResponse | null {
+  // The login page is a static explanation surface and must remain reachable
+  // when credentials/auth are missing; every data-bearing route fails closed.
+  if (pathname === LOGIN_PATH) return null;
+  if (!demoMisconfiguration()) return null;
+
+  return new NextResponse(
+    JSON.stringify({ error: "Demo instance misconfigured" }),
+    {
+      status: 500,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    },
+  );
+}
+
 // Protected pages per docs/requirements.md 范围表 (2026-10-24 二次修订):
 // the dashboard IS / — everything except /login, /auth/callback and the CLI
 // API requires login. /service-status was removed on 2026-11-07 (its self-
@@ -215,6 +233,10 @@ export async function proxy(request: NextRequest) {
       });
     }
 
+    const demoProblem = demoConfigurationResponse(pathname);
+
+    if (demoProblem) return demoProblem;
+
     const blocked = demoWriteResponse(method, pathname);
 
     if (blocked) return blocked;
@@ -225,6 +247,10 @@ export async function proxy(request: NextRequest) {
 
     return NextResponse.next();
   }
+
+  const demoProblem = demoConfigurationResponse(pathname);
+
+  if (demoProblem) return demoProblem;
 
   const demoBlocked = demoWriteResponse(method, pathname);
 
@@ -243,24 +269,6 @@ export async function proxy(request: NextRequest) {
   if (demoLogin) return demoLogin;
 
   if (!isProtectedPage(pathname)) return NextResponse.next();
-
-  // Isolation guard (decision #19): a demo deployment that points at the
-  // production instance or lacks a demo account is a misconfiguration, not a
-  // page to render.
-  const demoProblem = demoMisconfiguration();
-
-  if (demoProblem) {
-    return new NextResponse(
-      JSON.stringify({ error: "Demo instance misconfigured" }),
-      {
-        status: 500,
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": "no-store",
-        },
-      },
-    );
-  }
 
   const config = authConfig();
 

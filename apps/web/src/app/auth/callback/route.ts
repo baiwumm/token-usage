@@ -12,6 +12,7 @@ import { NextResponse } from "next/server";
 
 import { authConfig } from "@/lib/auth/config";
 import { requestCookies } from "@/lib/auth/cookies";
+import { demoMisconfiguration } from "@/lib/demo";
 import {
   LOGIN_PATH,
   resolvePostLoginPath,
@@ -36,6 +37,11 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const next = resolvePostLoginPath(url.searchParams.get("next"));
+
+  if (demoMisconfiguration()) {
+    return loginRedirect(url.origin, "demo_unavailable", next);
+  }
+
   const config = authConfig();
 
   // Provider-side failures come back as ?error=… (e.g. signup_disabled with

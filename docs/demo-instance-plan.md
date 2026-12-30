@@ -5,7 +5,7 @@
 
 **状态：已上线（2026-11-16）**。P0–P2 代码与文档已交付；P3 已执行完毕：demo Supabase
 `ipvyswlsnnciomcfyyma`（26 个迁移）、Vercel 项目 `token-usage-demo`（Root `apps/web`）、
-域名 `demo.token-usage.cc`（CNAME → `dade1ad6f76af9b4.vercel-dns-017.com`）、四个 Actions
+域名 `demo.token-usage.cc`（CNAME → `dade1ad6f76af9b4.vercel-dns-017.com`）、五个 Actions
 secret、首次灌数与 nightly reseed 均成功。实测：匿名 `/` 307 → 自动登录 →
 200；契约与 `/api/app/*` 写操作 403；公开页与徽章 SVG 200；`public-config` 指向 demo 库。
 **2026-11-17 审查修复**：matcher 此前不含 `/login`，登录表单封锁为运行时死代码——已补
@@ -16,6 +16,11 @@ matcher + 登录页只读提示（见 §5），并完成三项控制台加固（
 landing 的 `src/lib/demo-url.ts` 与三处入口、
 `.github/workflows/demo-reseed.yml`、运维手册 `docs/demo-instance.md`。
 操作步骤按 [`docs/demo-instance.md`](demo-instance.md) 执行。
+
+**2026-12-31 串库护栏加固**：新增服务端专用 `TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF`，
+  web 在页面 / 公开页 / API 读取前、seed 在任何网络请求前都要求它与 hosted HTTPS Supabase URL
+中的 20 位 project ref 完全一致；缺失、格式不明或错配一律 fail closed，`--force` 也不能
+越过 ref 校验。对应种子脚本单测已接入根 `pnpm verify`。
 
 本文是 demo 实例的单一真源：决策、数据面、只读边界、部署接线、验收全在此。
 运维手册（建库 / 建号 / 绑域 / 重置 / 排障）在执行期从 §5 扩写为独立的
@@ -39,6 +44,10 @@ landing 的 `src/lib/demo-url.ts` 与三处入口、
 - 代码里不出现任何实例地址：实例身份只由环境变量决定，`apps/web` 镜像同源；
 - 每个 Supabase 实例只写自己的数据；浏览器零直连数据表；`token_*` 表零 policy
   （**本方案不新增迁移**，种子只写现有表）；
+- demo 的 Supabase URL 必须与显式 project ref 完全一致；不能靠「换了 secret 仍是 demo
+  域名」推断目标库安全，串库在任何网络请求前即被拒绝；
+  护栏证明的是「配置的 URL 与声明的 ref 一致」，声明的 ref 是否真的属于 demo 仍由操作者
+  保证；两处都误填生产 ref 时护栏会放行，`--force` 也会越过单用户检查；
 - 不可逆操作（删数据、切域名、退役实例）必须停下来问操作者；
 - demo 不采集真实用户数据：种子内容是虚构项目名 / 虚构仓库，不含操作者真实账密与业务信息。
 
@@ -84,8 +93,9 @@ apps/web（route.ts + service-role）  ──►  demo Supabase（token_* 表，
 
 - **模型取真实可定价集合**：以 `apps/web/src/lib/sources.ts` 的 source id 与
   `apps/web/src/lib/pricing` 的定价表为准；脚本带定价自检，避免成本列全 0。
-- **安全护栏**：清表前校验「实例只有 1 个用户」，否则拒绝（仅 `--force` 可越过）——
-  种子脚本永远打不进多用户的生产库。
+- **安全护栏**：清表前校验「实例只有 1 个用户」，否则拒绝（仅 `--force` 可越过）；但
+  Supabase URL 与 `TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF` 的精确匹配不可绕过，`--force`
+  也不能跳过。种子脚本永远打不进多用户的生产库，也不能靠生产 secret 串库。
 - **确定性**：同一 `--seed` + 同一日期 → 输出逐字节相同；重灌后徽章数字不随机漂移，
   公开页令牌与徽章令牌跨重灌保持不变。
 
@@ -102,7 +112,7 @@ apps/web（route.ts + service-role）  ──►  demo Supabase（token_* 表，
 | 账户区三张卡（`settings/profile-card.tsx`、`avatar-card.tsx`、`password-card.tsx`） | 额外硬约束：这三处写的是 Supabase `auth.updateUser`（user_metadata / password）与 storage `avatars` 桶，浏览器直连 Supabase，**不经过 `proxy.ts`**，服务端闸门看不见它们。因此在组件内以 `isDemoUi()` 锁死输入与按钮（口令卡尤其关键：改掉共享账号口令会让 `/api/app/demo-login` 对后续所有访客失败） |
 | `app-shell/sidebar-profile.tsx` | demo 模式隐藏「退出登录」：每次访问都由服务端重新登录共享账号，退出的实际效果是弹回来 |
 | 写失败的 toast | `lib/demo.ts` 的 `isDemoWriteError()` / `demoWriteNotice()` 识别闸门的 403 + 固定报文（浏览器客户端各自把 `payload.error` 拷进自己的 error class，所以按形状而不按 instanceof 判定）。徽章卡片、公开页卡片、项目信息对话框统一显示「演示实例不可修改」，不再出现「保存失败，请重试」或英文原始报文 |
-| 配置护栏 | demo 模式下 `TOKEN_USAGE_DASHBOARD_URL` 命中生产域名 → 启动即 500「misconfigured demo」 |
+| 配置护栏 | demo 模式下 `TOKEN_USAGE_DASHBOARD_URL` 命中生产域名、缺少演示账号口令、或 Supabase URL / `TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF` 缺失 / 格式不明 / 错配 → 页面、公开页与 API 在读取前 500「misconfigured demo」；`/login` 保留静态说明页；demo-login 自身也先过同一护栏 |
 
 新增环境变量（批准后同步回写 `docs/rewrite-plan.md` §5）：
 
@@ -111,6 +121,7 @@ TOKEN_USAGE_DEMO=on                   # 服务端闸门
 NEXT_PUBLIC_TOKEN_USAGE_DEMO=on        # 客户端提示与禁用态（构建期内联）
 TOKEN_USAGE_DEMO_EMAIL=…               # 服务端专用，自动登录
 TOKEN_USAGE_DEMO_PASSWORD=…            # 服务端专用，绝不进浏览器包
+TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF=… # 服务端专用，必须等于 demo URL 中的 ref
 ```
 
 > ~~**待批准冲突点**~~ **已闭环（2026-11-16）**：写请求挡在 `proxy.ts` 而非逐个 handler
@@ -134,10 +145,11 @@ TOKEN_USAGE_DEMO_PASSWORD=…            # 服务端专用，绝不进浏览器�
 2. Auth：关闭 **Allow new users to sign up**；Site URL 与 Redirect URLs 填
    `https://demo.token-usage.cc/**`；
 3. Vercel 新项目：导入同仓库，Root Directory `apps/web`，开启 *Include files outside the
-   root directory in the Build Step*，填 §5 四个变量 + 三组 Supabase key +
+   root directory in the Build Step*，填 §5 五个变量 + 三组 Supabase key +
    `TOKEN_USAGE_DASHBOARD_URL=https://demo.token-usage.cc`；
 4. Vercel 绑 `demo.token-usage.cc`（按提示加 TXT 校验）；DNSPod 加 CNAME；
-5. GitHub Secrets：`DEMO_SUPABASE_URL` / `DEMO_SUPABASE_SECRET_KEY` / `DEMO_DEMO_PASSWORD`；
+5. GitHub Secrets：`DEMO_SUPABASE_URL` / `DEMO_SUPABASE_PROJECT_REF` /
+   `DEMO_SUPABASE_SECRET_KEY` / `DEMO_DEMO_PASSWORD`；
 6. 首次执行一次 seed（本地或 `workflow_dispatch`）。
 
 新增 `.github/workflows/demo-reseed.yml`：`cron: 0 3 * * *` + `workflow_dispatch`，跑
@@ -170,6 +182,7 @@ TOKEN_USAGE_DEMO_PASSWORD=…            # 服务端专用，绝不进浏览器�
 | `apps/web/tests/unit/demo-seed-generator.test.ts` | 同 seed 同日期输出一致；模型全部可定价；sessions 不触 CHECK；令牌派生稳定 |
 | `apps/web/tests/unit/demo-proxy-gate.test.ts` | demo 模式：写动词打 `/api/app/*` 与 `/api/functions/*` → 403（契约自身 405 仍优先）；读与 `/api/app/demo-login` 可达；匿名访问受保护页 → demo-login 并保留 `?next=`；`/login` → demo-login（保留 `?next=`，`?error=` 与缺认证配置时例外）；生产环境全惰性 |
 | `apps/web/tests/unit/demo-mode.test.ts` | `isDemoInstance()` 与生产域名护栏；`TOKEN_USAGE_DEMO` 缺省为 off（生产行为不变） |
+| `scripts/demo/seed.test.mjs` | seed 接受精确 hosted demo ref；拒绝缺失 ref、生产 ref、自托管 / 畸形 URL；`--force` 不能越过 ref 校验 |
 
 ## 11. 风险与对冲
 
