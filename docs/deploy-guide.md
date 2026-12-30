@@ -93,7 +93,7 @@ npx supabase db push
 
 **方式 B：SQL Editor 手动执行**
 
-在 SQL Editor 按文件名顺序逐个粘贴执行（共 27 个）：
+ 在 SQL Editor 按文件名顺序逐个粘贴执行（共 28 个）：
 
 | 迁移 | 作用 |
 | --- | --- |
@@ -124,6 +124,7 @@ npx supabase db push
 | `20261202000000_avatars_mime_allowlist.sql` | `avatars` 桶仅允许 PNG / JPEG / WebP，Storage 层拒绝 SVG（幂等） |
 | `20261202000001_badge_label_unique.sql` | 徽章名称按用户 trim + 忽略大小写唯一，封住并发判重竞态（幂等） |
 | `20261231000000_avatars_file_size_limit.sql` | `avatars` 桶 2 MiB Storage 上限，与头像/项目 logo 入口限制对齐（幂等） |
+| `20261231000001_token_account_session_states_lww.sql` | 账户会话状态按 `snapshot_verified_at` 严格前进，阻止旧快照覆盖新快照（幂等） |
 
 **完成条件**：Table Editor 里出现 `token_devices`、`token_device_tokens`、`token_device_codes`、
 `token_usage_hourly`、`token_account_session_states`、`token_sessions`、`token_sync_runs`、

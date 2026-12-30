@@ -319,6 +319,31 @@ describe("dedupeStates", () => {
     expect(deduped).toHaveLength(1);
     expect(deduped[0].model).toBe("m2");
   });
+
+  it("keeps the newest snapshot even when an older one appears later", () => {
+    const newer = normalizeSessionState({
+      source: "trae-cn",
+      session_id: "s1",
+      model: "new",
+      bucket_start: "2026-10-21T07:00:00.000Z",
+      snapshot_verified_at: "2026-10-21T09:00:00.000Z",
+      input_tokens: 100,
+      cached_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+      output_tokens: 0,
+      reasoning_output_tokens: 0,
+      total_tokens: 100,
+    })!;
+    const older = normalizeSessionState({
+      ...newer,
+      model: "old",
+      snapshot_verified_at: "2026-10-21T08:00:00.000Z",
+      input_tokens: 50,
+      total_tokens: 50,
+    })!;
+
+    expect(dedupeStates([newer, older])).toEqual([newer]);
+  });
 });
 
 function validSession(over: Record<string, unknown> = {}) {
