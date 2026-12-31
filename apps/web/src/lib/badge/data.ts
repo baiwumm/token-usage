@@ -25,6 +25,7 @@ import type {
 } from "./types";
 
 import { loadAccountUsage, loadSessionRows } from "@/lib/api/account-data";
+import { loadDatasetGeneration } from "@/lib/api/dataset-generation";
 import { secretKey, select, supabaseUrl } from "@/lib/api/supabase-rest";
 import { rowCost, zonedDayKey } from "@/lib/account/series";
 import { normalizeProjectKey } from "@/lib/ingest/normalize";
@@ -415,11 +416,15 @@ export function invalidateBadgeData(userId?: string): void {
   for (const key of [...cache.keys()]) {
     if (key.startsWith(`badge|${userId}|`)) cache.delete(key);
   }
-  avatarCache.delete(userId);
-  knownProjectsCache.delete(userId);
+  for (const key of [...avatarCache.keys()]) {
+    if (key.startsWith(`${userId}|`)) avatarCache.delete(key);
+  }
+  for (const key of [...knownProjectsCache.keys()]) {
+    if (key.startsWith(`${userId}|`)) knownProjectsCache.delete(key);
+  }
 }
 
-export function loadBadgeData(
+export async function loadBadgeData(
   userId: string,
   config: BadgeOwnerConfig,
   scope: "user" | "repo",
@@ -430,7 +435,8 @@ export function loadBadgeData(
     return buildBadgeData(userId, config, scope, project, range);
   }
 
-  const key = `badge|${userId}|${scope}|${project ?? ""}|${range}`;
+  const generation = await loadDatasetGeneration();
+  const key = `badge|${userId}|g${generation}|${scope}|${project ?? ""}|${range}`;
   const now = Date.now();
 
   pruneBadgeCache(cache, now, 256);
@@ -644,7 +650,7 @@ function buildKnownProjects(userId: string, toIso: string): Promise<string[]> {
   })();
 }
 
-export function loadKnownProjects(
+export async function loadKnownProjects(
   userId: string,
   now: Date = new Date(),
 ): Promise<string[]> {
@@ -652,8 +658,11 @@ export function loadKnownProjects(
     return buildKnownProjects(userId, knownProjectsWindowEnd(now));
   }
 
+  const generation = await loadDatasetGeneration();
+  const key = `${userId}|g${generation}`;
+
   pruneBadgeCache(knownProjectsCache, Date.now(), 256);
-  const hit = knownProjectsCache.get(userId);
+  const hit = knownProjectsCache.get(key);
 
   if (hit && hit.expiresAt > Date.now()) return hit.value;
 
@@ -662,11 +671,11 @@ export function loadKnownProjects(
   // A failed load must not pin its rejection for the TTL window — same
   // convention as every other cache in this module.
   value.catch(() => {
-    const entry = knownProjectsCache.get(userId);
+    const entry = knownProjectsCache.get(key);
 
-    if (entry?.value === value) knownProjectsCache.delete(userId);
+    if (entry?.value === value) knownProjectsCache.delete(key);
   });
-  knownProjectsCache.set(userId, {
+  knownProjectsCache.set(key, {
     expiresAt: Date.now() + KNOWN_PROJECTS_TTL_MS,
     value,
   });
@@ -763,13 +772,15 @@ async function fetchAvatarDataUri(userId: string): Promise<string | null> {
 // once, and a failed load is not pinned for the whole TTL window. Tests turn
 // the cache off with the same switch the aggregates use, so a reseeded fixture
 // never inherits the previous avatar.
-export function loadBadgeAvatar(userId: string): Promise<string | null> {
+export async function loadBadgeAvatar(userId: string): Promise<string | null> {
   if (badgeCacheDisabled()) return fetchAvatarDataUri(userId);
 
+  const generation = await loadDatasetGeneration();
+  const key = `${userId}|g${generation}`;
   const now = Date.now();
 
   pruneBadgeCache(avatarCache, now, 32);
-  const hit = avatarCache.get(userId);
+  const hit = avatarCache.get(key);
 
   if (hit && hit.expiresAt > now) return hit.value;
 
@@ -780,11 +791,11 @@ export function loadBadgeAvatar(userId: string): Promise<string | null> {
   // before any badge picks the picture up. Same convention as the loaders
   // above.
   value.catch(() => {
-    const entry = avatarCache.get(userId);
+    const entry = avatarCache.get(key);
 
-    if (entry?.value === value) avatarCache.delete(userId);
+    if (entry?.value === value) avatarCache.delete(key);
   });
-  avatarCache.set(userId, { expiresAt: now + AVATAR_TTL_MS, value });
+  avatarCache.set(key, { expiresAt: now + AVATAR_TTL_MS, value });
 
   return value;
 }

@@ -17,12 +17,11 @@ import {
 } from "@/lib/badge/data";
 import { parseBadgeParams } from "@/lib/badge/params";
 import { renderBadgeSvg, renderFallbackBadge } from "@/lib/badge/render";
+import { withPublicEtag } from "@/lib/api/negotiation-cache";
 
 export const dynamic = "force-dynamic";
 
 const SVG_CONTENT_TYPE = "image/svg+xml; charset=utf-8";
-const SVG_SUCCESS_CACHE =
-  "public, max-age=300, s-maxage=1800, stale-while-revalidate=600";
 
 function svgResponse(svg: string, cacheControl: string): NextResponse {
   return new NextResponse(svg, {
@@ -79,12 +78,16 @@ export async function GET(request: Request) {
       params.range ?? owner.badge.range,
     );
 
-    return svgResponse(
-      renderBadgeSvg(data, {
-        style: params.style ?? owner.badge.style,
-        theme: params.theme ?? owner.badge.theme,
-      }),
-      SVG_SUCCESS_CACHE,
+    return withPublicEtag(
+      request,
+      svgResponse(
+        renderBadgeSvg(data, {
+          style: params.style ?? owner.badge.style,
+          theme: params.theme ?? owner.badge.theme,
+        }),
+        "no-cache",
+      ),
+      "no-cache",
     );
   } catch (error) {
     // §2.2: unexpected failures answer a generic envelope; details stay in

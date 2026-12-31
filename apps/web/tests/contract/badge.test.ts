@@ -76,10 +76,7 @@ const BADGE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const BADGE_URL = "http://localhost/api/badge";
 const DATA_URL = "http://localhost/api/badge/data";
 const APP_URL = "http://localhost/api/app/badge";
-const SVG_SUCCESS_CACHE =
-  "public, max-age=300, s-maxage=1800, stale-while-revalidate=600";
-const JSON_SUCCESS_CACHE =
-  "public, max-age=300, s-maxage=600, stale-while-revalidate=1800";
+const SUCCESS_CACHE = "no-cache";
 
 function jsonPostPut(method: string, body: unknown): NextRequest {
   return new NextRequest(APP_URL, {
@@ -244,7 +241,7 @@ describe.skipIf(!badgeRoute)("GET /api/badge (docs/badge.md §2)", () => {
     expect(res.headers.get("content-type")).toBe(
       "image/svg+xml; charset=utf-8",
     );
-    expect(res.headers.get("cache-control")).toBe(SVG_SUCCESS_CACHE);
+    expect(res.headers.get("cache-control")).toBe(SUCCESS_CACHE);
     const svg = await res.text();
 
     expect(svg.startsWith("<svg")).toBe(true);
@@ -252,6 +249,24 @@ describe.skipIf(!badgeRoute)("GET /api/badge (docs/badge.md §2)", () => {
     expect(svg).toContain("TOKENS");
     expect(svg).toContain("18.48B");
     expect(svg).toContain("$111,721");
+  });
+
+  it("revalidates an unchanged SVG to a body-less 304", async () => {
+    const { GET } = unwrapSpecModule(badgeRoute, "app/api/badge/route");
+    const first = await GET(new Request(`${BADGE_URL}?token=${BADGE_TOKEN}`));
+    const etag = first.headers.get("etag");
+
+    expect(etag).toMatch(/^"[a-f0-9]{32}"$/);
+    const second = await GET(
+      new Request(`${BADGE_URL}?token=${BADGE_TOKEN}`, {
+        headers: { "If-None-Match": etag ?? "" },
+      }),
+    );
+
+    expect(second.status).toBe(304);
+    expect(second.headers.get("etag")).toBe(etag);
+    expect(second.headers.get("cache-control")).toBe(SUCCESS_CACHE);
+    expect(await second.text()).toBe("");
   });
 
   it("degrades to fallback SVGs with no-store per §2.3", async () => {
@@ -316,7 +331,7 @@ describe.skipIf(!badgeRoute)("GET /api/badge (docs/badge.md §2)", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe(SVG_SUCCESS_CACHE);
+    expect(res.headers.get("cache-control")).toBe(SUCCESS_CACHE);
     const svg = await res.text();
 
     expect(svg).toContain("TOTAL USAGE · TOKEN-USAGE");
@@ -469,7 +484,7 @@ describe.skipIf(!badgeDataRoute)(
 
       expect(res.status).toBe(200);
       expect(res.headers.get("content-type")).toBe("application/json");
-      expect(res.headers.get("cache-control")).toBe(JSON_SUCCESS_CACHE);
+      expect(res.headers.get("cache-control")).toBe(SUCCESS_CACHE);
 
       const body = await res.json();
 
@@ -521,6 +536,24 @@ describe.skipIf(!badgeDataRoute)(
         { label: expect.any(String), tokens: 18480200000 },
       ]);
       expect(body.series).toHaveLength(30);
+    });
+
+    it("revalidates an unchanged aggregate snapshot to a body-less 304", async () => {
+      const { GET } = unwrapSpecModule(
+        badgeDataRoute,
+        "app/api/badge/data/route",
+      );
+      const url = `${DATA_URL}?token=${PAGE_TOKEN}`;
+      const first = await GET(new Request(url));
+      const etag = first.headers.get("etag");
+      const second = await GET(
+        new Request(url, { headers: { "If-None-Match": etag ?? "" } }),
+      );
+
+      expect(second.status).toBe(304);
+      expect(second.headers.get("etag")).toBe(etag);
+      expect(second.headers.get("cache-control")).toBe(SUCCESS_CACHE);
+      expect(await second.text()).toBe("");
     });
 
     it("rejects junk tokens with 400, answers only the page token, and hides unknown or disabled pages behind 404 (§2.4.3)", async () => {

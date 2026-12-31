@@ -87,14 +87,16 @@ reasoning 覆盖率 31.4%，低于 50% 门槛；覆盖率提升后复议，不�
 
 - **接口**：`GET /api/app/achievements?tz=<IANA>&tz_offset_minutes=<n>`；
   `POST /api/app/achievements`（body `{"seen_through":"YYYY-MM-DD"}`，同一 route，零新增函数）。
-- **鉴权**：浏览器会话 cookie（复用 `sync-runs` route 的 `@supabase/ssr` 模式）；响应全部 `no-store`。
+- **鉴权**：浏览器会话 cookie（复用 `sync-runs` route 的 `@supabase/ssr` 模式）；错误响应
+  `no-store`。成功 GET 使用 `Cache-Control: no-cache` 与正文强 `ETag`，未变化时返回无正文 `304`。
 - **加载**：小时行 / 账户级会话状态复用 `loadAccountUsage(userId)`（10s TTL 快照）；会话与 sync
   runs 分别走 `loadSessionRows` / `loadSyncRunRows`，窗口从最早记录日（或 `2000-01-01`）到当日
   UTC 次日零点；设备行取 `usage.deviceRows`（含已吊销与从未产生用量的已配对设备）。
 - **计算**：`lib/achievements/compute.ts` 纯函数；不建快照表、不 cron、不写库。
 - **已读水位**：`token_achievement_seen` 每用户单行 `seen_through`（本地日，只前进）。`GET` 下发
   `seen_through`，`POST` 推进（400 非法日期 / 503 写失败；迁移缺失时 `GET` 自动降级为 `null`）。
-- **缓存**：v1 不加结果缓存；若实测单次 > 300ms，再加按 `user + tz` 的 60s 内存缓存。
+- **缓存**：按 `user + dataset generation + 解析后的 tz/offset + 数据版本日` 复用内存快照；
+  generation 来自 `token_dataset_generation`，demo 重灌后即使聚合值相同也不会命中旧快照。
 
 ### 3.2 模块布局
 

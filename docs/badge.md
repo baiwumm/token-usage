@@ -72,10 +72,10 @@ HTML、JSON）永不包含 session 明细、提示词、正文、绝对路径、
 ### §2.2 响应
 
 - 成功：`200`，`Content-Type: image/svg+xml; charset=utf-8`，
-  `Cache-Control: public, max-age=300, s-maxage=1800, stale-while-revalidate=600`
-- Vercel 会消费 `s-maxage` 与 `stale-while-revalidate` 并从响应头剥离；浏览器实际看到
-  `max-age=300`，CDN 新鲜窗口 30 分钟、过期后最多再借旧图 10 分钟（2026-12-09 调整：
-  原 `s-maxage=600` 冷启动重算过慢；最坏吊销延迟仍为约 40 分钟，与调整前相同）
+  `Cache-Control: no-cache`，`ETag: "<sha256 前 32 位>"`；未变化的重复 GET 返回无正文
+  `304`，同样携带 `ETag` 与 `no-cache`（2026-12-31 审计整改）
+- 不再使用 `s-maxage` / `stale-while-revalidate`：每次请求都到服务端重新校验，徽章配置、
+  吊销与 demo 重置后的数据变化不会继续由 CDN 旧副本掩盖
 - 业务降级（§2.3）：`200` 兜底 SVG + `Cache-Control: no-store` —— 徽章在 README
   里永远不呈现为破图
 - 方法守卫：`POST`/`PUT`/`DELETE` → `405` JSON `{error:"Method not allowed"}`；
@@ -121,7 +121,7 @@ HTML、JSON）永不包含 session 明细、提示词、正文、绝对路径、
 ### §2.4.2 响应
 
 - 成功：`200`，`Content-Type: application/json`（JSON 恒为 UTF-8，不带 charset 参数），
-  `Cache-Control: public, max-age=300, s-maxage=600, stale-while-revalidate=1800`
+  `Cache-Control: no-cache`，强 `ETag`；`If-None-Match` 命中时返回无正文 `304`
 - 响应体（`schemaVersion` 固定 `1`；其余字段与落地页 `src/data/snapshot.json` 对齐）：
 
 ```json

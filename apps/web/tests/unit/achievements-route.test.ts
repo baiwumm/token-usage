@@ -127,9 +127,10 @@ function seed(): void {
   });
 }
 
-function request(search = ""): NextRequest {
+function request(search = "", headers?: HeadersInit): NextRequest {
   return {
     nextUrl: new URL(`http://localhost/api/app/achievements${search}`),
+    headers: new Headers(headers),
   } as unknown as NextRequest;
 }
 
@@ -190,11 +191,12 @@ describe("GET /api/app/achievements — auth gate", () => {
 });
 
 describe("GET /api/app/achievements — payload", () => {
-  it("returns never-cached JSON with one progress row per catalog entry", async () => {
+  it("returns revalidated JSON with one progress row per catalog entry", async () => {
     const response = await GET(request("?tz=Asia/Shanghai"));
 
     expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("cache-control")).toBe("no-cache");
+    expect(response.headers.get("etag")).toMatch(/^"[a-f0-9]{32}"$/);
     expect(response.headers.get("content-type")).toContain("application/json");
 
     const body = (await response.json()) as AchievementsPayload;
@@ -225,6 +227,19 @@ describe("GET /api/app/achievements — payload", () => {
         expect(day === null || /^\d{4}-\d{2}-\d{2}$/.test(day)).toBe(true);
       }
     }
+  });
+
+  it("revalidates an unchanged achievement payload to a body-less 304", async () => {
+    const first = await GET(request("?tz=Asia/Shanghai"));
+    const etag = first.headers.get("etag");
+    const second = await GET(
+      request("?tz=Asia/Shanghai", { "If-None-Match": etag ?? "" }),
+    );
+
+    expect(second.status).toBe(304);
+    expect(second.headers.get("etag")).toBe(etag);
+    expect(second.headers.get("cache-control")).toBe("no-cache");
+    expect(await second.text()).toBe("");
   });
 
   it("buckets days by the requested timezone", async () => {

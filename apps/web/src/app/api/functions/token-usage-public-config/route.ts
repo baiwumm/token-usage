@@ -10,6 +10,7 @@ import {
   preflightResponse,
 } from "@/lib/api/http";
 import { publishableKey, supabaseUrl } from "@/lib/api/supabase-rest";
+import { withPublicEtag } from "@/lib/api/negotiation-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export async function OPTIONS() {
   return preflightResponse();
 }
 
-export async function GET() {
+export async function GET(request?: Request) {
   try {
     let url: string;
     let publicKeyValue: string;
@@ -35,12 +36,17 @@ export async function GET() {
       });
     }
 
-    return jsonResponse(200, {
+    const response = jsonResponse(200, {
       supabase_url: url,
       supabase_anon_key: publicKeyValue,
       dashboard_url:
         String(process.env.TOKEN_USAGE_DASHBOARD_URL || "").trim() || null,
     });
+    const etagRequest =
+      request ??
+      new Request("http://localhost/api/functions/token-usage-public-config");
+
+    return withPublicEtag(etagRequest, response, "no-cache");
   } catch (error) {
     return errorResponse(error);
   }
