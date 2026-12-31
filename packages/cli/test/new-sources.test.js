@@ -26,14 +26,14 @@ const {
   extractQwenRecord,
   qwenUsageToTotals,
   parseQwenIncremental,
+  resolveQwenSessionFiles,
   extractAmpThread,
   ampUsageToTotals,
   parseAmpIncremental,
-  parseWarpIncremental,
+  resolveAmpThreadFiles,
   normalizeWarpRow,
   warpUsageToTotals,
-  bucketKey,
-  parseBucketKey,
+  parseWarpIncremental,
   resolveStepCodeSessionFiles,
   parseStepCodeIncremental,
   parseRolloutIncremental,
@@ -55,6 +55,7 @@ const {
   scanStepCodeSession,
 } = require("../src/lib/session-analytics");
 const { mapSessionRow } = require("../src/lib/session-upload");
+const { createHashedReadStream } = require("../src/lib/file-hash");
 
 async function withTempDir(run) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tokenusage-new-sources-"));
@@ -73,26 +74,6 @@ function readQueue(queuePath) {
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line));
-}
-
-function sumSourceTotals(cursors, source) {
-  const fields = [
-    "input_tokens",
-    "cached_input_tokens",
-    "cache_creation_input_tokens",
-    "output_tokens",
-    "reasoning_output_tokens",
-    "total_tokens",
-    "billable_total_tokens",
-    "total_cost_usd",
-    "conversation_count",
-  ];
-  const totals = Object.fromEntries(fields.map((field) => [field, 0]));
-  for (const [key, bucket] of Object.entries(cursors.hourly?.buckets || {})) {
-    if (parseBucketKey(key).source !== source) continue;
-    for (const field of fields) totals[field] += Number(bucket.totals?.[field] || 0);
-  }
-  return totals;
 }
 
 test("Qwen usage keeps cached input as a subset and folds thoughts into output", () => {
@@ -148,9 +129,255 @@ test("Qwen incremental parser dedups replayed uuid records", async () => {
 
     assert.equal(first.eventsAggregated, 1);
     assert.equal(second.eventsAggregated, 0);
+    assert.equal(second.cursorUnchanged, true);
+    assert.ok(cursors.qwen.sourceBuckets);
     assert.equal(rows.length, 1);
     assert.equal(rows[0].source, "qwen");
     assert.equal(rows[0].total_tokens, 135);
+  });
+});
+
+test("Qwen prototype-shaped record ids survive cursor round trips", async () => {
+  await withTempDir(async (dir) => {
+    const file = path.join(dir, "session.jsonl");
+    const queuePath = path.join(dir, "queue.jsonl");
+    const record = (uuid) => JSON.stringify({
+      uuid,
+      sessionId: "s1",
+      timestamp: "2026-12-02T10:05:00.000Z",
+      model: "qwen3-coder-plus",
+      usageMetadata: {
+        promptTokenCount: 1,
+        cachedContentTokenCount: 0,
+        candidatesTokenCount: 0,
+        thoughtsTokenCount: 0,
+      },
+    });
+    fs.writeFileSync(file, `${record("__proto__")}\n`);
+    const cursors = {};
+    await parseQwenIncremental({ files: [file], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 1);
+
+    const persisted = JSON.parse(JSON.stringify(cursors));
+    fs.appendFileSync(file, `${record("constructor")}\n`);
+    await parseQwenIncremental({ files: [file], cursors: persisted, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 2);
+    assert.equal(
+      Object.hasOwn(persisted.qwen.fileOffsets[file].records, "__proto__"),
+      true,
+    );
+    assert.equal({}.polluted, undefined);
+  });
+});
+
+test("Qwen truncation and replay past the dedup cap cannot double-count", async () => {
+  await withTempDir(async (dir) => {
+    const file = path.join(dir, "session.jsonl");
+    const queuePath = path.join(dir, "queue.jsonl");
+    const lines = Array.from({ length: 10_050 }, (_, index) => JSON.stringify({
+      uuid: `qwen-${index}`,
+      sessionId: "s1",
+      timestamp: "2026-12-02T10:05:00.000Z",
+      model: "qwen3-coder-plus",
+      usageMetadata: {
+        promptTokenCount: 1,
+        cachedContentTokenCount: 0,
+        candidatesTokenCount: 0,
+        thoughtsTokenCount: 0,
+      },
+    }));
+    fs.writeFileSync(file, `${lines.join("\n")}\n`);
+    const cursors = {};
+    await parseQwenIncremental({ files: [file], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 10_050);
+    assert.equal(Object.keys(cursors.qwen.fileOffsets[file].records).length, 10_050);
+
+    fs.writeFileSync(file, `${lines.join("\n")}\n`);
+    const future = new Date(Date.now() + 2_000);
+    fs.utimesSync(file, future, future);
+    await parseQwenIncremental({ files: [file], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 10_050);
+  });
+});
+
+test("Qwen same-size rewrites replace old usage and missing files subtract it", async () => {
+  await withTempDir(async (dir) => {
+    const file = path.join(dir, "session.jsonl");
+    const queuePath = path.join(dir, "queue.jsonl");
+    const record = (prompt, candidates) => JSON.stringify({
+      uuid: "qwen-1",
+      sessionId: "s1",
+      timestamp: "2026-12-02T10:05:00.000Z",
+      model: "qwen3-coder-plus",
+      usageMetadata: {
+        promptTokenCount: prompt,
+        cachedContentTokenCount: 0,
+        candidatesTokenCount: candidates,
+        thoughtsTokenCount: 0,
+      },
+    });
+    fs.writeFileSync(file, `${record(100, 30)}\n`);
+    const cursors = {};
+    await parseQwenIncremental({ files: [file], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 130);
+
+    fs.writeFileSync(file, `${record(101, 31)}\n`);
+    const future = new Date(Date.now() + 2_000);
+    fs.utimesSync(file, future, future);
+    await parseQwenIncremental({ files: [file], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 132);
+
+    fs.unlinkSync(file);
+    await parseQwenIncremental({ files: [], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 0);
+  });
+});
+
+test("Qwen malformed records and discovery errors abort without advancing cursors", async () => {
+  await withTempDir(async (dir) => {
+    const file = path.join(dir, "session.jsonl");
+    const queuePath = path.join(dir, "queue.jsonl");
+    fs.writeFileSync(file, `${JSON.stringify({
+      uuid: "qwen-1",
+      timestamp: "2026-12-02T10:05:00.000Z",
+      model: "qwen3-coder-plus",
+      usageMetadata: { promptTokenCount: 10 },
+    })}\n`);
+    const cursors = {};
+    await parseQwenIncremental({ files: [file], cursors, queuePath });
+    const before = structuredClone(cursors);
+    const queueBefore = fs.readFileSync(queuePath, "utf8");
+    fs.appendFileSync(file, "{not-json}\n");
+    await assert.rejects(parseQwenIncremental({ files: [file], cursors, queuePath }));
+    assert.deepEqual(cursors, before);
+    assert.equal(fs.readFileSync(queuePath, "utf8"), queueBefore);
+
+    const blockedRoot = path.join(dir, "blocked");
+    fs.mkdirSync(blockedRoot);
+    fs.writeFileSync(path.join(blockedRoot, "projects"), "not-a-directory");
+    await assert.rejects(resolveQwenSessionFiles({ TOKENUSAGE_QWEN_HOME: blockedRoot }));
+  });
+});
+
+test("Qwen partial final records wait for completion without double-counting", async () => {
+  await withTempDir(async (dir) => {
+    const file = path.join(dir, "session.jsonl");
+    const queuePath = path.join(dir, "queue.jsonl");
+    const first = JSON.stringify({
+      uuid: "qwen-1",
+      timestamp: "2026-12-02T10:05:00.000Z",
+      model: "qwen3-coder-plus",
+      usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 30 },
+    });
+    const second = JSON.stringify({
+      uuid: "qwen-2",
+      timestamp: "2026-12-02T10:06:00.000Z",
+      model: "qwen3-coder-plus",
+      usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 10 },
+    });
+    fs.writeFileSync(file, `${first}\n${second.slice(0, 20)}`);
+    const cursors = {};
+    await parseQwenIncremental({ files: [file], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 130);
+
+    fs.appendFileSync(file, `${second.slice(20)}\n`);
+    await parseQwenIncremental({ files: [file], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 190);
+  });
+});
+
+test("Qwen larger same-inode rewrites rebuild from the file start", async () => {
+  await withTempDir(async (dir) => {
+    const file = path.join(dir, "session.jsonl");
+    const queuePath = path.join(dir, "queue.jsonl");
+    const record = (id, prompt, padding) => JSON.stringify({
+      uuid: id,
+      sessionId: "s1",
+      timestamp: "2026-12-02T10:05:00.000Z",
+      model: "qwen3-coder-plus",
+      padding: "x".repeat(padding),
+      usageMetadata: {
+        promptTokenCount: prompt,
+        cachedContentTokenCount: 0,
+        candidatesTokenCount: 0,
+        thoughtsTokenCount: 0,
+      },
+    });
+    fs.writeFileSync(file, `${record("qwen-1", 100, 200)}\n`);
+    const cursors = {};
+    await parseQwenIncremental({ files: [file], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 100);
+
+    fs.writeFileSync(file, `${record("qwen-1", 200, 400)}\n${record("qwen-2", 50, 0)}\n`);
+    await parseQwenIncremental({ files: [file], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 250);
+  });
+});
+
+test("Qwen deduplicates the same uuid across files and retracts removed copies", async () => {
+  await withTempDir(async (dir) => {
+    const first = path.join(dir, "a.jsonl");
+    const second = path.join(dir, "b.jsonl");
+    const queuePath = path.join(dir, "queue.jsonl");
+    const record = (id, prompt) => JSON.stringify({
+      uuid: id,
+      sessionId: "s1",
+      timestamp: "2026-12-02T10:05:00.000Z",
+      model: "qwen3-coder-plus",
+      usageMetadata: {
+        promptTokenCount: prompt,
+        cachedContentTokenCount: 0,
+        candidatesTokenCount: 0,
+        thoughtsTokenCount: 0,
+      },
+    });
+    fs.writeFileSync(first, `${record("shared", 100)}\n`);
+    fs.writeFileSync(second, `${record("shared", 100)}\n${record("unique", 50)}\n`);
+    const cursors = {};
+    await parseQwenIncremental({ files: [first, second], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 150);
+
+    await parseQwenIncremental({ files: [second], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 150);
+  });
+});
+
+test("hashed file reads reject source errors instead of crashing", async () => {
+  await assert.rejects(
+    async () => {
+      for await (const _chunk of createHashedReadStream(path.join(os.tmpdir(), `missing-tokenusage-${process.pid}.jsonl`)).stream) {
+        // Consume the stream so the source error must reject this iterator.
+      }
+    },
+    { code: "ENOENT" },
+  );
+});
+
+test("Qwen legacy cursors rebuild only their own source buckets", async () => {
+  await withTempDir(async (dir) => {
+    const file = path.join(dir, "session.jsonl");
+    const queuePath = path.join(dir, "queue.jsonl");
+    fs.writeFileSync(file, `${JSON.stringify({
+      uuid: "qwen-1",
+      timestamp: "2026-12-02T10:05:00.000Z",
+      model: "qwen3-coder-plus",
+      usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 30 },
+    })}\n`);
+    const cursors = {};
+    await parseQwenIncremental({ files: [file], cursors, queuePath });
+    const qwenKey = Object.keys(cursors.hourly.buckets).find((key) => key.startsWith("qwen|"));
+    const otherKey = "codex|gpt-5|2026-12-02T10:00:00.000Z";
+    cursors.hourly.buckets[otherKey] = structuredClone(cursors.hourly.buckets[qwenKey]);
+    const otherBefore = structuredClone(cursors.hourly.buckets[otherKey]);
+    cursors.qwen.version = 1;
+    cursors.qwen.seenIds = ["qwen-1"];
+    delete cursors.qwen.fileOffsets[file].records;
+
+    await parseQwenIncremental({ files: [file], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 130);
+    assert.deepEqual(cursors.hourly.buckets[otherKey], otherBefore);
+    assert.equal(cursors.qwen.version, 3);
+    assert.equal(cursors.qwen.seenIds, undefined);
   });
 });
 
@@ -636,168 +863,164 @@ test("Amp usage ledger wins over message fallback and stays idempotent", async (
     });
     assert.equal(first.eventsAggregated, 1);
     assert.equal(second.eventsAggregated, 0);
+    assert.equal(second.cursorUnchanged, true);
+    assert.ok(cursors.amp.sourceBuckets);
     assert.equal(readQueue(queuePath)[0].source, "amp");
   });
 });
 
-test("Amp reconciles thread appends beyond the former 10k id cap", async () => {
+test("Amp prototype-shaped event ids survive cursor round trips", async () => {
   await withTempDir(async (dir) => {
-    const file = path.join(dir, "T-large.json");
+    const file = path.join(dir, "T-1.json");
     const queuePath = path.join(dir, "queue.jsonl");
-    const events = Array.from({ length: 10_001 }, (_, index) => ({
-      id: `event-${index}`,
+    const thread = {
+      id: "T-1",
+      usageLedger: {
+        events: [{
+          id: "__proto__",
+          timestamp: "2026-12-02T11:05:00.000Z",
+          model: "claude-sonnet-4",
+          tokens: { input: 1, output: 0 },
+        }],
+      },
+    };
+    fs.writeFileSync(file, JSON.stringify(thread));
+    const cursors = {};
+    await parseAmpIncremental({ files: [file], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 1);
+
+    const persisted = JSON.parse(JSON.stringify(cursors));
+    thread.usageLedger.events.push({
+      id: "constructor",
       timestamp: "2026-12-02T11:05:00.000Z",
       model: "claude-sonnet-4",
-      tokens: { input: 1, output: 1 },
-    }));
-    fs.writeFileSync(file, JSON.stringify({ id: "T-large", usageLedger: { events } }));
-    const cursors = {};
-    const first = await parseAmpIncremental({ files: [file], cursors, queuePath });
-
-    assert.equal(first.eventsAggregated, 10_001);
-    assert.equal(sumSourceTotals(cursors, "amp").total_tokens, 20_002);
-    assert.equal(cursors.amp.seenIds, undefined);
-
-    events.push({
-      id: "event-10001",
-      timestamp: "2026-12-02T11:06:00.000Z",
-      model: "claude-sonnet-4",
-      tokens: { input: 1, output: 1 },
+      tokens: { input: 1, output: 0 },
     });
-    fs.writeFileSync(file, JSON.stringify({ id: "T-large", usageLedger: { events } }));
-    const second = await parseAmpIncremental({ files: [file], cursors, queuePath });
-
-    assert.equal(second.eventsAggregated, 1);
-    assert.equal(sumSourceTotals(cursors, "amp").total_tokens, 20_004);
-    assert.equal(sumSourceTotals(cursors, "amp").conversation_count, 10_002);
+    fs.writeFileSync(file, JSON.stringify(thread));
+    await parseAmpIncremental({ files: [file], cursors: persisted, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 2);
+    assert.equal(
+      Object.hasOwn(persisted.amp.fileOffsets[file].records, "__proto__"),
+      true,
+    );
+    assert.equal({}.polluted, undefined);
   });
 });
 
-test("Amp aggregate diffs remove corrected and deleted thread records", async () => {
+test("Amp deduplicates event ids across thread files", async () => {
   await withTempDir(async (dir) => {
-    const file = path.join(dir, "T-corrected.json");
+    const first = path.join(dir, "a.json");
+    const second = path.join(dir, "b.json");
     const queuePath = path.join(dir, "queue.jsonl");
-    const event = (id, input) => ({
+    const thread = (id, input) => ({
       id,
-      timestamp: "2026-12-02T11:05:00.000Z",
-      model: "claude-sonnet-4",
-      tokens: { input, output: 1 },
+      usageLedger: {
+        events: [{
+          id: "__proto__",
+          timestamp: "2026-12-02T11:05:00.000Z",
+          model: "claude-sonnet-4",
+          tokens: { input, output: 0 },
+        }],
+      },
     });
-    fs.writeFileSync(
-      file,
-      JSON.stringify({ id: "T-corrected", usageLedger: { events: [event("e1", 10), event("e2", 20)] } }),
-    );
+    fs.writeFileSync(first, JSON.stringify(thread("T-1", 100)));
+    fs.writeFileSync(second, JSON.stringify(thread("T-2", 100)));
+    const cursors = {};
+    await parseAmpIncremental({ files: [first, second], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 100);
+
+    await parseAmpIncremental({ files: [second], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 100);
+  });
+});
+
+test("Amp larger same-inode rewrites replace prior usage", async () => {
+  await withTempDir(async (dir) => {
+    const file = path.join(dir, "T-1.json");
+    const queuePath = path.join(dir, "queue.jsonl");
+    const thread = (input, padding) => ({
+      id: "T-1",
+      padding: "x".repeat(padding),
+      usageLedger: {
+        events: [{
+          id: "e1",
+          timestamp: "2026-12-02T11:05:00.000Z",
+          model: "claude-sonnet-4",
+          tokens: { input, output: 0 },
+        }],
+      },
+    });
+    fs.writeFileSync(file, JSON.stringify(thread(100, 200)));
     const cursors = {};
     await parseAmpIncremental({ files: [file], cursors, queuePath });
-    assert.equal(sumSourceTotals(cursors, "amp").total_tokens, 32);
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 100);
 
-    fs.writeFileSync(
-      file,
-      JSON.stringify({ id: "T-corrected", usageLedger: { events: [event("e1", 3)] } }),
-    );
+    fs.writeFileSync(file, JSON.stringify(thread(200, 400)));
     await parseAmpIncremental({ files: [file], cursors, queuePath });
-    assert.equal(sumSourceTotals(cursors, "amp").total_tokens, 4);
-    assert.equal(sumSourceTotals(cursors, "amp").conversation_count, 1);
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 200);
+  });
+});
+
+test("Amp malformed threads and discovery errors abort without advancing cursors", async () => {
+  await withTempDir(async (dir) => {
+    const file = path.join(dir, "T-1.json");
+    const queuePath = path.join(dir, "queue.jsonl");
+    fs.writeFileSync(file, JSON.stringify({
+      id: "T-1",
+      usageLedger: {
+        events: [{
+          id: "e1",
+          timestamp: "2026-12-02T11:05:00.000Z",
+          model: "claude-sonnet-4",
+          tokens: { input: 10, output: 5 },
+        }],
+      },
+    }));
+    const cursors = {};
+    await parseAmpIncremental({ files: [file], cursors, queuePath });
+    const before = structuredClone(cursors);
+    const queueBefore = fs.readFileSync(queuePath, "utf8");
+    fs.writeFileSync(file, "{not-json}");
+    await assert.rejects(parseAmpIncremental({ files: [file], cursors, queuePath }));
+    assert.deepEqual(cursors, before);
+    assert.equal(fs.readFileSync(queuePath, "utf8"), queueBefore);
+
+    const blockedRoot = path.join(dir, "blocked");
+    fs.mkdirSync(blockedRoot);
+    fs.writeFileSync(path.join(blockedRoot, "threads"), "not-a-directory");
+    await assert.rejects(resolveAmpThreadFiles({ TOKENUSAGE_AMP_HOME: blockedRoot }));
+  });
+});
+
+test("Amp replay past the dedup cap and missing threads cannot double-count", async () => {
+  await withTempDir(async (dir) => {
+    const file = path.join(dir, "T-1.json");
+    const queuePath = path.join(dir, "queue.jsonl");
+    const thread = {
+      id: "T-1",
+      usageLedger: {
+        events: Array.from({ length: 10_050 }, (_, index) => ({
+          id: `e-${index}`,
+          timestamp: "2026-12-02T11:05:00.000Z",
+          model: "claude-sonnet-4",
+          tokens: { input: 1, output: 0 },
+        })),
+      },
+    };
+    fs.writeFileSync(file, JSON.stringify(thread));
+    const cursors = {};
+    await parseAmpIncremental({ files: [file], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 10_050);
+
+    fs.writeFileSync(file, JSON.stringify(thread));
+    const future = new Date(Date.now() + 2_000);
+    fs.utimesSync(file, future, future);
+    await parseAmpIncremental({ files: [file], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 10_050);
 
     fs.unlinkSync(file);
     await parseAmpIncremental({ files: [], cursors, queuePath });
-    assert.equal(sumSourceTotals(cursors, "amp").total_tokens, 0);
-    assert.equal(sumSourceTotals(cursors, "amp").conversation_count, 0);
-  });
-});
-
-test("Amp rebuilds legacy capped id cursors from authoritative thread files", async () => {
-  await withTempDir(async (dir) => {
-    const file = path.join(dir, "T-legacy.json");
-    const queuePath = path.join(dir, "queue.jsonl");
-    const hourStart = "2026-12-02T11:00:00.000Z";
-    fs.writeFileSync(
-      file,
-      JSON.stringify({
-        id: "T-legacy",
-        usageLedger: {
-          events: [{
-            id: "e1",
-            timestamp: "2026-12-02T11:05:00.000Z",
-            model: "claude-sonnet-4",
-            tokens: { input: 10, output: 5 },
-          }],
-        },
-      }),
-    );
-    const stat = fs.statSync(file);
-    const key = bucketKey("amp", "claude-sonnet-4", hourStart);
-    const cursors = {
-      hourly: {
-        version: 3,
-        buckets: {
-          [key]: {
-            totals: {
-              input_tokens: 999,
-              cached_input_tokens: 0,
-              cache_creation_input_tokens: 0,
-              output_tokens: 999,
-              reasoning_output_tokens: 0,
-              total_tokens: 1998,
-              billable_total_tokens: 1998,
-              total_cost_usd: 0,
-              conversation_count: 99,
-            },
-            queuedKey: null,
-          },
-        },
-      },
-      amp: {
-        fileOffsets: {
-          [file]: { size: stat.size, mtimeMs: stat.mtimeMs, ino: stat.ino },
-        },
-        seenIds: ["e1"],
-      },
-    };
-
-    await parseAmpIncremental({ files: [file], cursors, queuePath });
-    const totals = sumSourceTotals(cursors, "amp");
-    assert.equal(totals.total_tokens, 15);
-    assert.equal(totals.conversation_count, 1);
-    assert.equal(cursors.amp.seenIds, undefined);
-  });
-});
-
-test("Amp keeps legacy cursors untouched when migration sources disappear", async () => {
-  await withTempDir(async (dir) => {
-    const queuePath = path.join(dir, "queue.jsonl");
-    const missingFile = path.join(dir, "missing.json");
-    const key = bucketKey("amp", "claude-sonnet-4", "2026-12-02T11:00:00.000Z");
-    const cursors = {
-      hourly: {
-        version: 3,
-        buckets: {
-          [key]: {
-            totals: {
-              input_tokens: 10,
-              cached_input_tokens: 0,
-              cache_creation_input_tokens: 0,
-              output_tokens: 5,
-              reasoning_output_tokens: 0,
-              total_tokens: 15,
-              billable_total_tokens: 15,
-              total_cost_usd: 0,
-              conversation_count: 1,
-            },
-            queuedKey: null,
-          },
-        },
-      },
-      amp: {
-        fileOffsets: { [missingFile]: { size: 10, mtimeMs: 1, ino: 1 } },
-        seenIds: ["e1"],
-      },
-    };
-    const before = structuredClone(cursors);
-    const result = await parseAmpIncremental({ files: [], cursors, queuePath });
-
-    assert.deepEqual(result, { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 });
-    assert.deepEqual(cursors, before);
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 0);
   });
 });
 
@@ -817,162 +1040,95 @@ test("Warp normalizes direct and JSON encoded usage without inventing zero rows"
   assert.equal(row.totals.total_tokens, 17);
 });
 
-test("Warp reconciles database appends beyond the former 10k observation cap", { skip: !DatabaseSync }, async () => {
+test("Warp falls back to ai_queries when conversation usage is absent", { skip: !DatabaseSync }, async () => {
   await withTempDir(async (dir) => {
     const dbPath = path.join(dir, "warp.sqlite");
     const queuePath = path.join(dir, "queue.jsonl");
     const db = new DatabaseSync(dbPath);
-    db.exec("CREATE TABLE agent_conversations (id TEXT PRIMARY KEY, updated_at TEXT, model TEXT, total_charged_usage TEXT)");
-    const insert = db.prepare("INSERT INTO agent_conversations (id, updated_at, model, total_charged_usage) VALUES (?, ?, ?, ?)");
-    const usage = JSON.stringify({ inputTokens: 1, outputTokens: 1 });
+    db.exec("CREATE TABLE agent_conversations (id TEXT PRIMARY KEY, updated_at INTEGER, model TEXT, usage TEXT)");
+    db.exec("CREATE TABLE ai_queries (id TEXT PRIMARY KEY, updated_at INTEGER, model TEXT, usage TEXT)");
+    db.prepare("INSERT INTO ai_queries (id, updated_at, model, usage) VALUES (?, ?, ?, ?)")
+      .run("q1", Date.parse("2026-12-02T10:05:00.000Z"), "auto", JSON.stringify({ input_tokens: 20, output_tokens: 5 }));
+    db.close();
+
+    const cursors = {};
+    await parseWarpIncremental({ dbPaths: [dbPath], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 25);
+  });
+});
+
+test("Warp accepts an empty agent table without an ai_queries fallback table", { skip: !DatabaseSync }, async () => {
+  await withTempDir(async (dir) => {
+    const dbPath = path.join(dir, "warp.sqlite");
+    const queuePath = path.join(dir, "queue.jsonl");
+    const db = new DatabaseSync(dbPath);
+    db.exec("CREATE TABLE agent_conversations (id TEXT PRIMARY KEY, updated_at INTEGER, model TEXT, usage TEXT)");
+    db.close();
+
+    const cursors = {};
+    await parseWarpIncremental({ dbPaths: [dbPath], cursors, queuePath });
+    assert.deepEqual(cursors.warp.buckets, {});
+    assert.equal(fs.existsSync(queuePath), false);
+  });
+});
+
+test("Warp disappeared databases subtract usage past the observation cap", { skip: !DatabaseSync }, async () => {
+  await withTempDir(async (dir) => {
+    const dbPath = path.join(dir, "warp.sqlite");
+    const queuePath = path.join(dir, "queue.jsonl");
+    const db = new DatabaseSync(dbPath);
+    db.exec("CREATE TABLE agent_conversations (id TEXT PRIMARY KEY, updated_at INTEGER, model TEXT, usage TEXT)");
+    const insert = db.prepare("INSERT INTO agent_conversations (id, updated_at, model, usage) VALUES (?, ?, ?, ?)");
+    const timestamp = Date.UTC(2026, 11, 2, 11, 5);
     db.exec("BEGIN");
-    for (let index = 0; index < 10_001; index += 1) {
-      insert.run(`conversation-${index}`, "2026-12-02T12:00:00.000Z", "gpt-5", usage);
+    for (let index = 0; index < 10_050; index += 1) {
+      insert.run(`w-${index}`, timestamp, "warp-model", JSON.stringify({ input_tokens: 1, output_tokens: 0 }));
     }
     db.exec("COMMIT");
     db.close();
 
     const cursors = {};
-    const first = await parseWarpIncremental({ dbPaths: [dbPath], cursors, queuePath });
-    assert.equal(first.eventsAggregated, 10_001);
-    assert.equal(sumSourceTotals(cursors, "warp").total_tokens, 20_002);
-    assert.equal(cursors.warp.observations, undefined);
-
-    const append = new DatabaseSync(dbPath);
-    append.prepare("INSERT INTO agent_conversations (id, updated_at, model, total_charged_usage) VALUES (?, ?, ?, ?)")
-      .run("conversation-10001", "2026-12-02T12:01:00.000Z", "gpt-5", usage);
-    append.close();
     await parseWarpIncremental({ dbPaths: [dbPath], cursors, queuePath });
-
-    assert.equal(sumSourceTotals(cursors, "warp").total_tokens, 20_004);
-    assert.equal(sumSourceTotals(cursors, "warp").conversation_count, 10_002);
-    assert.equal(Object.keys(cursors.warp.snapshot).length, 1);
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 10_050);
+    fs.unlinkSync(dbPath);
+    await parseWarpIncremental({ dbPaths: [], cursors, queuePath });
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 0);
+    assert.deepEqual(cursors.warp.buckets, {});
   });
 });
 
-test("Warp snapshot diffs remove corrected and deleted conversation rows", { skip: !DatabaseSync }, async () => {
+test("Warp updated rows replace old usage and read failures preserve cursors", { skip: !DatabaseSync }, async () => {
   await withTempDir(async (dir) => {
     const dbPath = path.join(dir, "warp.sqlite");
     const queuePath = path.join(dir, "queue.jsonl");
     const db = new DatabaseSync(dbPath);
-    db.exec("CREATE TABLE agent_conversations (id TEXT PRIMARY KEY, updated_at TEXT, model TEXT, total_charged_usage TEXT)");
-    const insert = db.prepare("INSERT INTO agent_conversations (id, updated_at, model, total_charged_usage) VALUES (?, ?, ?, ?)");
-    insert.run("c1", "2026-12-02T12:00:00.000Z", "gpt-5", JSON.stringify({ inputTokens: 10, outputTokens: 5 }));
-    insert.run("c2", "2026-12-02T12:00:00.000Z", "gpt-5", JSON.stringify({ inputTokens: 20, outputTokens: 5 }));
+    db.exec("CREATE TABLE agent_conversations (id TEXT PRIMARY KEY, updated_at INTEGER, model TEXT, usage TEXT)");
+    const insert = db.prepare("INSERT INTO agent_conversations (id, updated_at, model, usage) VALUES (?, ?, ?, ?)");
+    const timestamp = Date.UTC(2026, 11, 2, 11, 5);
+    insert.run("w-1", timestamp, "warp-model", JSON.stringify({ input_tokens: 10, output_tokens: 0 }));
     db.close();
 
     const cursors = {};
     await parseWarpIncremental({ dbPaths: [dbPath], cursors, queuePath });
-    assert.equal(sumSourceTotals(cursors, "warp").total_tokens, 40);
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 10);
+    const before = structuredClone(cursors);
+    const queueBefore = fs.readFileSync(queuePath, "utf8");
+    await assert.rejects(parseWarpIncremental({ dbPaths: [dir], cursors, queuePath }));
+    assert.deepEqual(cursors, before);
+    assert.equal(fs.readFileSync(queuePath, "utf8"), queueBefore);
 
-    const update = new DatabaseSync(dbPath);
-    update.prepare("UPDATE agent_conversations SET total_charged_usage = ? WHERE id = ?")
-      .run(JSON.stringify({ inputTokens: 3, outputTokens: 1 }), "c1");
-    update.prepare("DELETE FROM agent_conversations WHERE id = ?").run("c2");
-    update.close();
+    const invalidDb = path.join(dir, "invalid.sqlite");
+    fs.writeFileSync(invalidDb, "not-a-sqlite-database");
+    await assert.rejects(parseWarpIncremental({ dbPaths: [invalidDb], cursors, queuePath }));
+    assert.deepEqual(cursors, before);
+    assert.equal(fs.readFileSync(queuePath, "utf8"), queueBefore);
+
+    const updateDb = new DatabaseSync(dbPath);
+    updateDb.prepare("UPDATE agent_conversations SET usage = ? WHERE id = ?")
+      .run(JSON.stringify({ input_tokens: 20, output_tokens: 0 }), "w-1");
+    updateDb.close();
     await parseWarpIncremental({ dbPaths: [dbPath], cursors, queuePath });
-
-    assert.equal(sumSourceTotals(cursors, "warp").total_tokens, 4);
-    assert.equal(sumSourceTotals(cursors, "warp").conversation_count, 1);
-
-    const clear = new DatabaseSync(dbPath);
-    clear.exec("DELETE FROM agent_conversations");
-    clear.close();
-    await parseWarpIncremental({ dbPaths: [dbPath], cursors, queuePath });
-    assert.equal(sumSourceTotals(cursors, "warp").total_tokens, 0);
-    assert.equal(sumSourceTotals(cursors, "warp").conversation_count, 0);
-  });
-});
-
-test("Warp preserves the last good snapshot when a database read fails", { skip: !DatabaseSync }, async () => {
-  await withTempDir(async (dir) => {
-    const dbPath = path.join(dir, "warp.sqlite");
-    const queuePath = path.join(dir, "queue.jsonl");
-    const db = new DatabaseSync(dbPath);
-    db.exec("CREATE TABLE agent_conversations (id TEXT PRIMARY KEY, updated_at TEXT, model TEXT, total_charged_usage TEXT)");
-    db.prepare("INSERT INTO agent_conversations (id, updated_at, model, total_charged_usage) VALUES (?, ?, ?, ?)")
-      .run("c1", "2026-12-02T12:00:00.000Z", "gpt-5", JSON.stringify({ inputTokens: 10, outputTokens: 5 }));
-    db.close();
-
-    const cursors = {};
-    await parseWarpIncremental({ dbPaths: [dbPath], cursors, queuePath });
-    const hourlyBefore = structuredClone(cursors.hourly);
-    const snapshotBefore = structuredClone(cursors.warp.snapshot);
-    const failed = await parseWarpIncremental({
-      dbPaths: [dbPath],
-      cursors,
-      queuePath,
-      sqliteOptions: {
-        execFileSync() { throw new Error("forced CLI failure"); },
-        requireFn() { throw new Error("forced node failure"); },
-      },
-    });
-
-    assert.deepEqual(failed, { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 });
-    assert.deepEqual(cursors.hourly, hourlyBefore);
-    assert.deepEqual(cursors.warp.snapshot, snapshotBefore);
-
-    fs.renameSync(dbPath, `${dbPath}.moved`);
-    const missing = await parseWarpIncremental({ dbPaths: [dbPath], cursors, queuePath });
-    assert.deepEqual(missing, { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 });
-    assert.deepEqual(cursors.hourly, hourlyBefore);
-    assert.deepEqual(cursors.warp.snapshot, snapshotBefore);
-
-    const removed = await parseWarpIncremental({ dbPaths: [], cursors, queuePath });
-    assert.equal(sumSourceTotals(cursors, "warp").total_tokens, 0);
-    assert.deepEqual(cursors.warp.snapshot, {});
-    assert.deepEqual(cursors.warp.paths, []);
-    assert.ok(removed.bucketsQueued > 0);
-  });
-});
-
-test("Warp migrates legacy observation cursors and drops the unbounded map", { skip: !DatabaseSync }, async () => {
-  await withTempDir(async (dir) => {
-    const dbPath = path.join(dir, "warp.sqlite");
-    const queuePath = path.join(dir, "queue.jsonl");
-    const db = new DatabaseSync(dbPath);
-    db.exec("CREATE TABLE agent_conversations (id TEXT PRIMARY KEY, updated_at TEXT, model TEXT, total_charged_usage TEXT)");
-    db.prepare("INSERT INTO agent_conversations (id, updated_at, model, total_charged_usage) VALUES (?, ?, ?, ?)")
-      .run("c1", "2026-12-02T12:00:00.000Z", "gpt-5", JSON.stringify({ inputTokens: 10, outputTokens: 5 }));
-    db.close();
-    const key = bucketKey("warp", "gpt-5", "2026-12-02T12:00:00.000Z");
-    const cursors = {
-      hourly: {
-        version: 3,
-        buckets: {
-          [key]: {
-            totals: {
-              input_tokens: 999,
-              cached_input_tokens: 0,
-              cache_creation_input_tokens: 0,
-              output_tokens: 999,
-              reasoning_output_tokens: 0,
-              total_tokens: 1998,
-              billable_total_tokens: 1998,
-              total_cost_usd: 0,
-              conversation_count: 99,
-            },
-            queuedKey: null,
-          },
-        },
-      },
-      warp: {
-        observations: {
-          c1: {
-            id: "c1",
-            timestamp: "2026-12-02T12:00:00.000Z",
-            model: "gpt-5",
-            totals: { total_tokens: 15 },
-            bucketStart: "2026-12-02T12:00:00.000Z",
-          },
-        },
-      },
-    };
-
-    await parseWarpIncremental({ dbPaths: [dbPath], cursors, queuePath });
-    assert.equal(sumSourceTotals(cursors, "warp").total_tokens, 15);
-    assert.equal(sumSourceTotals(cursors, "warp").conversation_count, 1);
-    assert.equal(cursors.warp.observations, undefined);
+    assert.equal(readQueue(queuePath).at(-1).total_tokens, 20);
   });
 });
 

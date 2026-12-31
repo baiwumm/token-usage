@@ -34,8 +34,9 @@ async function walkJsonl(directory, depth = 0) {
   let entries;
   try {
     entries = await fs.readdir(directory, { withFileTypes: true });
-  } catch {
-    return [];
+  } catch (error) {
+    if (error?.code === "ENOENT") return [];
+    throw error;
   }
   const files = [];
   for (const entry of entries) {

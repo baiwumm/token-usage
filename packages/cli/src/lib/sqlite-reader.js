@@ -102,8 +102,16 @@ function readSqliteRowsWithNode(dbPath, sql, { requireFn }) {
 function readSqliteJsonRows(dbPath, sql, options = {}) {
   if (!dbPath || !sql) return [];
   try {
-    if (!fssync.existsSync(dbPath)) return [];
+    if (!fssync.existsSync(dbPath)) {
+      if (options.throwOnReadFailure) {
+        throw new Error(
+          `Cannot read ${options.label || "local"} SQLite database at ${dbPath}: file does not exist`,
+        );
+      }
+      return [];
+    }
   } catch (_e) {
+    if (options.throwOnReadFailure) throw _e;
     return [];
   }
   const execFileSync = options.execFileSync || cp.execFileSync;
@@ -182,8 +190,16 @@ async function readSqliteRowsWithCliAsync(dbPath, sql, { execFile, timeout, maxB
 async function readSqliteJsonRowsAsync(dbPath, sql, options = {}) {
   if (!dbPath || !sql) return [];
   try {
-    if (!fssync.existsSync(dbPath)) return [];
+    if (!fssync.existsSync(dbPath)) {
+      if (options.throwOnReadFailure) {
+        throw new Error(
+          `Cannot read ${options.label || "local"} SQLite database at ${dbPath}: file does not exist`,
+        );
+      }
+      return [];
+    }
   } catch (_e) {
+    if (options.throwOnReadFailure) throw _e;
     return [];
   }
   const execFile = options.execFile || promisify(cp.execFile);

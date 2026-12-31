@@ -2368,7 +2368,7 @@ async function cmdSync(argv, context = {}) {
     if (sourceAllowed("qwen")) {
       try {
         const qwenFiles = await resolveQwenSessionFiles(process.env);
-        if (qwenFiles.length > 0) {
+        if (qwenFiles.length > 0 || cursors.qwen) {
           if (progress?.enabled) {
             progress.start(
               `Parsing Qwen Code ${renderBar(0)} 0/${formatNumber(qwenFiles.length)} sessions | buckets 0`,
@@ -2678,7 +2678,7 @@ async function cmdSync(argv, context = {}) {
     if (sourceAllowed("amp")) {
       try {
         const ampFiles = await resolveAmpThreadFiles(process.env);
-        if (ampFiles.length > 0) {
+        if (ampFiles.length > 0 || cursors.amp) {
           if (progress?.enabled) {
             progress.start(
               `Parsing Amp ${renderBar(0)} 0/${formatNumber(ampFiles.length)} threads | buckets 0`,

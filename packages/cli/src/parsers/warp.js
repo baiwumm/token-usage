@@ -5,6 +5,11 @@ const os = require("node:os");
 const path = require("node:path");
 
 const { readSqliteJsonRows } = require("../lib/sqlite-reader");
+const {
+  addSnapshotRecord,
+  applySnapshotDiff,
+  resetSourceBuckets,
+} = require("./bucket-snapshot");
 const { toNonNegativeInt, toUtcHalfHourStart } = require("./shared");
 
 const WARP_SOURCE = "warp";
@@ -62,7 +67,7 @@ function resolveWarpDbPaths(env = process.env) {
             path.join(home, ".config", "warp", "warp.sqlite"),
           ];
 
-  return candidates.filter((candidate) => fssync.existsSync(candidate));
+  return candidates;
 }
 
 function parseJsonObject(value) {
@@ -151,54 +156,57 @@ function readWarpUsageRows(dbPath, sqliteOptions = {}) {
     label: "Warp",
     maxBuffer: 16 * 1024 * 1024,
     timeout: 15_000,
+    throwOnReadFailure: true,
     ...sqliteOptions,
   };
-  const readRows = (sql) => {
-    try {
-      return readSqliteJsonRows(dbPath, sql, options)
-        .map(normalizeWarpRow)
-        .filter(Boolean);
-    } catch (err) {
-      const messages = [
-        err?.message,
-        err?.cliError?.message,
-        err?.nodeSqliteError?.message,
-      ];
-      if (messages.some((message) => /no such table/i.test(message || ""))) return [];
-      throw err;
-    }
-  };
-  const rows = readRows("SELECT * FROM agent_conversations");
+  let rows;
+  let agentTableExists = false;
+  try {
+    rows = readSqliteJsonRows(
+      dbPath,
+      "SELECT * FROM agent_conversations",
+      options,
+    )
+      .map(normalizeWarpRow)
+      .filter(Boolean);
+    agentTableExists = true;
+  } catch (error) {
+    if (!/no such table/i.test(formatReadError(error))) throw error;
+    rows = [];
+  }
   if (rows.length > 0) return rows;
-  return readRows("SELECT * FROM ai_queries");
+
+  try {
+    rows = readSqliteJsonRows(dbPath, "SELECT * FROM ai_queries", options)
+      .map(normalizeWarpRow)
+      .filter(Boolean);
+  } catch (error) {
+    if (!/no such table/i.test(formatReadError(error))) throw error;
+    if (agentTableExists) return [];
+    throw new Error(`Warp database has no supported usage tables: ${dbPath}`, {
+      cause: error,
+    });
+  }
+
+  return rows;
+}
+
+function formatReadError(error) {
+  return `${error?.message || ""} ${error?.cliError?.message || ""} ${error?.nodeSqliteError?.message || ""}`;
 }
 
 function createWarpParser(deps) {
   const {
     ensureDir,
+    initTotals,
     normalizeHourlyState,
     getHourlyBucket,
     addTotals,
     subtractTotals,
     parseBucketKey,
-    totalsKey,
+    bucketKey,
     enqueueTouchedBuckets,
   } = deps;
-
-  function buildSnapshot(rowsById) {
-    const snapshotState = normalizeHourlyState(null);
-    for (const row of rowsById.values()) {
-      const bucketStart = toUtcHalfHourStart(row.timestamp);
-      if (!bucketStart) continue;
-      addTotals(
-        getHourlyBucket(snapshotState, WARP_SOURCE, row.model, bucketStart).totals,
-        row.totals,
-      );
-    }
-    return Object.fromEntries(
-      Object.entries(snapshotState.buckets).map(([key, bucket]) => [key, bucket.totals]),
-    );
-  }
 
   return async function parseWarpIncremental({
     dbPaths,
@@ -212,115 +220,83 @@ function createWarpParser(deps) {
       cursors?.[WARP_CURSOR_KEY] && typeof cursors[WARP_CURSOR_KEY] === "object"
         ? cursors[WARP_CURSOR_KEY]
         : {};
-    const previousSnapshot =
-      state.snapshot && typeof state.snapshot === "object" ? state.snapshot : null;
-    const previousPaths = Array.isArray(state.paths) ? state.paths : [];
-    const hasLegacyObservations =
-      state.observations && typeof state.observations === "object";
-    const hourlyState = normalizeHourlyState(cursors?.hourly);
+    const hourlyState = normalizeHourlyState(
+      structuredClone(cursors?.hourly || {}),
+    );
     const touchedBuckets = new Set();
     const paths = Array.isArray(dbPaths)
       ? dbPaths
       : resolveWarpDbPaths(process.env);
-    const requestedPaths = new Set(paths.filter(Boolean));
-    let recordsProcessed = 0;
-    let eventsAggregated = 0;
-
-    if (
-      previousPaths.some(
-        (dbPath) => requestedPaths.has(dbPath) && !fssync.existsSync(dbPath),
-      )
-    ) {
-      return { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    const legacyState =
+      state.version !== 2 ||
+      (state.observations && typeof state.observations === "object");
+    if (legacyState) {
+      resetSourceBuckets({
+        source: WARP_SOURCE,
+        hourlyState,
+        touchedBuckets,
+        parseBucketKey,
+        subtractTotals,
+      });
     }
-    if (
-      !previousSnapshot &&
-      hasLegacyObservations &&
-      !paths.some((dbPath) => dbPath && fssync.existsSync(dbPath))
-    ) {
-      return { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
-    }
-
     const rowsById = new Map();
-    try {
-      for (const dbPath of paths) {
-        if (!dbPath || !fssync.existsSync(dbPath)) continue;
-        const rows = readWarpUsageRows(dbPath, {
-          ...sqliteOptions,
-          throwOnReadFailure: true,
-        });
-        for (const row of rows) {
-          recordsProcessed += 1;
-          rowsById.set(row.id, row);
-        }
-      }
-    } catch {
-      // A partial read must not be mistaken for an authoritative empty snapshot.
-      return { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
-    }
+    const progress = [];
+    let recordsProcessed = 0;
 
-    const nextSnapshot = buildSnapshot(rowsById);
-    if (!previousSnapshot) {
-      // Legacy cursors stored a capped per-observation map. Rebuild the warp
-      // contribution once from the current databases, then diff bucket snapshots.
-      for (const [key, bucket] of Object.entries(hourlyState.buckets)) {
-        const parsed = parseBucketKey(key);
-        if (parsed.source !== WARP_SOURCE) continue;
-        subtractTotals(bucket.totals, bucket.totals);
-        touchedBuckets.add(key);
-      }
-      for (const [key, totals] of Object.entries(nextSnapshot)) {
-        const parsed = parseBucketKey(key);
-        if (!parsed.hourStart) continue;
-        addTotals(
-          getHourlyBucket(hourlyState, WARP_SOURCE, parsed.model, parsed.hourStart)
-            .totals,
-          totals,
-        );
-        touchedBuckets.add(key);
-      }
-    } else {
-      const keys = new Set([
-        ...Object.keys(previousSnapshot),
-        ...Object.keys(nextSnapshot),
-      ]);
-      for (const key of keys) {
-        const previous = previousSnapshot[key];
-        const next = nextSnapshot[key];
-        if (previous && next && totalsKey(previous) === totalsKey(next)) continue;
-        const parsed = parseBucketKey(key);
-        if (!parsed.hourStart) continue;
-        if (previous) {
-          subtractTotals(
-            getHourlyBucket(
-              hourlyState,
-              WARP_SOURCE,
-              parsed.model,
-              parsed.hourStart,
-            ).totals,
-            previous,
-          );
+    for (let index = 0; index < paths.length; index += 1) {
+      const dbPath = paths[index];
+      if (!dbPath) continue;
+      try {
+        const stat = fssync.statSync(dbPath);
+        if (!stat.isFile()) {
+          throw new Error(`Warp database path is not a file: ${dbPath}`);
         }
-        if (next) {
-          addTotals(
-            getHourlyBucket(hourlyState, WARP_SOURCE, parsed.model, parsed.hourStart)
-              .totals,
-            next,
-          );
-        }
-        touchedBuckets.add(key);
+      } catch (error) {
+        if (error?.code === "ENOENT") continue;
+        throw error;
       }
-    }
-    if (touchedBuckets.size > 0) eventsAggregated = rowsById.size;
-
-    if (typeof onProgress === "function") {
-      onProgress({
-        index: paths.length,
+      const rows = readWarpUsageRows(dbPath, sqliteOptions);
+      for (const row of rows) {
+        recordsProcessed += 1;
+        rowsById.set(row.id, row);
+      }
+      progress.push({
+        index: index + 1,
         total: paths.length,
         recordsProcessed,
-        eventsAggregated,
-        bucketsQueued: touchedBuckets.size,
+        eventsAggregated: rowsById.size,
       });
+    }
+
+    const nextBuckets = {};
+    for (const row of rowsById.values()) {
+      const bucketStart = toUtcHalfHourStart(row.timestamp);
+      if (!bucketStart) continue;
+      addSnapshotRecord(
+        nextBuckets,
+        bucketKey(WARP_SOURCE, row.model, bucketStart),
+        row.totals,
+        { addTotals, initTotals },
+      );
+    }
+    applySnapshotDiff({
+      previous: legacyState ? undefined : state.buckets,
+      next: nextBuckets,
+      hourlyState,
+      touchedBuckets,
+      parseBucketKey,
+      getHourlyBucket,
+      subtractTotals,
+      addTotals,
+    });
+    if (typeof onProgress === "function") {
+      for (const entry of progress) {
+        onProgress({
+          ...entry,
+          eventsAggregated: rowsById.size,
+          bucketsQueued: touchedBuckets.size,
+        });
+      }
     }
 
     const bucketsQueued = await enqueueTouchedBuckets({
@@ -331,16 +307,16 @@ function createWarpParser(deps) {
     const updatedAt = new Date().toISOString();
     if (bucketsQueued > 0) hourlyState.updatedAt = updatedAt;
     cursors.hourly = hourlyState;
-    const nextCursor = {
-      ...state,
-      snapshot: nextSnapshot,
-      paths: paths.filter((dbPath) => dbPath && fssync.existsSync(dbPath)),
+    const nextState = { ...state };
+    delete nextState.observations;
+    cursors[WARP_CURSOR_KEY] = {
+      ...nextState,
+      version: 2,
+      buckets: nextBuckets,
       updatedAt,
     };
-    delete nextCursor.observations;
-    cursors[WARP_CURSOR_KEY] = nextCursor;
 
-    return { recordsProcessed, eventsAggregated, bucketsQueued };
+    return { recordsProcessed, eventsAggregated: rowsById.size, bucketsQueued };
   };
 }
 
