@@ -31,8 +31,12 @@
 
 1. Supabase 新建项目（Free 档），记四组值：Project URL、publishable key、secret key、
    以及从 Project URL 提取的 20 位 project ref；
-2. 建库（按文件名顺序执行，共 30 个文件；存量库升级只增量补跑新迁移并严禁重放
-   `20261113000000_token_public_badges_reset.sql`，见 `docs/deploy-guide.md` §2）：
+2. 建库（仅限**全新空库**首次建库：按文件名顺序执行，共 30 个文件；并非全部幂等，
+   `20261113000000_token_public_badges_reset.sql` 会无条件 drop 徽章表、`20261103000000_token_hourly_project_key.sql`
+   非幂等改主键，存量 demo 库严禁全量重跑、`db push --include-all` 或重放 `20261113000000_token_public_badges_reset.sql`）。
+   **存量 demo 库补迁移 / 重置前**必须先跑只读预检
+   `node scripts/admin/preflight-migrations.mjs --remote=<demo-project-ref>`，并按
+   `docs/migration-recovery.md`（尤其 §2、§4、§5.8）核对集合差与备份，见 `docs/deploy-guide.md` §2：
 
 ```bash
 npx supabase login

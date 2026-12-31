@@ -77,10 +77,19 @@ infisical run --env prod -- node scripts/admin/create-user.cjs --email …   # �
 
 ## 2. 建库
 
-迁移在 `supabase/migrations/`，幂等，可重复执行。**唯一例外**：
-`20261113000000_token_public_badges_reset.sql` 会无条件 drop `token_public_badges`
-（仅服务 2026-11-13 那次徽章模型重置）——全新建库照常执行，**存量库升级时严禁重放**，
-只增量补跑新迁移。二选一：
+迁移在 `supabase/migrations/`，全新空库按文件名顺序执行全部文件。**并非全部幂等、不可盲目重跑**：
+
+- `20261113000000_token_public_badges_reset.sql` 会无条件 drop `token_public_badges`
+  （仅服务 2026-11-13 那次徽章模型重置）——全新建库照常执行，**存量库升级时严禁重放**；
+- `20261103000000_token_hourly_project_key.sql` 是**非幂等主键变更**（重建
+  `token_usage_hourly` 主键），已应用过的库重放会失败或留下部分失败态，必须单事务执行且不可重复跑；
+- **存量库升级**只按集合差补跑「本地 `supabase/migrations/` 有、而远端
+  `supabase_migrations.schema_migrations` 未记录」的文件，且先做只读预检与备份；
+  完整预检、演练、ledger 漂移与恢复步骤见
+  [`docs/migration-recovery.md`](migration-recovery.md)。**切勿**在 ledger 不完整的存量库上
+  直接跑 `supabase db push` 或 `supabase db push --include-all`。
+
+以下两种方式针对**全新空库建库**（存量库升级请先读 `migration-recovery.md` §2）：
 
 **方式 A：Supabase CLI（推荐）**
 
@@ -88,12 +97,13 @@ infisical run --env prod -- node scripts/admin/create-user.cjs --email …   # �
 git clone https://github.com/baiwumm/token-usage.git && cd token-usage
 npx supabase login
 npx supabase link --project-ref <your-project-ref>   # ref 是 Project URL 的子域
+npx supabase db push --remote=<your-project-ref> --dry-run   # 核对只包含预期迁移
 npx supabase db push
 ```
 
 **方式 B：SQL Editor 手动执行**
 
- 在 SQL Editor 按文件名顺序逐个粘贴执行（共 28 个）：
+在 SQL Editor 按文件名顺序逐个粘贴执行（全新库共 30 个，每个文件在同一事务里执行；`20261113000000_token_public_badges_reset.sql` 与 `20261103000000_token_hourly_project_key.sql` 非幂等，存量库严禁全量重跑，见 `docs/migration-recovery.md`）：
 
 | 迁移 | 作用 |
 | --- | --- |
@@ -135,6 +145,18 @@ npx supabase db push
 `20261202000000` 把 MIME 白名单收紧为 PNG / JPEG / WebP；SVG 在浏览器上传入口与 Storage
 边界都会被拒绝。`20261231000000` 把桶内对象限制为 2 MiB，与头像入口一致；项目 logo 仍由
 路由额外限制为 512 KiB。徽章名称唯一索引若因存量重复非空名称建失败，需先人工确认并处理重复行，迁移不会删改数据。
+
+> **存量库升级 / 补迁移前必做三件事**（详见
+> [`docs/migration-recovery.md`](migration-recovery.md) §2、§3、§6）：
+> 1. **备份**：Supabase Dashboard → Database → Backups 确认最新快照可用（Free 档可先用
+>    `pg_dump --format=custom --schema=public` 另存业务库逻辑备份，并记录恢复方式）；
+> 2. **只读预检**：
+>    `node scripts/admin/preflight-migrations.mjs --remote=<20位project-ref>`（密码经环境变量
+>    `SUPABASE_DB_PASSWORD` 或 `SUPABASE_DB_URL` 提供，只读会话，不落 argv）。出现 `BLOCK`
+>    按 `migration-recovery.md` §5 对应小节修复后再升级；`WARN ledger_missing` 按 §4.1 先补账；
+> 3. **核对差集**：用 `supabase migration list --remote=<ref>` 与 `db push --dry-run` 确认
+>    待执行列表**不含**任何已上线历史版本（尤其 `20261113000000` 与 `20261103000000`），
+>    也不漏掉早于远端最大版本号的合法新迁移（如版本号早于已应用文件的增量迁移）。
 
 > **升级提示（2026-11-13 徽章模型重置）**：`20261113000000` 会 drop 旧徽章表，历史令牌全部
 > 作废。升级后需在 `/settings?section=badges` 重新新增徽章、把新的 `api/badge?token=…` 链接

@@ -16,7 +16,7 @@ workspace）。开源、可自部署；每个实例只写自己的 Supabase，�
 | `apps/landing` | 官方站（静态导出：营销首页 + `/docs` 文档区，fumadocs；部署 token-usage.cc） |
 | `apps/desktop` | 桌面端托盘伴生工具（Tauri 2 + web 同构前端栈） |
 | `assets/brand-logos/` | 品牌 Logo 唯一源；`scripts/sync-brand-logos.mjs` 在 dev/build/verify 前同步到 `apps/web`、`apps/desktop`、`packages/monitor-ui` 的 `public/brand-logos/`（生成目录不入库） |
-| `supabase/migrations/` | Postgres 迁移，按文件名顺序执行，幂等；例外：存量库**严禁重放** `20261113000000_token_public_badges_reset.sql`（它无条件 drop `token_public_badges`，仅服务当次徽章模型重置），存量库只增量补跑新迁移 |
+| `supabase/migrations/` | Postgres 迁移，全新库按文件名顺序执行；**非全部幂等**：存量库**严禁重放** `20261113000000_token_public_badges_reset.sql`（无条件 drop `token_public_badges`）与 `20261103000000_token_hourly_project_key.sql`（非幂等主键变更），存量库只跑只读预检后增量补差集（手册 `docs/migration-recovery.md`） |
 | `scripts/` | 运维脚本；活脚本与归档的区分见 `scripts/README.md` |
 | `docs/` | 需求、契约、UI 规范、部署与运维手册；历史记录在 `docs/archive/` |
 
@@ -39,7 +39,7 @@ workspace）。开源、可自部署；每个实例只写自己的 Supabase，�
 | 任务 | 先读 |
 | --- | --- |
 | 改 CLI 契约层（`app/api/functions/token-usage-*`） | `docs/cli-contract.md` |
-| 改数据库、写迁移 | `docs/rewrite-plan.md` §3 |
+| 改数据库、写迁移 / 迁移预检与失败恢复 | `docs/rewrite-plan.md` §3、`docs/migration-recovery.md` |
 | 写任何 UI | `docs/ui-spec.md` |
 | 成就阈值、目录、计算规则 | `docs/achievements-plan.md` |
 | 公开徽章、公开页、Settings 徽章卡 | `docs/badge.md` |

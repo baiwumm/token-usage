@@ -9,8 +9,12 @@ Vercel 注销，**改回旧 base URL 的回滚路径不存在**；存量 CLI 安
 
 ## 升级已有部署
 
-1. **补迁移**：按文件名顺序执行 `supabase/migrations/` 中尚未应用的迁移（幂等，可重复跑）。
-   当前共 26 个；漏跑 `20261103000000`（桶级 `project_key`，是 upsert 键的一部分）会让新版 CLI
+1. **补迁移**：**迁移不是全部幂等，严禁盲目全量重跑**。先读
+   [`docs/migration-recovery.md`](migration-recovery.md) §2，执行只读预检
+   （`node scripts/admin/preflight-migrations.mjs --remote=<20位project-ref>`），确认 `0 BLOCK`
+   后核对 `supabase migration list` / `db push --dry-run` 的集合差，只按文件名顺序执行
+   `supabase/migrations/` 中尚未记录的增量文件。当前目录共 26 个迁移文件；漏跑 `20261103000000`
+   （桶级 `project_key`，是 upsert 键的一部分，且非幂等不可重放）会让新版 CLI
    的 ingest 整批失败。`20261104000000` 是纯注释迁移，`20261106000000` 只影响项目仓库链接与
    项目 Profiles（ingest 的 `projects` 写入是 best-effort）。`20261122000000` 是可选的远端
    价目表（写入面见 `docs/deploy-guide.md`「远端价目表」），空表不影响任何行为。
@@ -56,7 +60,10 @@ Vercel 注销，**改回旧 base URL 的回滚路径不存在**；存量 CLI 安
 
 采集机异常只能在现行系统侧处理：本地 `queue.jsonl` 与水位保证不丢数据，修复后
 `tokenusage sync --drain` 补传断连窗口。web 回滚用 Vercel 的 Promote / Rollback 回到上一版
-部署，数据库迁移不回滚（迁移只做增量，保持向后兼容）。
+部署，数据库迁移不做 schema 回滚（代码回滚依赖向后兼容；迁移部分失败、ledger 漂移、
+误重放 `20261113000000` 后的数据恢复与 PITR/备份恢复步骤，一律按
+[`docs/migration-recovery.md`](migration-recovery.md) §4–§6 执行，不要用 `migration repair`
+冒充数据回滚）。
 
 **不可逆操作**（退役项目、删除数据、切换域名）必须操作者明确放行，Agent 代行即违规。
 
