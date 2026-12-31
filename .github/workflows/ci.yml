@@ -169,3 +169,18 @@ jobs:
       - name: cargo test
         run: cargo test --locked
         working-directory: apps/desktop/src-tauri
+
+  # Vercel Deployment Checks 只认一个稳定检查名；owner 直推 main 可绕过
+  # ruleset，因此把三个平台门禁聚合成部署前必须通过的单一部署入口。
+  deployment-gate:
+    needs: [verify, verify-windows-cli, rust-gate]
+    if: ${{ always() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every upstream job to pass
+        env:
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          VERIFY_WINDOWS_CLI_RESULT: ${{ needs['verify-windows-cli'].result }}
+          RUST_GATE_RESULT: ${{ needs.rust-gate.result }}
+        run: node scripts/ci/deployment-gate.mjs
