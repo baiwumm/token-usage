@@ -923,9 +923,7 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
 - 主题：next-themes，`attribute="class"`、`enableSystem`，沿用默认 storageKey `theme`；默认
   system；设置页与顶栏明暗切换共用。
 - 货币 / Token 显示 / 单位 / 分组 / 日期格式：zustand persist（`stores/format-preferences-store.ts`，
-  单键 `token-usage.format-preferences`）；首次读取自动迁移并清除旧扁平键
-  （`token-usage.currency` / `token-usage.token-format` / `token-usage.token-unit` /
-  `token-usage.token-grouping`）；值分别为 ISO 4217 代码、`compact|full`、`kmb|wan`、`3|4`、
+  单键 `token-usage.format-preferences`）；值分别为 ISO 4217 代码、`compact|full`、`kmb|wan`、`3|4`、
   `locale|iso|mdy|dmy`；只影响本浏览器，不写数据库。
 - Hydration：locale cookie 保证 SSR 首帧；主题由 next-themes 首屏脚本避免闪烁；localStorage
   显示偏好在挂载后读取，设置页可先渲染默认值；数字使用 `tabular-nums` 且容器预留宽度，不允许

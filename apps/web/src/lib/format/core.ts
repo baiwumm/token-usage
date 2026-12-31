@@ -31,13 +31,6 @@ export const DEFAULT_FORMAT_PREFERENCES: FormatPreferences = {
   dateFormat: "locale",
 };
 
-export const FORMAT_STORAGE_KEYS = {
-  currency: "token-usage.currency",
-  tokenDisplay: "token-usage.token-format",
-  tokenUnit: "token-usage.token-unit",
-  tokenGrouping: "token-usage.token-grouping",
-} as const;
-
 export const SUPPORTED_CURRENCIES = [
   "USD",
   "EUR",
