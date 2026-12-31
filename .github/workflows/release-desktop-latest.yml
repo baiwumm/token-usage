@@ -47,7 +47,44 @@ jobs:
             || { echo "::error::发布里没有 $ASSET，落地页稳定下载链接会继续 404"; exit 1; }
           mv "$RUNNER_TEMP/rolling/$ASSET" "$RUNNER_TEMP/rolling/token-usage-desktop-x64-setup.exe"
 
+      - name: Guard against rolling downgrades
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#desktop-v}"
+          CURRENT="$RUNNER_TEMP/current/latest.json"
+          CURRENT_ARGS=("-")
+          if gh release view desktop-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            mkdir -p "$RUNNER_TEMP/current"
+            gh release download desktop-latest \
+              --repo "$GITHUB_REPOSITORY" \
+              --pattern latest.json \
+              --dir "$RUNNER_TEMP/current"
+            test -s "$CURRENT" \
+              || { echo "::error::desktop-latest 缺少 latest.json，拒绝覆盖未知版本"; exit 1; }
+            CURRENT_ARGS=("$CURRENT")
+          fi
+          set +e
+          node scripts/admin/desktop-release/rolling-release-guard.mjs \
+            "$RUNNER_TEMP/rolling/latest.json" \
+            "${CURRENT_ARGS[@]}" \
+            "$VERSION" > "$RUNNER_TEMP/rolling/guard-result.json"
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/rolling/guard-result.json"
+          if [ "$status" -eq 0 ]; then
+            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+          elif [ "$status" -eq 10 ]; then
+            echo "::notice::滚动版本未更新，跳过覆盖"
+            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+          else
+            exit "$status"
+          fi
+
       - name: Publish the rolling release
+        if: steps.guard.outputs.should_publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
