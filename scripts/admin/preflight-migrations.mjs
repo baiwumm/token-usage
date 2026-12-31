@@ -2,9 +2,18 @@
 // Read-only pre-migration preflight runner (docs/migration-recovery.md §2).
 //
 // Runs supabase/checks/pre-migration-preflight.sql through `supabase db query`
-// with --read-only against an explicitly named remote target. Never connects
-// implicitly, never runs DDL/DML, and exits non-zero when the SQL raises its
-// aggregated P0001 BLOCK exception (or when the CLI fails to connect).
+// against an explicitly named remote target. Never connects implicitly, never
+// runs DDL/DML, and exits non-zero when the SQL raises its aggregated P0001
+// BLOCK exception (or when the CLI fails to connect).
+//
+// `--read-only` is deliberately NOT passed: `supabase db query --read-only`
+// only allows SELECT/WITH/VALUES/TABLE/SHOW/EXPLAIN (verified on 3.4.0 and
+// 3.8.0) and rejects the preflight's single read-only DO block. Read-only
+// safety comes from the SQL file itself (SELECT-only DO block, locked by
+// scripts/ci/migration-safety.test.mjs); `--yes` lets a hosted target run
+// non-interactively. `db query` does not surface RAISE NOTICE, so the exit
+// code is the only CLI signal (0 = no BLOCK, non-zero = BLOCK or failure);
+// per-check INFO/WARN output is read in the Dashboard SQL Editor (§2.2).
 //
 // Usage:
 //   node scripts/admin/preflight-migrations.mjs --remote <20-char-ref> --print-command
@@ -118,9 +127,10 @@ export function parsePreflightArgs(argv) {
 
 export function buildPreflightCommand(opts, { cwd = REPO_ROOT } = {}) {
   const sqlPath = path.join(cwd, SQL_FILE_RELATIVE);
-  // `--log-level info` surfaces RAISE NOTICE ([PREFLIGHT INFO]/[PREFLIGHT PASS]) alongside
-  // WARNING ([PREFLIGHT WARN]/[PREFLIGHT BLOCK]); BLOCK also raises SQLSTATE P0001 -> non-zero exit.
-  const queryArgs = ["--log-level", "info", "db", "query", "--read-only", "--file", sqlPath];
+  // `--log-level info` keeps CLI diagnostics; `supabase db query` does not print RAISE
+  // NOTICE (3.4.0/3.8.0), so the exit code is the gate: SQLSTATE P0001 BLOCK -> non-zero.
+  // `--yes` replaces `--read-only` (which rejects the DO block) for non-interactive hosted runs.
+  const queryArgs = ["--log-level", "info", "db", "query", "--yes", "--file", sqlPath];
   if (opts.linked) {
     // Bare --remote selects the linked project recorded in supabase/.temp/project-ref.
     queryArgs.push("--remote");
@@ -179,6 +189,13 @@ Password:
   never placed on the command line). For --remote-url / pooler URL targets, the CLI reads the
   password from the URL itself (its --password flag is ignored for URLs).
 
+Read-only guarantee:
+  The SQL file is a single SELECT-only DO block with no DDL/DML (asserted by
+  scripts/ci/migration-safety.test.mjs). The runner passes --yes and never --read-only:
+  supabase db query --read-only only allows SELECT/WITH/VALUES/TABLE/SHOW/EXPLAIN and
+  rejects the DO block. db query does not print RAISE NOTICE, so this wrapper reports only
+  the exit code; run the same SQL in the Dashboard SQL Editor for per-check INFO/WARN.
+
 Exit codes: 0 = preflight passed (no BLOCK items); non-zero = blocked or CLI/connection error.
 Remediation: docs/migration-recovery.md §2, §4, §5.
 `;
@@ -228,6 +245,8 @@ export function runPreflight(opts, { cwd = REPO_ROOT } = {}) {
   } else {
     process.stderr.write(
       `\n[preflight] BLOCKED or failed (exit code ${code}). Do NOT run migrations yet.\n` +
+        `Non-zero means a BLOCK (SQLSTATE P0001) or a CLI/connection error; for per-check ` +
+        `[PREFLIGHT ...] lines run the SQL in the Dashboard SQL Editor (docs/migration-recovery.md §2.2).\n` +
         `See docs/migration-recovery.md §2 (inspection SQL) and §5 (remediation). If connection failed, check project ref / SUPABASE_DB_PASSWORD / pooler IPv4 endpoint.\n`,
     );
   }

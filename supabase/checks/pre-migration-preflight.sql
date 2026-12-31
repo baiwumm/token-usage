@@ -2,13 +2,16 @@
 --
 -- READ-ONLY by construction: a single PL/pgSQL DO block containing only SELECTs,
 -- RAISE NOTICE / RAISE WARNING and (on BLOCK findings) RAISE EXCEPTION. It creates
--- no temp tables, runs no DDL and writes no business rows, so it is safe inside
--- `supabase db query --read-only`, `psql` with `default_transaction_read_only=on`,
--- or a plain SQL Editor paste.
+-- no temp tables, runs no DDL and writes no business rows, so it is safe under
+-- `psql` with `default_transaction_read_only=on` or a plain SQL Editor paste.
+-- `supabase db query --read-only` rejects the DO block (it only allows
+-- SELECT/WITH/VALUES/TABLE/SHOW/EXPLAIN), so scripts/admin/preflight-migrations.mjs
+-- runs this file without --read-only (passing --yes instead).
 --
 -- Output channels:
 --   - Every check emits `[PREFLIGHT PASS|INFO|WARN|BLOCK] <check_id> -- <detail>` as NOTICE
---     (SQL Editor "Notices" tab; `supabase db query` stderr if notices are forwarded).
+--     (visible in the SQL Editor "Notices" tab; `supabase db query` 3.4.0/3.8.0 does not
+--     surface NOTICE messages, so CLI runs see only the exit code).
 --   - Any BLOCK finding is collected and re-thrown at the end as one SQLSTATE P0001
 --     exception listing every failing check_id + remediation anchor. CLI tools and
 --     scripts therefore get a non-zero exit code, and SQL Editor shows a red error

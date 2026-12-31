@@ -111,12 +111,13 @@ test("preflight runner refuses implicit targets and ambiguous combinations", () 
   assert.throws(() => parsePreflightArgs(["--unknown-flag"]), /Unknown argument/i);
 });
 
-test("preflight command uses --remote=<target>, --read-only, never --password, and redacts URLs", () => {
+test("preflight command uses --remote=<target>, --yes (not --read-only), never --password, and redacts URLs", () => {
   const ref = "abcdefghijklmnopqrst";
   assert.equal(ref.length, 20);
   const opts = parsePreflightArgs(["--remote", ref]);
   const built = buildPreflightCommand(opts, { cwd: REPO_ROOT });
-  assert.ok(built.args.includes("--read-only"));
+  assert.ok(built.args.includes("--yes"));
+  assert.ok(!built.args.includes("--read-only"), "db query --read-only rejects the preflight DO block");
   const logIdx = built.args.indexOf("--log-level");
   assert.ok(logIdx >= 0 && built.args[logIdx + 1] === "info");
   assert.ok(built.args.includes(`--remote=${ref}`), `expected --remote=${ref} in ${built.args.join(" ")}`);
@@ -147,7 +148,8 @@ test("preflight CLI --print-command and --help never execute the Supabase CLI", 
     "--print-command",
   ]);
   assert.equal(dry.status, 0, dry.stderr);
-  assert.ok(dry.stdout.includes("--read-only"));
+  assert.ok(dry.stdout.includes("--yes"));
+  assert.ok(!dry.stdout.includes("--read-only"));
   assert.ok(dry.stdout.includes("--remote=" + ref));
 
   const bad = runNode(PREFLIGHT_SCRIPT, ["--remote", "bad-ref", "--print-command"]);

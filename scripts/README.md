@@ -11,7 +11,7 @@
 | `ci/landing-deployment-marker.mjs` | 写入 / 验证 Landing 部署标记（SHA + run 身份），请求受单次 abort 与总时限约束 | `deploy-landing.yml`；回归由 `pnpm test:ci` 执行 |
 | `ci/deployment-gate.mjs` | 聚合 CI 三门禁结果（`VERIFY_RESULT`、`VERIFY_WINDOWS_CLI_RESULT`、`RUST_GATE_RESULT`），任一非 `success` 退出 1 | `ci.yml` 的 `deployment-gate` job（Vercel Deployment Checks 门禁） |
 | `admin/check-env.mjs` | 环境变量自检：按 `apps/web/.env.example` 的必需键检查注入结果，只打印键名与 set/MISSING（`pnpm secrets:check`） | 新机器接入 vault 后；密钥缺项报错时 |
-| `admin/preflight-migrations.mjs` | 迁移前只读预检：调用 `supabase db query --read-only --log-level info` 跑 `supabase/checks/pre-migration-preflight.sql`，P0001 / BLOCK 非零退出 | 每次生产或 demo 升级补迁移前（手册 `docs/migration-recovery.md` §2） |
+| `admin/preflight-migrations.mjs` | 迁移前只读预检：调用 `supabase db query --log-level info --yes` 跑 `supabase/checks/pre-migration-preflight.sql`（SQL 自身只读、CI 断言无 DDL/DML；不加 `--read-only`，CLI 的只读守卫会拒绝 `DO` 块），P0001 / BLOCK 非零退出 | 每次生产或 demo 升级补迁移前（手册 `docs/migration-recovery.md` §2） |
 | `admin/migration-rehearsal.mjs` | 本地一次性库（硬限制 `127.0.0.1`/`localhost` 非池化 URL）迁移演练：集合差单事务执行、ledger 同步、期望失败注入、清理 SQL 与结果断言 | 副本/本地库演练迁移与部分失败恢复（手册 `docs/migration-recovery.md` §3） |
 | `admin/create-user.cjs` | 管理员建号：邀请邮件模式或「直接建号 + 临时密码」模式（`--password`/`--invite` 互斥，`--password-value` 必须搭配 `--password`，带值参数缺值即报错） | 新部署或加人，见 `docs/invite-flow.md` |
 | `admin/achievements-calibrate.mjs` | 只读校准：用真实实例全历史算出 20 条成就的当前值与命中分布 | 调成就阈值前，见 `docs/achievements-plan.md` §4 |

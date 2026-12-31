@@ -44,7 +44,7 @@
 | `supabase db push ... --include-seed` / `--include-roles` | 顺带重放 seed 或角色 SQL | 生产库**不要加**，会覆盖/插入非预期数据或角色配置 |
 | `supabase migration repair --remote=<ref> --status applied <ver...>` | **只写/改 ledger 记录**，不执行迁移 SQL、不验证 schema | 仅用于 ledger 与真实 schema 不一致时的人工对齐（§4），改前必须先核对 schema 效果确实存在 |
 | `supabase migration repair --remote=<ref> --status reverted <ver...>` | 从 ledger 中移除/标记 reverted 该版本 | 下次 `db push` 会重新执行该文件！只有在确认文件**可安全执行**时才用（§4.3） |
-| `supabase db query --read-only --file <f> --remote=<ref>` | 在只读事务中执行 SQL，托管目标免确认 | 只用于本手册预检/只读巡检（权限 `database_read`） |
+| `supabase db query --read-only --file <f> --remote=<ref>` | 在只读事务中执行 SQL，托管目标免确认；只接受 SELECT/WITH/VALUES/TABLE/SHOW/EXPLAIN，**会拒绝含 `DO` 块的预检 SQL**（3.4.0/3.8.0 实测） | 仅用于纯 SELECT 的只读巡检；预检 SQL 走 §2.1 脚本（不带 `--read-only`，改传 `--yes`） |
 | `--yes` 或 `SUPABASE_YES=1` | 非交互批准 hosted 变更 | **只允许来自命令行 flag 或进程环境变量**：CLI 明确不读 `supabase/.env` 或其它 `.env` 文件里的 `SUPABASE_YES` |
 
 `--remote` 是可选值 flag（`--remote[=<ref|branch|url>]`）：
@@ -76,9 +76,9 @@
 
 ### 2.1 方式一（推荐）：只读预检脚本 `scripts/admin/preflight-migrations.mjs`
 
-脚本通过 `supabase db query --log-level info --read-only --file supabase/checks/pre-migration-preflight.sql --remote=<目标>` 执行：
+脚本通过 `supabase db query --log-level info --yes --file supabase/checks/pre-migration-preflight.sql --remote=<目标>` 执行：
 - **零隐式目标**：必须显式给 `--remote <target>`（20 位 ref 或池化 URL，等价 `--remote-url <url>`）或 `--linked`（使用当前 `supabase/.temp/project-ref` 的 linked 项目）三者之一，给两个或不给都会拒绝（退出码 `2`）。
-- **零写库、零 DDL**：底层强制 `--read-only` 事务；SQL 文件本身只有 SELECT 元数据检查、一个 `DO` 块与最后的 `RAISE EXCEPTION`，不修改任何业务表。
+- **零写库、零 DDL**：SQL 文件本身只有 SELECT 元数据检查、一个 `DO` 块与最后的 `RAISE EXCEPTION`，不修改任何业务表（`scripts/ci/migration-safety.test.mjs` 断言其无 DDL/DML）。**不加 `--read-only`**：`supabase db query --read-only`（3.4.0/3.8.0 实测）只允许 SELECT/WITH/VALUES/TABLE/SHOW/EXPLAIN，会直接拒绝该 `DO` 块并报 `DbQueryReadOnlyStatementError`；脚本因此传 `--yes` 让托管目标非交互执行。
 - **密码不上命令行**：本脚本**永不传 `--password`**。对 ref 目标用 `SUPABASE_DB_PASSWORD` 环境变量；对池化 URL 目标把百分号编码后的密码写进 URL（脚本打印命令时会把 `://user:pass@` 自动脱敏成 `://user:****@`）。
 - 默认使用 `npx --yes supabase@3.4.0`；已安装全局 `supabase` 时加 `--supabase-bin supabase`，或用 `--supabase-version x.y.z` 指定 CLI 版本。
 
@@ -120,7 +120,7 @@ node scripts/admin/preflight-migrations.mjs \
 | `[PREFLIGHT WARN]` | WARNING（个别为 NOTICE） | **需要人工确认的异常状态**，预检脚本不会因此返回非零，但**升级前必须逐条读懂并记录处置结论**（如 `ledger_missing`、`badge_reset_legacy_pending`、`rls_disabled`） |
 | `[PREFLIGHT BLOCK]` | WARNING + 汇总 `P0001` 异常 | **硬阻断**：至少一项必须修复（§4 或 §5），修复后重跑预检直到 0 BLOCK |
 
-注：用 CLI 跑时本脚本已传 `--log-level info` 以输出全部 NOTICE/WARNING；手工直接跑 `npx supabase@3.4.0 db query --read-only ...` 时若看不到 NOTICE，请补 `--log-level info` 或直接改用 SQL Editor。
+注：`supabase db query`（3.4.0/3.8.0 实测）不显示 `RAISE NOTICE`，脚本只能提供退出码信号（`0` = 无 BLOCK；非 `0` = 存在 BLOCK 或连接/CLI 失败），看不到逐项 `[PREFLIGHT PASS|INFO|WARN|BLOCK]`。需要逐项输出与 WARN 人工确认时，用 §2.2 的 Dashboard SQL Editor 执行同一份 SQL（Notices 面板显示全部 NOTICE/WARNING）。脚本的 `--print-command` 可打印脱敏命令供手工执行。
 
 ### 2.4 必须人工核对的 ledger 集合差（预检不替代这一步）
 
@@ -896,7 +896,7 @@ demo 库使用独立 Infisical project `token-usage-demo` 与独立 Supabase 库
 在本地 `supabase/postgres` 一次性实例（非生产）演练一次完整闭环：
 1. 用场景 A 建全量库 → 用 `pg_dump` 逻辑备份。
 2. 人为制造 §4/§5 各一种典型事故（如模拟中断丢 `hourly` PK、手动删掉 ledger 中 `20261113000000` 一行、插入一条超长 `display_name`）。
-3. 跑 §2.1 `preflight-migrations.mjs --url/--remote` 确认它**准确报出对应 `check_id` 并非零退出**（注意：`--remote` 拒绝非池化/非 20 位 ref 的本地 URL，本地预演预检逻辑可直接用 `psql -1 -f supabase/checks/pre-migration-preflight.sql` 对本机演练库执行）。
+3. 跑 §2.1 `preflight-migrations.mjs --remote-url/--remote` 确认它**准确报出对应 `check_id` 并非零退出**（注意：`--remote` 拒绝非池化/非 20 位 ref 的本地 URL，本地预演预检逻辑可直接用 `psql -1 -f supabase/checks/pre-migration-preflight.sql` 对本机演练库执行）。
 4. 按本手册对应章节修复，直到预检输出 `ALL CHECKS PASSED`、ledger 与 schema 完全一致、对账基线不变。
 
 ---
@@ -906,6 +906,6 @@ demo 库使用独立 Infisical project `token-usage-demo` 与独立 Supabase 库
 | 文件 | 作用 | 安全性 |
 | --- | --- | --- |
 | `supabase/checks/pre-migration-preflight.sql` | 14+ 项只读检查，`P0001` 汇总阻断，纯 SELECT / `DO` 块零写入 | 只读；可在生产、demo、本地跑 |
-| `scripts/admin/preflight-migrations.mjs` | 通过 `supabase db query --read-only --log-level info --remote=<目标>` 跑上述 SQL | 只读；强制显式目标，不传 `--password`，输出自动脱敏；`--print-command` 零连接 |
+| `scripts/admin/preflight-migrations.mjs` | 通过 `supabase db query --log-level info --yes --remote=<目标>` 跑上述 SQL（不带 `--read-only`，见 §2.1） | 只读由 SQL 本身保证（CI 断言无 DDL/DML）；强制显式目标，不传 `--password`，输出自动脱敏；`--print-command` 零连接 |
 | `scripts/admin/migration-rehearsal.mjs` | 计算迁移集合差并在本地一次性库按 Pass 1 → seed → 预期失败 → cleanup → Pass 2 → verify → Pass 3 演练 | 拒绝一切非 loopback host 与池化用户名；`--yes` 才写；`20261113000000` 默认永不进增量 |
 | `scripts/ci/migration-safety.test.mjs` | `node:test` 单测：校验迁移前缀/危险语句事实、预检只读性、目标守卫、参数解析、集合差与 CLI 拒绝非本地库 | 纯本地测试，不连任何数据库；纳入 CI `test:ci` |
