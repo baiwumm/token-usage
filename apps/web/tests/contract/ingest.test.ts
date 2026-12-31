@@ -267,12 +267,17 @@ describe("ingest dedup + last-wins", () => {
   });
 
   it("upserts session states per user+source+session and enforces trae-cn", async () => {
-    const state = (session_id: string, total: number) => ({
+    const state = (
+      session_id: string,
+      total: number,
+      snapshot_verified_at = "2026-10-21T08:00:00.000Z",
+      model = "hy3-preview",
+    ) => ({
       source: "trae-cn",
       session_id,
-      model: "hy3-preview",
+      model,
       bucket_start: "2026-10-21T07:00:00.000Z",
-      snapshot_verified_at: "2026-10-21T08:00:00.000Z",
+      snapshot_verified_at,
       input_tokens: total,
       cached_input_tokens: 0,
       cache_creation_input_tokens: 0,
@@ -295,7 +300,62 @@ describe("ingest dedup + last-wins", () => {
       .filter((r) => r.session_id === "s9");
 
     expect(rows).toHaveLength(1);
-    expect(rows[0].total_tokens).toBe(40); // last-wins upsert
+    expect(rows[0].total_tokens).toBe(30); // equal stamps keep the first row
+  });
+
+  it("keeps the strictly newer trae snapshot across out-of-order uploads", async () => {
+    const makeState = (
+      total: number,
+      snapshot_verified_at: string,
+      model: string,
+    ) => ({
+      source: "trae-cn",
+      session_id: "s10",
+      model,
+      bucket_start: "2026-10-21T07:00:00.000Z",
+      snapshot_verified_at,
+      input_tokens: total,
+      cached_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+      output_tokens: 0,
+      reasoning_output_tokens: 0,
+      total_tokens: total,
+    });
+    const newer = makeState(100, "2026-10-21T12:00:00.000Z", "new-model");
+    const older = makeState(60, "2026-10-21T11:00:00.000Z", "old-model");
+
+    expect((await ingest({ account_session_states: [newer] })).status).toBe(
+      200,
+    );
+    expect((await ingest({ account_session_states: [older] })).status).toBe(
+      200,
+    );
+
+    const rows = fake
+      .table("token_account_session_states")
+      .filter((row) => row.session_id === "s10");
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      total_tokens: 100,
+      model: "new-model",
+      snapshot_verified_at: "2026-10-21T12:00:00.000Z",
+    });
+
+    // Equal-time replay is a no-op even when its payload is larger.
+    expect(
+      (
+        await ingest({
+          account_session_states: [
+            makeState(999, "2026-10-21T12:00:00.000Z", "replay-model"),
+          ],
+        })
+      ).status,
+    ).toBe(200);
+    expect(rows[0]).toMatchObject({
+      total_tokens: 100,
+      model: "new-model",
+    });
   });
 
   it("keeps the newest account session snapshot within one request", async () => {

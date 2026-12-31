@@ -203,16 +203,10 @@ export async function POST(request: Request) {
     }
 
     if (states.length > 0) {
-      await upsert(
-        "token_account_session_states",
-        states.map((state): RestRow => ({
-          user_id: tokenRow.user_id,
-          ...state,
-          updated_at: now,
-        })),
-        "user_id,source,session_id",
-        { returning: false },
-      );
+      await rpc("token_upsert_account_session_states", {
+        p_user_id: tokenRow.user_id,
+        p_states: states,
+      });
     }
 
     let sessionsUpserted = 0;

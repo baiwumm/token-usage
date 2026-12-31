@@ -382,12 +382,12 @@ export function dedupeStates(
 
   for (const state of states) {
     const key = `${state.source}|${state.session_id}`;
-    const current = stateMap.get(key);
+    const previous = stateMap.get(key);
 
     if (
-      !current ||
-      new Date(state.snapshot_verified_at).getTime() >=
-        new Date(current.snapshot_verified_at).getTime()
+      !previous ||
+      Date.parse(state.snapshot_verified_at) >
+        Date.parse(previous.snapshot_verified_at)
     ) {
       stateMap.set(key, state);
     }

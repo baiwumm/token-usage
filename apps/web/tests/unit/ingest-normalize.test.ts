@@ -299,7 +299,7 @@ describe("dedupeBuckets", () => {
 });
 
 describe("dedupeStates", () => {
-  it("last-wins per source|session_id", () => {
+  it("keeps the first row when snapshot_verified_at is equal", () => {
     const s1 = normalizeSessionState({
       source: "trae-cn",
       session_id: "s1",
@@ -317,7 +317,33 @@ describe("dedupeStates", () => {
     const deduped = dedupeStates([s1, s2]);
 
     expect(deduped).toHaveLength(1);
-    expect(deduped[0].model).toBe("m2");
+    expect(deduped[0].model).toBe("m");
+  });
+
+  it("keeps the strictly newer snapshot regardless of array order", () => {
+    const older = normalizeSessionState({
+      source: "trae-cn",
+      session_id: "s1",
+      model: "old",
+      bucket_start: "2026-10-21T07:00:00.000Z",
+      snapshot_verified_at: "2026-10-21T08:00:00.000Z",
+      input_tokens: 10,
+      cached_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+      output_tokens: 0,
+      reasoning_output_tokens: 0,
+      total_tokens: 10,
+    })!;
+    const newer = normalizeSessionState({
+      ...older,
+      model: "new",
+      snapshot_verified_at: "2026-10-21T09:00:00.000Z",
+      input_tokens: 20,
+      total_tokens: 20,
+    })!;
+
+    expect(dedupeStates([older, newer])[0].model).toBe("new");
+    expect(dedupeStates([newer, older])[0].model).toBe("new");
   });
 
   it("keeps the newest snapshot even when an older one appears later", () => {
