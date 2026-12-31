@@ -8,7 +8,7 @@ import {
 } from "@/lib/api/rate-limit";
 
 describe("publicRateLimitPolicy", () => {
-  it("covers pairing, badge and public usage pages only", () => {
+  it("covers pairing, badge, public usage pages and login entry points", () => {
     expect(
       publicRateLimitPolicy(
         "/api/functions/token-usage-device-flow-authorize",
@@ -26,6 +26,24 @@ describe("publicRateLimitPolicy", () => {
       capacity: 60,
       refillPerMinute: 60,
     });
+    expect(publicRateLimitPolicy("/login", "GET")).toEqual({
+      capacity: 30,
+      refillPerMinute: 30,
+    });
+    expect(publicRateLimitPolicy("/login", "HEAD")).toEqual({
+      capacity: 30,
+      refillPerMinute: 30,
+    });
+    expect(publicRateLimitPolicy("/api/app/demo-login", "GET")).toEqual({
+      capacity: 10,
+      refillPerMinute: 10,
+    });
+    expect(publicRateLimitPolicy("/api/app/demo-login", "HEAD")).toEqual({
+      capacity: 10,
+      refillPerMinute: 10,
+    });
+    expect(publicRateLimitPolicy("/login", "POST")).toBeNull();
+    expect(publicRateLimitPolicy("/api/app/demo-login", "POST")).toBeNull();
     expect(
       publicRateLimitPolicy("/api/functions/token-usage-public-config", "GET"),
     ).toBeNull();

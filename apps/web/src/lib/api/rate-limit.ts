@@ -21,6 +21,15 @@ export function publicRateLimitPolicy(
   pathname: string,
   method: string,
 ): RateLimitPolicy | null {
+  if (pathname === "/login" && (method === "GET" || method === "HEAD")) {
+    return { capacity: 30, refillPerMinute: 30 };
+  }
+  if (
+    pathname === "/api/app/demo-login" &&
+    (method === "GET" || method === "HEAD")
+  ) {
+    return { capacity: 10, refillPerMinute: 10 };
+  }
   if (
     pathname === "/api/functions/token-usage-device-flow-authorize" &&
     method === "POST"

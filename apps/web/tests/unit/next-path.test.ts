@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_POST_LOGIN_PATH,
   loginPathFor,
+  sanitizeNextPath,
   urlWithNext,
 } from "@/lib/auth/next-path";
 
@@ -39,5 +40,24 @@ describe("loginPathFor", () => {
 
   it("carries deep links through ?next=", () => {
     expect(loginPathFor("/sessions")).toBe("/login?next=%2Fsessions");
+  });
+});
+
+describe("sanitizeNextPath", () => {
+  it.each([
+    "/\t/evil.example",
+    "/\n/evil.example",
+    "/\r/evil.example",
+    "/\u0000/evil.example",
+    "/\u007f/evil.example",
+    "/\u009f/evil.example",
+  ])("rejects control characters in %j", (candidate) => {
+    expect(sanitizeNextPath(candidate)).toBeNull();
+  });
+
+  it("keeps an ordinary same-origin path", () => {
+    expect(sanitizeNextPath("/sessions?source=codex")).toBe(
+      "/sessions?source=codex",
+    );
   });
 });

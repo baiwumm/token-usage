@@ -256,9 +256,17 @@ node scripts/admin/create-user.cjs --email you@example.com              # 或发
 15 分钟自动过期，什么都不会发生。多用户各配各的设备，数据按 user_id 隔离。
 
 公共端点默认启用进程内令牌桶限流：`device-flow-authorize` 每 IP 10 次/分钟，`/api/badge*` 120 次/分钟，
-公开页 `/u/<token>` 60 次/分钟；超限返回 `429` 与 `Retry-After`。Serverless 多实例各自计数，反代应
-覆盖写入 `X-Forwarded-For` / `X-Real-IP`，生产环境可在其前面再叠加 WAF/反代限流。配对授权请求还会
-按实例每小时 best-effort 清理已过期的 `token_device_codes` 行，清理失败不阻塞正常配对。
+公开页 `/u/<token>` 60 次/分钟，`/login` 30 次/分钟，`/api/app/demo-login` 10 次/分钟（后两者仅
+GET / HEAD，查询参数变体共享同一 IP 桶）；超限统一返回 `429 {"error":"Rate limit exceeded"}`、
+`Retry-After`、`X-RateLimit-Remaining` 与 `Cache-Control: no-store`。`/login` 只保留单个安全的
+`next` 与单个 `error`，重复项、未知参数和含控制字符等不安全 `next` 会 307 收敛到规范 URL。
+限流先于 307 收敛，因此一次非规范导航可能分别消耗原始 URL 与规范 URL 各一个 token。
+
+限流 key 取 `X-Forwarded-For` 的首个地址，其次 `X-Real-IP`，再退到 `local`。**反代必须覆盖写入这两个
+头并剥离访客自带的同名值**；直接暴露应用且信任访客头会被绕过限流。Serverless 多实例各自计数，
+生产环境可在其前面再叠加 WAF/反代限流。登录表单的密码 / 魔法链接 / OAuth 请求由浏览器直接提交
+Supabase Auth，应用层只能限制登录入口页与 demo-login，Auth 调用本身仍受 Supabase 的速率策略约束。
+配对授权请求还会按实例每小时 best-effort 清理已过期的 `token_device_codes` 行，清理失败不阻塞正常配对。
 
 CLI 机制速查（完整说明见 `packages/cli/README.md`）：
 
