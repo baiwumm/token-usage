@@ -2,7 +2,7 @@
 
 npm 包 `tokenusage-cli`（命令 `tokenusage`）的发布流程。机制由
 `.github/workflows/release-cli.yml` 承载：`cli-v*` tag 触发 → tag 与
-`packages/cli/package.json` 版本强校验且必须落在 main 上 → `pnpm verify` →
+`packages/cli/package.json` 版本强校验且必须指向当前 `origin/main` 顶端提交 → `pnpm verify` →
 `npm publish --provenance`（Trusted Publishing，OIDC 免 token）→ 从
 `packages/cli/CHANGELOG.md` 取本版本段落生成 GitHub Release。
 
@@ -23,10 +23,12 @@ npm 包 `tokenusage-cli`（命令 `tokenusage`）的发布流程。机制由
    拆卸，发版即附带跨平台调度验证（见 `docs/rewrite-plan.md` §7-1）。
 4. 打 annotated tag 并推送：
    `git tag -a cli-vX.Y.Z -m "tokenusage-cli X.Y.Z" && git push origin cli-vX.Y.Z`。
-   tag 必须打在**已推送**的 main 提交上——打在旧提交上不会触发任何东西且无报错。
-5. workflow 自动完成：版本校验 → main 祖先校验 → `pnpm verify` → 发包 → Release。
-6. 纪律：run 结束前不要 rebase / 强推 main——重写历史会让 tag 脱离 main，发布被安全拒绝（只会
-   发不出去，不会发错）。
+   tag 必须打在**已推送**的 `origin/main` 顶端提交上；陈旧祖先会被 workflow 拒绝，不会发布。
+5. workflow 自动完成：版本校验 → main 顶端校验 → `pnpm verify` → 发包 → Release。
+6. 纪律：run 结束前不要推送或重写 main——守卫保证校验瞬间的 `origin/main` 顶端身份，校验后到
+   发布前仍应冻结 main，避免 tag 在构建期间变陈旧。
+7. GitHub 使用 tag 指向提交中的 workflow，已有旧 tag / 历史 run 不会被本校验追溯约束；不要重跑
+   旧 tag，需要重发时先让 tag 指向当前 `origin/main` 顶端并确认 workflow 已包含本校验。
 
 ## 发版后检查
 
