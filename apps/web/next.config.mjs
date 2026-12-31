@@ -5,6 +5,35 @@
 // Old paths now get no handler: GET falls through routing to 404, write verbs
 // hit the catch-all's frozen 405 envelope.
 const nextConfig = {
+	async headers() {
+		return [
+			{
+				source: "/:path*",
+				headers: [
+					{
+						key: "Strict-Transport-Security",
+						value: "max-age=31536000",
+					},
+					{
+						key: "X-Content-Type-Options",
+						value: "nosniff",
+					},
+					{
+						key: "Referrer-Policy",
+						value: "strict-origin-when-cross-origin",
+					},
+					{
+						key: "X-Frame-Options",
+						value: "DENY",
+					},
+					{
+						key: "Permissions-Policy",
+						value: "camera=(), microphone=(), geolocation=()",
+					},
+				],
+			},
+		];
+	},
 	// Tests that boot their own server (tests/contract/legacy-alias-removed.test.ts)
 	// set NEXT_DIST_DIR so two dev instances on this tree never contend for
 	// the same build directory. Unset in every other environment.
