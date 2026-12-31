@@ -29,7 +29,11 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { authConfig } from "@/lib/auth/config";
-import { LOGIN_PATH, loginPathFor } from "@/lib/auth/next-path";
+import {
+  LOGIN_PATH,
+  loginPathFor,
+  sanitizeNextPath,
+} from "@/lib/auth/next-path";
 import { CORS_HEADERS } from "@/lib/api/http";
 import {
   consumeTokenBucket,
@@ -142,7 +146,14 @@ function rateLimitResponse(
   const policy = publicRateLimitPolicy(pathname, method);
 
   if (!policy) return null;
-  const result = consumeTokenBucket(requestRateLimitKey(request), policy);
+  const identity = requestRateLimitKey(request);
+  // Login query variants must share one bucket. Keep the existing public
+  // endpoint keying unchanged, but isolate the two login entry points from it.
+  const key =
+    pathname === LOGIN_PATH || pathname === DEMO_LOGIN_PATH
+      ? `${pathname}:${identity}`
+      : identity;
+  const result = consumeTokenBucket(key, policy);
 
   if (result.allowed) return null;
 
@@ -156,6 +167,44 @@ function rateLimitResponse(
       "X-RateLimit-Remaining": String(result.remaining),
     },
   });
+}
+
+/**
+ * The login page only consumes ?next= and ?error=. Collapse duplicate keys,
+ * unknown tracking parameters and unsafe next values into one canonical
+ * URL so request variants cannot multiply the sign-in entry surface.
+ */
+function canonicalLoginResponse(request: NextRequest): NextResponse | null {
+  if (request.nextUrl.pathname !== LOGIN_PATH) return null;
+
+  const { searchParams } = request.nextUrl;
+  const canonical = request.nextUrl.clone();
+
+  canonical.search = "";
+
+  const next = sanitizeNextPath(searchParams.get("next"));
+
+  if (next) {
+    canonical.searchParams.set("next", next);
+  }
+
+  if (searchParams.has("error")) {
+    canonical.searchParams.set(
+      "error",
+      (searchParams.get("error") ?? "").slice(0, 128),
+    );
+  }
+
+  const current = request.nextUrl.pathname + request.nextUrl.search;
+  const target = canonical.pathname + canonical.search;
+
+  if (current === target) return null;
+
+  const response = NextResponse.redirect(canonical, 307);
+
+  response.headers.set("Cache-Control", "no-store");
+
+  return response;
 }
 
 /**
@@ -237,6 +286,10 @@ export async function proxy(request: NextRequest) {
   const limited = rateLimitResponse(request, pathname, method);
 
   if (limited) return limited;
+
+  const canonicalLogin = canonicalLoginResponse(request);
+
+  if (canonicalLogin) return canonicalLogin;
 
   const demoLogin = demoLoginRedirect(request);
 

@@ -51,8 +51,12 @@ describe("sanitizeNextPath", () => {
     "/\\evil.example/",
     "/\t/evil.example/",
     "/\n/evil.example/",
+    "/\r/evil.example",
+    "/\u0000/evil.example",
+    "/\u007f/evil.example",
+    "/\u009f/evil.example",
     "/foo/%2e%2e//evil.example/",
-  ])("rejects redirect ambiguity in %j", (candidate) => {
+  ])("rejects unsafe redirect target %j", (candidate) => {
     expect(sanitizeNextPath(candidate)).toBeNull();
     expect(resolvePostLoginPath(candidate)).toBe(DEFAULT_POST_LOGIN_PATH);
   });

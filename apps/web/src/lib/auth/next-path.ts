@@ -12,11 +12,21 @@ const MAX_LENGTH = 512;
 
 /**
  * Accepts only same-origin relative paths. Rejects absolute URLs, protocol
- * relatives ("//host"), backslash tricks, the login page itself (loop) and
- * oversized values. Returns null when the value should be discarded.
+ * relatives ("//host"), backslash tricks, control characters, the login page
+ * itself (loop) and oversized values. Returns null when the value should be
+ * discarded.
  */
 export function sanitizeNextPath(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
+  for (const character of raw) {
+    const codePoint = character.codePointAt(0) ?? 0;
+
+    // WHATWG URL parsing strips TAB/LF/CR anywhere in a URL. Reject every
+    // ASCII/C1 control character so "/\t/evil.example" cannot become "//host".
+    if (codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f)) {
+      return null;
+    }
+  }
   const candidate = raw.trim().slice(0, MAX_LENGTH);
 
   if (!candidate.startsWith("/")) return null;

@@ -143,6 +143,7 @@ GitHub → Settings → Secrets and variables → Actions：
 | 匿名打开 `https://demo.token-usage.cc/` | ≤2 跳直达仪表盘（proxy → demo-login → 302） |
 | 顶部横幅 | 显示「演示实例 · 只读」及重置说明（无底色，与顶栏一起 sticky） |
 | 匿名打开 `/login` | 302 到 demo-login 后进仪表盘；带任意 `?error=` 打开则渲染只读提示卡，**无表单** |
+| 同一 IP 高频请求 `/api/app/demo-login` | 第 11 次起返回 `429 {"error":"Rate limit exceeded"}` 与 `Retry-After`；正常访问不受影响 |
 | `POST /api/app/badge` | `403 {"error":"Demo instance is read-only"}` |
 | `POST /api/functions/token-usage-ingest` | 同上 403 |
 | `PUT /api/functions/token-usage-ingest` | `405 Method not allowed`（契约层先判） |
@@ -160,6 +161,9 @@ GitHub → Settings → Secrets and variables → Actions：
   重跑 §4（脚本会更新口令；每晚 reseed 也会自动把口令改回 env 值，最长 24h 自愈）。
   流量陡增时也可能因 Supabase Auth 对单 IP 的限流批量出现——Vercel 出口 IP 共享，属
   可用性抖动，稍后即恢复。
+- **demo-login 返回 429**：应用层按 IP 限制为 10 次/分钟（GET / HEAD，查询变体共享桶），响应带
+  `Retry-After`；等待窗口结束后重试。若返回的是 `/login?error=demo_unavailable` 而非 429，则按上一条
+  排查演示账号或 Supabase Auth 限流。
 - **数字全 0 / 成本全 0**：种子没跑完，或模型不在定价表内；`pnpm --filter @token-usage/web
   exec vitest run tests/unit/demo-seed-generator.test.ts` 会校验定价覆盖。
 - **Supabase 项目被暂停**：Free 档 7 天无活动会暂停；恢复后重跑 §4。
