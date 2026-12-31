@@ -98,9 +98,16 @@ export async function markAchievementsSeen(
 const SHARED_TTL_MS = 15_000;
 const inFlight = new Map<string, Promise<AchievementsPayload>>();
 const settled = new Map<string, { at: number; payload: AchievementsPayload }>();
+let cacheGeneration = 0;
 
-/** Forget cached payloads after a seen-water mark write or a forced refresh. */
+/**
+ * Forget cached payloads after an auth-session change, a seen-water mark write
+ * or a forced refresh. The generation guard keeps an invalidated in-flight
+ * request from repopulating the cache after another account has signed in.
+ */
 export function invalidateAchievementsShared(): void {
+  cacheGeneration += 1;
+  inFlight.clear();
   settled.clear();
 }
 
@@ -123,17 +130,20 @@ export function fetchAchievementsShared({
   }
   settled.delete(key);
 
+  const generation = cacheGeneration;
   const request: Promise<AchievementsPayload> = fetchAchievements({
     tz,
     offsetMinutes,
   }).then(
     (payload) => {
-      settled.set(key, { at: Date.now(), payload });
+      if (generation === cacheGeneration) {
+        settled.set(key, { at: Date.now(), payload });
+      }
 
       return payload;
     },
     (error: unknown) => {
-      settled.delete(key);
+      if (generation === cacheGeneration) settled.delete(key);
       throw error;
     },
   );

@@ -11,6 +11,7 @@
 import { create } from "zustand";
 
 import { authBrowserClient } from "@/lib/auth/browser";
+import { invalidateAchievementsShared } from "@/lib/achievements/api";
 
 export interface Profile {
   email: string | null;
@@ -73,6 +74,16 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
     if (!subscribed) {
       subscribed = true;
       supabase.auth.onAuthStateChange((event, session) => {
+        if (
+          event === "INITIAL_SESSION" ||
+          event === "SIGNED_IN" ||
+          event === "SIGNED_OUT"
+        ) {
+          // Achievements are account-scoped but their browser cache is keyed
+          // only by timezone. Drop it at every auth boundary so a shared
+          // browser can never render the previous account's unlocks.
+          invalidateAchievementsShared();
+        }
         if (
           event === "USER_UPDATED" ||
           event === "SIGNED_IN" ||
