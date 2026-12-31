@@ -1,3 +1,5 @@
 # Minimal Supabase CLI config. Deploy migrations to a fresh project with:
 #   supabase db push --db-url "$SUPABASE_DB_URL"
+# Existing installs are NOT all-idempotent: run the read-only preflight and apply only
+# the ledger set difference per docs/migration-recovery.md (never replay 20261113000000).
 project_id = "token-usage"

@@ -4,7 +4,7 @@
 就能点开仪表盘看真实功能。
 
 **状态：已上线（2026-11-16）**。P0–P2 代码与文档已交付；P3 已执行完毕：demo Supabase
-`ipvyswlsnnciomcfyyma`（26 个迁移）、Vercel 项目 `token-usage-demo`（Root `apps/web`）、
+`ipvyswlsnnciomcfyyma`（初始建库时为 26 个迁移，后续增量见 `docs/demo-instance.md`）、Vercel 项目 `token-usage-demo`（Root `apps/web`）、
 域名 `demo.token-usage.cc`（CNAME → `dade1ad6f76af9b4.vercel-dns-017.com`）、四个 Actions
 secret、首次灌数与 nightly reseed 均成功。实测：匿名 `/` 307 → 自动登录 →
 200；契约与 `/api/app/*` 写操作 403；公开页与徽章 SVG 200；`public-config` 指向 demo 库。
@@ -129,8 +129,9 @@ TOKEN_USAGE_DEMO_PASSWORD=…            # 服务端专用，绝不进浏览器�
 
 ## 7. 运维接线（操作者执行，Agent 给清单与自检命令）
 
-1. 建第二个 Supabase 项目（Free）→ 取 URL / publishable / secret；`npx supabase link` +
-   `npx supabase db push`（26 个迁移）；
+1. 建第二个 Supabase 项目（Free）→ 取 URL / publishable / secret；在**全新空库**上 `npx supabase link` +
+   `npx supabase db push`（按文件名顺序执行 `supabase/migrations/` 全部迁移，数量以目录与
+   `docs/deploy-guide.md` §2 为准；存量 demo 库切勿直接 `db push`，改走 `docs/migration-recovery.md` 的预检与集合差流程）；
 2. Auth：关闭 **Allow new users to sign up**；Site URL 与 Redirect URLs 填
    `https://demo.token-usage.cc/**`；
 3. Vercel 新项目：导入同仓库，Root Directory `apps/web`，开启 *Include files outside the

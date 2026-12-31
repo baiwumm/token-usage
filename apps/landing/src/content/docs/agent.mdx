@@ -34,10 +34,11 @@ Secret key 写进任何文件。涉及**不可逆操作**（删数据、退役�
 ```text
 你是我的运维 Agent。任务：把已有的 Token Usage 实例升级到最新 main。
 
-1. 通读 docs/launch-runbook.md，按「升级已有部署」执行：按文件名顺序补跑
-   supabase/migrations/ 未应用迁移（幂等）→ 补新增环境变量 → 触发部署 →
-   跑完整冒烟清单；
-2. 特别注意 runbook 标注的破坏性迁移（如徽章表重建），执行前先向我确认；
+1. 通读 docs/launch-runbook.md 与 docs/migration-recovery.md，按「升级已有部署」执行：
+   先跑 scripts/admin/preflight-migrations.mjs 只读预检并核对 schema_migrations 集合差，
+   再按文件名顺序补跑未应用的增量迁移（非全部幂等，禁止全量重跑）→ 补新增环境变量 →
+   触发部署 → 跑完整冒烟清单；
+2. 特别注意 runbook 标注的破坏性或非幂等迁移（如徽章表重建、主键重建），执行前先向我确认；
 3. 冒烟全绿后输出：迁移清单、部署版本、冒烟逐项结果；任何一项不绿就停下
    并按 runbook 的回滚预案给我选项，不要自行回滚。
 ```

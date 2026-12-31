@@ -1,6 +1,6 @@
 # scripts/
 
-运维与资产生成脚本。默认**不参与 `pnpm verify`**；唯一例外是 `sync-brand-logos.mjs`，web / desktop / monitor-ui 的 dev/build/verify 会调用它同步品牌 Logo。
+运维与资产生成脚本。脚本自身回归测试在 `scripts/ci/*.test.mjs`（由 `pnpm test:ci` 执行，并纳入 `pnpm verify`）；此外 `sync-brand-logos.mjs` 会被 web / desktop / monitor-ui 的 dev/build/verify 调用以同步品牌 Logo。其余运维脚本默认不进入 `pnpm verify`，真实写库测试只由操作者手动执行。
 每个文件只承担一件事，一次性脚本用完即删或移入 `archive/`。
 
 ## 活脚本（还会被用到）
@@ -9,6 +9,8 @@
 |---|---|---|
 | `sync-brand-logos.mjs` | 把 `assets/brand-logos/`（唯一源）镜像到 `apps/web`、`apps/desktop`、`packages/monitor-ui` 的 `public/brand-logos/`（生成目录不入库；`pnpm sync:brand-logos` 可手动全量同步） | 改完 Logo 后、各 app dev/build/verify 自动调用 |
 | `admin/check-env.mjs` | 环境变量自检：按 `apps/web/.env.example` 的必需键检查注入结果，只打印键名与 set/MISSING（`pnpm secrets:check`） | 新机器接入 vault 后；密钥缺项报错时 |
+| `admin/preflight-migrations.mjs` | 迁移前只读预检：调用 `supabase db query --read-only --log-level info` 跑 `supabase/checks/pre-migration-preflight.sql`，P0001 / BLOCK 非零退出 | 每次生产或 demo 升级补迁移前（手册 `docs/migration-recovery.md` §2） |
+| `admin/migration-rehearsal.mjs` | 本地一次性库（硬限制 `127.0.0.1`/`localhost` 非池化 URL）迁移演练：集合差单事务执行、ledger 同步、期望失败注入、清理 SQL 与结果断言 | 副本/本地库演练迁移与部分失败恢复（手册 `docs/migration-recovery.md` §3） |
 | `admin/create-user.cjs` | 管理员建号：邀请邮件模式或「直接建号 + 临时密码」模式 | 新部署或加人，见 `docs/invite-flow.md` |
 | `admin/achievements-calibrate.mjs` | 只读校准：用真实实例全历史算出 20 条成就的当前值与命中分布 | 调成就阈值前，见 `docs/achievements-plan.md` §4 |
 | `admin/achievement-assets/generate.mjs` | 成就徽章出图流水线（MiniMax → QA → 圆形裁切 → 量化） | 新增/重做成就插画，见同目录 `README.md` |

@@ -59,8 +59,10 @@ Supabase Postgres（token_* 表，RLS 全拒客户端角色）
 ## 3. 数据模型
 
 所有表 `enable row level security`，对 `anon, authenticated` **无任何 policy**（全拒）；
-`service_role` 全量授权。迁移文件在 `supabase/migrations/`，幂等（`if not exists`），
-部署者可 `supabase db push` 一键建库。
+`service_role` 全量授权。迁移文件在 `supabase/migrations/`，以 `if not exists` / `drop ... if exists`
+守卫为主，但**并非全部幂等**（`20261113000000` 无条件 drop 旧徽章表、`20261103000000` 非幂等改主键）：
+全新空库可按文件名顺序用 `supabase db push` 一键建库；存量库升级只做集合差增量补跑并先跑只读预检，
+手册见 [`docs/migration-recovery.md`](migration-recovery.md)。
 
 | 表 | 说明 | 关键列 / 约束 |
 | --- | --- | --- |
