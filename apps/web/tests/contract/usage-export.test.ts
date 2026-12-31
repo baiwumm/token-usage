@@ -9,6 +9,7 @@ import {
 } from "vitest";
 
 import { FakeSupabase } from "../helpers/fake-supabase";
+import { readResponseBytes } from "../helpers/response-stream";
 
 import { DEVICE_A, initContractEnv, seedScenario, USER_ID } from "./helpers";
 
@@ -149,7 +150,7 @@ describe("usage export payload", () => {
       USER_ID,
       params({ format: "csv", granularity: "daily" }),
     );
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    const { bytes, chunks } = await readResponseBytes(response);
     const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
 
     expect(response.headers.get("content-type")).toBe(
@@ -159,6 +160,7 @@ describe("usage export payload", () => {
       "token-usage-daily-20261021-20261021.csv",
     );
     expect(response.headers.get("x-export-total")).toBe("1");
+    expect(chunks.length).toBeGreaterThan(1);
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     expect(text.startsWith("\uFEFFday,")).toBe(true);
     expect(text).toContain('"{""test-unpriced-model""');

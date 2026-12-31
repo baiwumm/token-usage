@@ -113,8 +113,8 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
      组件默认样式）、「分享」（共享 `ShareCardButton`：`NodesRight` 图标 + `Tooltip`，打开分享卡
      Modal）与「刷新」三个 tertiary 按钮。会话令牌就绪且非导出中时导出按钮才可点（导出请求依赖
      该令牌，未就绪时点击会静默无响应）。导出复用当前时间范围、时区、设备与来源筛选；服务端按
-     canonical 口径输出，CSV 做公式注入转义，单次上限 50,000 行 /
-     8 MiB，并通过 `X-Export-Total` / `X-Export-Rows` / `X-Export-Truncated` 与
+      canonical 口径输出，CSV 做公式注入转义并按 UTF-8 分块流式输出，单次上限 50,000 行 /
+      8 MiB，并通过 `X-Export-Total` / `X-Export-Rows` / `X-Export-Truncated` 与
      `X-Export-Range-Clamped` 响应头提示截断，UI 用 toast 明示。刷新中图标自旋；刷新按钮的
      `Tooltip`（带箭头）显示上次更新时间（未加载时「尚未加载数据」）。
    - 自动刷新默认关闭（设置页「数据刷新」可控）：定时与切回刷新均为静默更新（不叠加模糊遮罩），

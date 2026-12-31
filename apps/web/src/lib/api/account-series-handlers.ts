@@ -14,7 +14,8 @@ import { loadProjectProfiles } from "./project-profiles";
 import { loadDatasetGeneration } from "./dataset-generation";
 import { select } from "./supabase-rest";
 import { sessionModelCostUsd } from "./session-cost";
-import { buildSessionsCsv, type SessionsCsvItem } from "./sessions-csv";
+import { buildSessionsCsvChunks, type SessionsCsvItem } from "./sessions-csv";
+import { csvStreamResponse } from "./csv-stream";
 
 import {
   boundRangeStart,
@@ -576,9 +577,9 @@ function sessionsCsvResponse(
   from: string,
   to: string,
 ): Response {
-  const { csv, total, exported, truncated } = buildSessionsCsv(items);
+  const { chunks, total, exported, truncated } = buildSessionsCsvChunks(items);
 
-  return new Response(csv, {
+  return csvStreamResponse(chunks, {
     status: 200,
     headers: {
       ...CORS_HEADERS,

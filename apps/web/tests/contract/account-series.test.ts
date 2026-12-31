@@ -12,6 +12,7 @@ import {
 } from "vitest";
 
 import { FakeSupabase, type Row } from "../helpers/fake-supabase";
+import { readResponseBytes } from "../helpers/response-stream";
 
 import {
   DEVICE_A,
@@ -928,9 +929,10 @@ describe("series: sessions", () => {
       "X-Export-Total",
     );
 
-    const bytes = new Uint8Array(await res.arrayBuffer());
+    const { bytes, chunks } = await readResponseBytes(res);
 
     // Response.text() strips the BOM; assert the wire bytes instead.
+    expect(chunks.length).toBeGreaterThan(1);
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
 
     const csv = new TextDecoder("utf-8").decode(bytes);
