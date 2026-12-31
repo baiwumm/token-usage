@@ -169,6 +169,7 @@ secret key 无前缀、绝不进浏览器包。
 | `TOKEN_USAGE_USAGE_CACHE` / `TOKEN_USAGE_SESSION_CACHE`（可选） | `off` = 关闭对应 10s 服务端读缓存；主要供测试与排障，生产缺省开启 |
 | `TOKEN_USAGE_DEMO`（可选） | `on` = 演示实例：proxy 对 `/api/**` 写动词返回 403、匿名访问直跳 `/api/app/demo-login`；缺省关闭，生产行为不变 |
 | `NEXT_PUBLIC_TOKEN_USAGE_DEMO`（可选） | 演示实例的前端开关（只读横幅与禁用控件，构建期内联） |
+| `TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF`（demo 必填） | 必须与 hosted HTTPS Supabase URL 中的 project ref 完全一致；页面 / 公开页 / API / seed 在读取或写入前 fail closed，见 `docs/demo-instance.md` |
 | `TOKEN_USAGE_DEMO_EMAIL` / `TOKEN_USAGE_DEMO_PASSWORD` | 演示账号与口令（服务端专用，自动登录；绝不进浏览器包），见 `docs/demo-instance.md` |
 
 契约冻结：public-config 响应字段名 `supabase_anon_key` 不变（CLI 面冻结），其值取 publishable key。

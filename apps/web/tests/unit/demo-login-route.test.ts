@@ -25,7 +25,9 @@ beforeEach(() => {
   process.env.TOKEN_USAGE_DEMO = "on";
   process.env.TOKEN_USAGE_DEMO_EMAIL = "demo@example.test";
   process.env.TOKEN_USAGE_DEMO_PASSWORD = "fake-demo-password";
-  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://demo-auth.example.test";
+  process.env.NEXT_PUBLIC_SUPABASE_URL =
+    "https://abcdefghijklmnopqrst.supabase.co";
+  process.env.TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF = "abcdefghijklmnopqrst";
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "fake-publishable-key";
   auth.signInWithPassword.mockReset().mockResolvedValue({ error: null });
   auth.createServerClient
@@ -44,6 +46,7 @@ afterEach(() => {
   delete process.env.TOKEN_USAGE_DEMO_EMAIL;
   delete process.env.TOKEN_USAGE_DEMO_PASSWORD;
   delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF;
   delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 });
 
@@ -63,6 +66,17 @@ describe("demo-login route", () => {
     expect(target.pathname).toBe("/login");
     expect(target.searchParams.get("error")).toBe("demo_unavailable");
     expect(auth.createServerClient).not.toHaveBeenCalled();
+  });
+
+  it("refuses to sign in when the Supabase project ref does not match", async () => {
+    process.env.TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF = "other-ref";
+
+    const target = location(await GET(request()));
+
+    expect(target.pathname).toBe("/login");
+    expect(target.searchParams.get("error")).toBe("demo_unavailable");
+    expect(auth.createServerClient).not.toHaveBeenCalled();
+    expect(auth.signInWithPassword).not.toHaveBeenCalled();
   });
 
   it("signs in the shared account, keeps a safe next path and sets session cookies", async () => {

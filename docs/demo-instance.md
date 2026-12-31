@@ -29,8 +29,9 @@
 
 ## 1. 一次性建库
 
-1. Supabase 新建项目（Free 档），记三组值：Project URL、publishable key、secret key；
-2. 建库（迁移幂等，共 28 个文件；存量库升级严禁重放
+1. Supabase 新建项目（Free 档），记四组值：Project URL、publishable key、secret key、
+   以及从 Project URL 提取的 20 位 project ref；
+2. 建库（按文件名顺序执行，共 30 个文件；存量库升级只增量补跑新迁移并严禁重放
    `20261113000000_token_public_badges_reset.sql`，见 `docs/deploy-guide.md` §2）：
 
 ```bash
@@ -76,6 +77,7 @@ avatars 读策略除外，见第 5 步）。
 NEXT_PUBLIC_SUPABASE_URL              = https://<demo-ref>.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY  = sb_publishable_…
 SUPABASE_SECRET_KEY                   = sb_secret_…            # 服务端专用
+TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF  = <demo-project-ref>      # 必须与 URL 中的 ref 完全一致
 TOKEN_USAGE_DASHBOARD_URL             = https://demo.token-usage.cc
 TOKEN_USAGE_DEMO                      = on                     # 只读闸门
 NEXT_PUBLIC_TOKEN_USAGE_DEMO          = on                     # 横幅与禁用态
@@ -86,8 +88,10 @@ TOKEN_USAGE_DEMO_PASSWORD             = <强随机口令>            # 服务端
 **完成条件**：`https://<vercel-domain>/api/functions/token-usage-public-config` 返回
 `supabase_url` 指向 **demo** 项目。
 
-> 配置护栏：`TOKEN_USAGE_DEMO=on` 且 `TOKEN_USAGE_DASHBOARD_URL` 命中生产域名，
-> 或缺少演示账号口令时，受保护页面直接 500（`Demo instance misconfigured`），不会渲染空壳。
+> 配置护栏：`TOKEN_USAGE_DEMO=on` 且 `TOKEN_USAGE_DASHBOARD_URL` 命中生产域名、
+> 缺少演示账号口令、或 Supabase URL 与 `TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF`
+> 不一致时，页面、公开页与 API 在读取数据前直接 500（`Demo instance misconfigured`）；
+> `/login` 保留为静态说明页，不会渲染表单。种子脚本在任何网络请求前执行同一 ref 校验。
 
 ## 3. 域名
 
@@ -102,7 +106,7 @@ TOKEN_USAGE_DEMO_PASSWORD             = <强随机口令>            # 服务端
 ## 4. 首次灌数据
 
 ```bash
-cp apps/web/.env.demo.example apps/web/.env.demo.local   # 填入 demo 项目的三组值与账号
+cp apps/web/.env.demo.example apps/web/.env.demo.local   # 填入 demo 项目三组 key、project ref 与账号
 node scripts/demo/seed.mjs --dry-run                     # 离线试跑：不联网、不建号、不写库
 node scripts/demo/seed.mjs                               # 真写（自动读 .env.demo.local）
 ```
@@ -117,7 +121,9 @@ node scripts/demo/seed.mjs                               # 真写（自动读 .e
 可用参数：`--days <n>`、`--seed <int>`、`--dry-run`、`--env-file <path>`、`--force`。
 
 **安全护栏**：未设 `TOKEN_USAGE_DEMO=on`（且未 `--force`）拒绝运行；项目里有多个用户时
-拒绝清表；`TOKEN_USAGE_DASHBOARD_URL` 指向生产实例时拒绝运行。
+拒绝清表；`TOKEN_USAGE_DASHBOARD_URL` 指向生产实例时拒绝运行；Supabase URL 必须是
+`https://<ref>.supabase.co`，且 `<ref>` 必须与 `TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF`
+完全一致（`--force` 也不能越过），因此在任何 Auth / PostgREST 请求之前就会拦住串库。
 
 **完成条件**：脚本打印 `Seed complete.`，且输出的 `/u/<page_token>` 可打开。
 
@@ -131,6 +137,7 @@ GitHub → Settings → Secrets and variables → Actions：
 | 类型 | 名称 | 值 |
 | --- | --- | --- |
 | Secret | `DEMO_SUPABASE_URL` | `https://<demo-ref>.supabase.co` |
+| Secret | `DEMO_SUPABASE_PROJECT_REF` | 与 `DEMO_SUPABASE_URL` 完全一致的 demo project ref |
 | Secret | `DEMO_SUPABASE_SECRET_KEY` | demo 项目的 secret key |
 | Secret | `DEMO_DEMO_PASSWORD` | 演示账号口令（与 Vercel 上一致） |
 | Secret | `DEMO_EMAIL` | `demo@token-usage.cc`（演示账号邮箱；勿用 Variable——公开仓库的 Variables 任何人可读） |
@@ -148,6 +155,7 @@ GitHub → Settings → Secrets and variables → Actions：
 | `POST /api/app/badge` | `403 {"error":"Demo instance is read-only"}` |
 | `POST /api/functions/token-usage-ingest` | 同上 403 |
 | `PUT /api/functions/token-usage-ingest` | `405 Method not allowed`（契约层先判） |
+| 故意把 `TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF` 改成其它 ref | 页面 / 公开页 / API 返回 500 `Demo instance misconfigured`；seed 在联网前拒绝运行 |
 | `/settings` 徽章与设备 | 新增/编辑/吊销/删除按钮禁用；徽章链接仍可复制 |
 | `/device` | 批准按钮禁用并提示「演示实例不可修改」 |
 | `/sessions` `/projects` `/sync-runs` `/wrapped` `/achievements` | 均有数据 |
@@ -156,8 +164,12 @@ GitHub → Settings → Secrets and variables → Actions：
 ## 7. 重置与排障
 
 - **数据没更新**：看 Actions 的 `Demo reseed` 最近一次运行；失败时本地按 §4 手动跑一次。
-- **页面全部 500 `Demo instance misconfigured`**：演示账号口令缺失，或
-  `TOKEN_USAGE_DASHBOARD_URL` 写成了生产域名。
+- **页面全部 500 `Demo instance misconfigured`**：演示账号口令缺失、
+  `TOKEN_USAGE_DASHBOARD_URL` 写成了生产域名、Supabase URL 不是 hosted HTTPS `<ref>.supabase.co`，
+  或它与 `TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF` 不一致。前两类修配置即可；串库风险
+  必须同时核对 Vercel、本地 `.env.demo.local` 与 Actions Secrets 三处。
+  护栏证明的是「配置的 URL 与声明的 ref 一致」，不能替操作者判断声明的 ref 是否真的属于
+  demo；若两处都误填生产 ref，护栏会放行，`--force` 还会越过单用户检查。
 - **匿名打开跳 `/login?error=demo_unavailable`**：演示账号不存在或口令与 Vercel 上不一致，
   重跑 §4（脚本会更新口令；每晚 reseed 也会自动把口令改回 env 值，最长 24h 自愈）。
   流量陡增时也可能因 Supabase Auth 对单 IP 的限流批量出现——Vercel 出口 IP 共享，属

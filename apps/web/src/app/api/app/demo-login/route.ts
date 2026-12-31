@@ -14,7 +14,11 @@ import { NextResponse } from "next/server";
 import { authConfig } from "@/lib/auth/config";
 import { requestCookies } from "@/lib/auth/cookies";
 import { resolvePostLoginPath } from "@/lib/auth/next-path";
-import { demoCredentials, isDemoInstance } from "@/lib/demo";
+import {
+  demoCredentials,
+  demoMisconfiguration,
+  isDemoInstance,
+} from "@/lib/demo";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +31,10 @@ function loginError(origin: string): NextResponse {
 export async function GET(request: Request) {
   if (!isDemoInstance()) {
     return new NextResponse(null, { status: 404 });
+  }
+
+  if (demoMisconfiguration()) {
+    return loginError(new URL(request.url).origin);
   }
 
   const url = new URL(request.url);
