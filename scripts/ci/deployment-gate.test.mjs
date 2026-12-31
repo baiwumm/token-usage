@@ -63,4 +63,9 @@ test("CI workflow exposes one stable gate after all platform jobs", () => {
   assert.match(gate, /VERIFY_WINDOWS_CLI_RESULT:\s*\$\{\{\s*needs\['verify-windows-cli'\]\.result\s*\}\}/);
   assert.match(gate, /RUST_GATE_RESULT:\s*\$\{\{\s*needs\.rust-gate\.result\s*\}\}/);
   assert.match(gate, /node scripts\/ci\/deployment-gate\.mjs/);
+  // The gate runs a repo script, so the job must check out the repository first.
+  const checkoutIdx = gate.search(/uses:\s*actions\/checkout@[0-9a-f]{40}/);
+  const runIdx = gate.search(/node scripts\/ci\/deployment-gate\.mjs/);
+  assert.ok(checkoutIdx >= 0, "deployment-gate job must check out the repository");
+  assert.ok(checkoutIdx < runIdx, "checkout must run before the gate script");
 });

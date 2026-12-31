@@ -133,4 +133,10 @@ test("rolling workflow checks the current manifest before clobbering assets", ()
   assert.ok(workflow.includes("should_publish=false"));
   assert.ok(workflow.includes("steps.guard.outputs.should_publish == 'true'"));
   assert.ok(workflow.includes("--clobber"));
+
+  // The guard is a repo script, so the job must check out the repository first.
+  const checkoutIdx = workflow.search(/uses:\s*actions\/checkout@[0-9a-f]{40}/);
+  const guardIdx = workflow.indexOf("rolling-release-guard.mjs");
+  assert.ok(checkoutIdx >= 0, "rolling workflow must check out the repository");
+  assert.ok(checkoutIdx < guardIdx, "checkout must run before the guard script");
 });
