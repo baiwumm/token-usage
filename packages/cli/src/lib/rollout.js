@@ -26001,7 +26001,8 @@ const parseAmpIncremental = amp.createAmpParser({
   normalizeHourlyState,
   getHourlyBucket,
   addTotals,
-  bucketKey,
+  subtractTotals,
+  parseBucketKey,
   enqueueTouchedBuckets,
 });
 const parseWarpIncremental = warp.createWarpParser({
@@ -26010,7 +26011,7 @@ const parseWarpIncremental = warp.createWarpParser({
   getHourlyBucket,
   addTotals,
   subtractTotals,
-  bucketKey,
+  parseBucketKey,
   totalsKey,
   enqueueTouchedBuckets,
 });

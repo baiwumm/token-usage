@@ -1,7 +1,11 @@
 const fssync = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { readOpencodeDbMessages, parseOpencodeDbIncremental } = require("./rollout");
+const {
+  readOpencodeDbMessages,
+  readOpencodeDbMessagesIncremental,
+  parseOpencodeDbIncremental,
+} = require("./rollout");
 const { resolveNativeDbCandidate } = require("./install-resolver");
 
 // ── CodeArts Agent (华为 CodeArts Agent) — OpenCode-kernel SQLite DB ──────
@@ -25,9 +29,10 @@ const { resolveNativeDbCandidate } = require("./install-resolver");
 //   C  upstream v2:    `session_message`(data) + `session`
 //   D  transitional:   `message`(old data) + `session_message`(new data)
 //
-// We deliberately do NOT copy the upstream parser's SQL: `readOpencodeDbMessages`
-// already probes the layout once and unions v1 + v2 per row, so it serves all
-// four shapes. The kernel then collapses a transitional duplicate through the
+// We deliberately do NOT copy the upstream parser's SQL: the shared reader
+// probes the layout once and unions v1 + v2 per row, so it serves all four
+// shapes, and its incremental variant advances the same watermark as OpenCode.
+// The kernel then collapses a transitional duplicate through the
 // `sessionID|messageID` cursor key + per-message `lastTotals` delta: the row
 // read twice with identical counters yields no second delta, and a later v2 row
 // that corrects the legacy snapshot contributes only its difference. Upstream
@@ -156,8 +161,19 @@ function normalizeCodeArtsAgentTime(data) {
  */
 function readCodeArtsAgentMessages(dbPath, sqliteOptions = {}) {
   if (!dbPath || !fssync.existsSync(dbPath)) return [];
-  const messages = readOpencodeDbMessages(
+  return readCodeArtsAgentMessagesIncremental(dbPath, null, sqliteOptions).messages;
+}
+
+/**
+ * Incremental counterpart to `readCodeArtsAgentMessages`: the shared OpenCode
+ * reader advances a rowid/time_updated watermark so idle syncs do not load the
+ * complete CodeArts message history on every run.
+ */
+function readCodeArtsAgentMessagesIncremental(dbPath, previousCursor = null, sqliteOptions = {}) {
+  if (!dbPath || !fssync.existsSync(dbPath)) return { messages: [], cursor: null };
+  const result = readOpencodeDbMessagesIncremental(
     dbPath,
+    previousCursor,
     {
       label: "CodeArts Agent",
       maxBuffer: 50 * 1024 * 1024,
@@ -166,11 +182,14 @@ function readCodeArtsAgentMessages(dbPath, sqliteOptions = {}) {
     },
     { propagateReadFailure: true },
   );
-  if (!Array.isArray(messages) || messages.length === 0) return [];
-  return messages.map((message) => ({
-    ...message,
-    data: normalizeCodeArtsAgentTime(message?.data),
-  }));
+  const messages = Array.isArray(result?.messages) ? result.messages : [];
+  return {
+    messages: messages.map((message) => ({
+      ...message,
+      data: normalizeCodeArtsAgentTime(message?.data),
+    })),
+    cursor: result?.cursor ?? null,
+  };
 }
 
 function emptyResult() {
@@ -180,6 +199,7 @@ function emptyResult() {
 async function parseCodeArtsAgentIncremental({
   dbPath,
   dbMessages,
+  dbCursor,
   cursors,
   queuePath,
   onProgress,
@@ -188,16 +208,23 @@ async function parseCodeArtsAgentIncremental({
   const resolvedDbPath = dbPath || resolveCodeArtsAgentDbPath();
   if (!resolvedDbPath || !fssync.existsSync(resolvedDbPath)) return emptyResult();
 
-  const messages = Array.isArray(dbMessages)
-    ? dbMessages
-    : readCodeArtsAgentMessages(resolvedDbPath);
-  if (messages.length === 0) return emptyResult();
+  const cursorStore = cursors && typeof cursors === "object" ? cursors : {};
+  const dbRead = Array.isArray(dbMessages)
+    ? { messages: dbMessages, cursor: dbCursor ?? null }
+    : readCodeArtsAgentMessagesIncremental(
+        resolvedDbPath,
+        cursorStore.codeartsAgent?.dbCursor,
+      );
+  const messages = dbRead.messages;
+  const nextDbCursor = dbRead.cursor;
+  if (messages.length === 0 && !nextDbCursor) return emptyResult();
 
   const result = await parseOpencodeDbIncremental({
     ...rest,
     dbMessages: messages,
+    dbCursor: nextDbCursor,
     dbPath: resolvedDbPath,
-    cursors: cursors && typeof cursors === "object" ? cursors : {},
+    cursors: cursorStore,
     queuePath,
     source: "codearts-agent",
     cursorKey: "codeartsAgent",
@@ -213,5 +240,6 @@ async function parseCodeArtsAgentIncremental({
 module.exports = {
   resolveCodeArtsAgentDbPath,
   readCodeArtsAgentMessages,
+  readCodeArtsAgentMessagesIncremental,
   parseCodeArtsAgentIncremental,
 };

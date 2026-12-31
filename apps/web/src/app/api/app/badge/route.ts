@@ -386,23 +386,23 @@ export async function PUT(request: NextRequest) {
       ? (patch.allowed_projects as string[])
       : previous;
     const removed = previous.filter((key) => !next.includes(key));
-    const fallbackBadgeIds: string[] = [];
 
-    if (removed.length > 0) {
-      for (const row of await loadBadges(session.userId)) {
-        if (!row.project || !removed.includes(row.project)) continue;
-        const updated = await update(
-          BADGES_TABLE,
-          { project: null, updated_at: patch.updated_at },
-          [
-            ["id", "eq", row.id],
-            ["user_id", "eq", session.userId],
-          ],
-          { returning: true },
-        );
+    const fallbackBadgeIds = removed.length
+      ? (await loadBadges(session.userId))
+          .filter((row) => row.project && removed.includes(row.project))
+          .map((row) => String(row.id))
+      : [];
 
-        fallbackBadgeIds.push(String(updated[0]?.id ?? row.id));
-      }
+    if (fallbackBadgeIds.length > 0) {
+      await update(
+        BADGES_TABLE,
+        { project: null, updated_at: patch.updated_at },
+        [
+          ["id", "in", fallbackBadgeIds],
+          ["user_id", "eq", session.userId],
+        ],
+        { returning: false },
+      );
     }
 
     invalidateBadgeData(session.userId);

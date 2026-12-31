@@ -234,6 +234,13 @@ function matchesFilter(
       return cell != null && compareValues(cell, value) >= 0;
     case "lt":
       return cell != null && compareValues(cell, value) < 0;
+    case "in":
+      return (
+        cell != null &&
+        value.startsWith("(") &&
+        value.endsWith(")") &&
+        value.slice(1, -1).split(",").includes(String(cell))
+      );
     case "is":
       if (value === "null") return cell == null;
       if (value === "not.null") return cell != null;

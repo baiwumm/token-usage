@@ -9,7 +9,6 @@ const { toNonNegativeInt, toUtcHalfHourStart } = require("./shared");
 const AMP_SOURCE = "amp";
 const AMP_CURSOR_KEY = "amp";
 const MAX_THREAD_BYTES = 32 * 1024 * 1024;
-const MAX_SEEN_IDS = 10_000;
 
 function resolveAmpRoots(env = process.env) {
   const explicit =
@@ -157,9 +156,41 @@ function createAmpParser(deps) {
     normalizeHourlyState,
     getHourlyBucket,
     addTotals,
-    bucketKey,
+    subtractTotals,
+    parseBucketKey,
     enqueueTouchedBuckets,
   } = deps;
+
+  function buildFileBuckets(records) {
+    const fileState = normalizeHourlyState(null);
+    for (const record of records) {
+      const bucketStart = toUtcHalfHourStart(record.timestamp);
+      if (!bucketStart) continue;
+      addTotals(
+        getHourlyBucket(fileState, AMP_SOURCE, record.model, bucketStart).totals,
+        record.totals,
+      );
+    }
+    return Object.fromEntries(
+      Object.entries(fileState.buckets).map(([key, bucket]) => [key, bucket.totals]),
+    );
+  }
+
+  function applyFileBuckets(targetState, buckets, direction, touchedBuckets) {
+    for (const [key, totals] of Object.entries(buckets || {})) {
+      const parsed = parseBucketKey(key);
+      if (!parsed.hourStart) continue;
+      const target = getHourlyBucket(
+        targetState,
+        AMP_SOURCE,
+        parsed.model,
+        parsed.hourStart,
+      ).totals;
+      if (direction > 0) addTotals(target, totals);
+      else subtractTotals(target, totals);
+      touchedBuckets.add(key);
+    }
+  }
 
   return async function parseAmpIncremental({
     files,
@@ -184,6 +215,13 @@ function createAmpParser(deps) {
       : await resolveAmpThreadFiles(process.env);
     let recordsProcessed = 0;
     let eventsAggregated = 0;
+    const needsMigration =
+      seenIds.size > 0 ||
+      Object.values(fileOffsets).some(
+        (entry) => !entry || typeof entry !== "object" || !entry.buckets,
+      );
+    const preparedFiles = [];
+    const failedPaths = new Set();
 
     for (let fileIndex = 0; fileIndex < threadFiles.length; fileIndex += 1) {
       const filePath = threadFiles[fileIndex];
@@ -191,57 +229,122 @@ function createAmpParser(deps) {
       try {
         stat = await fs.stat(filePath);
       } catch {
+        failedPaths.add(filePath);
         continue;
       }
       const previous = fileOffsets[filePath] || {};
       if (
+        !needsMigration &&
         previous.size === stat.size &&
         previous.mtimeMs === stat.mtimeMs &&
         typeof previous.ino === "number" &&
-        previous.ino === stat.ino
+        previous.ino === stat.ino &&
+        previous.buckets &&
+        typeof previous.buckets === "object"
       ) {
         continue;
       }
-      if (stat.size > MAX_THREAD_BYTES) continue;
+      if (stat.size > MAX_THREAD_BYTES) {
+        failedPaths.add(filePath);
+        continue;
+      }
       let thread;
       try {
         thread = JSON.parse(await fs.readFile(filePath, "utf8"));
       } catch {
+        failedPaths.add(filePath);
         continue;
       }
-      fileOffsets[filePath] = {
-        size: stat.size,
-        mtimeMs: stat.mtimeMs,
-        ino: stat.ino,
-      };
-      for (const record of extractAmpThread(thread)) {
-        recordsProcessed += 1;
-        if (seenIds.has(record.id)) continue;
-        const bucketStart = toUtcHalfHourStart(record.timestamp);
-        if (!bucketStart) continue;
-        addTotals(
-          getHourlyBucket(hourlyState, AMP_SOURCE, record.model, bucketStart)
-            .totals,
-          record.totals,
-        );
-        touchedBuckets.add(bucketKey(AMP_SOURCE, record.model, bucketStart));
-        seenIds.add(record.id);
-        eventsAggregated += 1;
+      preparedFiles.push({ filePath, stat, previous, thread, fileIndex });
+    }
+
+    const migrationBlocked =
+      needsMigration &&
+      (threadFiles.length === 0 ||
+        threadFiles.some(
+          (filePath) => fileOffsets[filePath] && failedPaths.has(filePath),
+        ));
+
+    if (migrationBlocked) {
+      // Keep the legacy cursor untouched until every known source file can be
+      // read; a partial rebuild would double-count the files that succeeded.
+      return { recordsProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    }
+
+    if (needsMigration) {
+      // Older cursors kept a capped global id set. Rebuild the amp contribution
+      // from the authoritative thread files once, then keep per-file aggregates
+      // so appends, edits and deletions reconcile without an unbounded id set.
+      for (const [key, bucket] of Object.entries(hourlyState.buckets)) {
+        const parsed = parseBucketKey(key);
+        if (parsed.source !== AMP_SOURCE) continue;
+        subtractTotals(bucket.totals, bucket.totals);
+        touchedBuckets.add(key);
       }
-      if (typeof onProgress === "function") {
-        onProgress({
-          index: fileIndex + 1,
-          total: threadFiles.length,
-          recordsProcessed,
-          eventsAggregated,
-          bucketsQueued: touchedBuckets.size,
-        });
+      const currentPaths = new Set(threadFiles);
+      for (const filePath of Object.keys(fileOffsets)) {
+        if (!currentPaths.has(filePath)) delete fileOffsets[filePath];
+      }
+      for (const prepared of preparedFiles) {
+        const records = extractAmpThread(prepared.thread);
+        const buckets = buildFileBuckets(records);
+        applyFileBuckets(hourlyState, buckets, 1, touchedBuckets);
+        fileOffsets[prepared.filePath] = {
+          size: prepared.stat.size,
+          mtimeMs: prepared.stat.mtimeMs,
+          ino: prepared.stat.ino,
+          recordCount: records.length,
+          buckets,
+        };
+        recordsProcessed += records.length;
+        eventsAggregated += records.length;
+        if (typeof onProgress === "function") {
+          onProgress({
+            index: prepared.fileIndex + 1,
+            total: threadFiles.length,
+            recordsProcessed,
+            eventsAggregated,
+            bucketsQueued: touchedBuckets.size,
+          });
+        }
+      }
+      seenIds.clear();
+    } else {
+      const currentPaths = new Set(threadFiles);
+      for (const [filePath, previous] of Object.entries(fileOffsets)) {
+        if (currentPaths.has(filePath)) continue;
+        applyFileBuckets(hourlyState, previous.buckets, -1, touchedBuckets);
+        delete fileOffsets[filePath];
+      }
+      for (const prepared of preparedFiles) {
+        const records = extractAmpThread(prepared.thread);
+        const buckets = buildFileBuckets(records);
+        applyFileBuckets(hourlyState, prepared.previous.buckets, -1, touchedBuckets);
+        applyFileBuckets(hourlyState, buckets, 1, touchedBuckets);
+        fileOffsets[prepared.filePath] = {
+          size: prepared.stat.size,
+          mtimeMs: prepared.stat.mtimeMs,
+          ino: prepared.stat.ino,
+          recordCount: records.length,
+          buckets,
+        };
+        recordsProcessed += records.length;
+        eventsAggregated += Math.max(
+          0,
+          records.length - (prepared.previous.recordCount || 0),
+        );
+        if (typeof onProgress === "function") {
+          onProgress({
+            index: prepared.fileIndex + 1,
+            total: threadFiles.length,
+            recordsProcessed,
+            eventsAggregated,
+            bucketsQueued: touchedBuckets.size,
+          });
+        }
       }
     }
 
-    const seen = Array.from(seenIds);
-    const cappedSeen =
-      seen.length > MAX_SEEN_IDS ? seen.slice(-MAX_SEEN_IDS) : seen;
     const bucketsQueued = await enqueueTouchedBuckets({
       queuePath,
       hourlyState,
@@ -250,12 +353,14 @@ function createAmpParser(deps) {
     const updatedAt = new Date().toISOString();
     if (bucketsQueued > 0) hourlyState.updatedAt = updatedAt;
     cursors.hourly = hourlyState;
-    cursors[AMP_CURSOR_KEY] = {
+    const nextCursor = {
       ...state,
       fileOffsets,
-      seenIds: cappedSeen,
       updatedAt,
     };
+    if (seenIds.size > 0) nextCursor.seenIds = Array.from(seenIds);
+    else delete nextCursor.seenIds;
+    cursors[AMP_CURSOR_KEY] = nextCursor;
 
     return { recordsProcessed, eventsAggregated, bucketsQueued };
   };
