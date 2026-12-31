@@ -1,7 +1,7 @@
 # scripts/
 
 运维与资产生成脚本。活脚本本身默认**不参与 `pnpm verify`**，真实写库测试只由操作者手动执行；例外是 `sync-brand-logos.mjs`（web / desktop / monitor-ui 的 dev/build/verify 会调用它同步品牌 Logo）、`scripts/demo/*.test.mjs`（根 `pnpm test:scripts` 纳入 verify，覆盖 demo 串库护栏与重灌缓存代际回归）以及 `scripts/ci/*.test.mjs`（脚本回归测试，由根 `package.json` 的 `pnpm test:ci` 纳入 `pnpm verify`）。
-每个文件只承担一件事，一次性脚本用完即删或移入 `archive/`。
+每个文件只承担一件事，一次性脚本用完即删。
 
 ## 活脚本（还会被用到）
 
@@ -29,18 +29,11 @@
 | `selfhost/verify-two-device.cjs` | 两台采集机的聚合对账（契约端点 vs 表级真值；两接口同窗口比对，`--expect-total`/`--expect-device` 非数字或缺值 fail-closed） | 怀疑跨设备汇总漂移时 |
 | `selfhost/verify-cross-device.cjs` | 跨设备去重与账户级来源的对账（`--base-url`/`TOKEN_USAGE_BASE_URL` 必填，不默认指向任何线上实例） | 同上，覆盖 cursor 账户级来源 |
 
-## 归档（保留为记录，不再执行）
-
-| 路径 | 说明 |
-|---|---|
-| `archive/replay-legacy-history.mjs` | 旧系统历史重放（已执行）。依赖旧 Supabase 的导出文件，而旧项目已删除，仅作留档 |
-| `archive/project-backfill.cjs` / `archive/project-backfill-core.cjs` | 一次性回填 opencode 历史桶的 `project_key` 拆分行（255 组 / 337 行）。结果与对账见 `docs/archive/rewrite-plan-2026-11.md` §10 |
-| `archive/seed-queue.cjs` | M1 对账用的种子队列解析器；`apps/web/tests/unit/seed-queue.test.ts` 仍直接测它的 `parseQueue`，所以随测试一起保留 |
-
 ## 已删除
 
-`selfhost/accept-m1.cjs`、`selfhost/preview-m3.cjs`、`selfhost/preview-m4.cjs`——M1 契约层验收
-运行器与里程碑预览工具。结论已固化在 `docs/archive/rewrite-plan-2026-11.md`，脚本无复跑价值。
+`archive/` 下的一次性脚本（旧系统历史重放、project-backfill、seed-queue 对账解析器）与
+`selfhost/accept-m1.cjs`、`selfhost/preview-m3.cjs`、`selfhost/preview-m4.cjs`（M1 契约层验收
+运行器与里程碑预览工具）已移除；结论与结果记录见 `docs/archive/rewrite-plan-2026-11.md`。
 
 ## 脚本回归测试（`scripts/ci/`）
 
