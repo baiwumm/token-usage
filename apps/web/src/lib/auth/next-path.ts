@@ -31,10 +31,6 @@ export function sanitizeNextPath(raw: unknown): string | null {
 
   if (!candidate.startsWith("/")) return null;
   if (candidate.startsWith("//") || candidate.startsWith("/\\")) return null;
-  // URL parsers strip tabs/newlines before deciding whether a value is a
-  // protocol-relative URL. Reject control characters instead of letting
-  // "/\t/evil.example" become "//evil.example" in the browser.
-  if (/[\u0000-\u001f\u007f]/.test(candidate)) return null;
 
   try {
     const base = "https://token-usage.invalid";
