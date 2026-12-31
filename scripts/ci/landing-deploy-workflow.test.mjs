@@ -14,7 +14,7 @@ const edgeone = JSON.parse(
 );
 
 test("landing deploy regression tests are part of the standard gate", () => {
-  assert.equal(rootPackage.scripts["test:ci"], 'node --test "scripts/ci/*.test.mjs"');
+  assert.equal(rootPackage.scripts["test:ci"], "node --test scripts/ci/*.test.mjs");
   assert.ok(rootPackage.scripts.verify.includes("pnpm test:ci"));
 });
 

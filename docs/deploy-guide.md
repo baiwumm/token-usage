@@ -133,6 +133,8 @@ npx supabase db push
 | `20261201000000_revoke_recent_tables.sql` | 3 张新表的 `REVOKE/GRANT` 权限收口（幂等，审计加固） |
 | `20261202000000_avatars_mime_allowlist.sql` | `avatars` 桶仅允许 PNG / JPEG / WebP，Storage 层拒绝 SVG（幂等） |
 | `20261202000001_badge_label_unique.sql` | 徽章名称按用户 trim + 忽略大小写唯一，封住并发判重竞态（幂等） |
+| `20261203000000_token_dataset_generation.sql` | 数据集代际计数器单行表与 `bump_token_dataset_generation()` RPC（仅 `service_role` 可调，用于缓存代际失效；幂等） |
+| `20261230000000_token_account_session_states_lww.sql` | `token_upsert_account_session_states(uuid, jsonb)` RPC：仅 `snapshot_verified_at` 严格更新才覆盖，同刻保留先写入行（幂等） |
 | `20261231000000_avatars_file_size_limit.sql` | `avatars` 桶 2 MiB Storage 上限，与头像/项目 logo 入口限制对齐（幂等） |
 | `20261231000001_token_account_session_states_lww.sql` | 账户会话状态按 `snapshot_verified_at` 严格前进，阻止旧快照覆盖新快照（幂等） |
 

@@ -171,9 +171,9 @@ test("selectPendingMigrations computes set-difference and never auto-replays res
   const partial = selectPendingMigrations({ allFiles: all, appliedVersions: appliedSubset });
   assert.deepEqual(
     partial.pending.map((f) => f.slice(0, 14)),
-    ["20261103000000", "20261201000000", "20261202000000", "20261202000001"].filter((v) =>
-      all.some((f) => f.startsWith(v)),
-    ),
+    all
+      .map(migrationVersion)
+      .filter((v) => v === "20261103000000" || v >= "20261201000000"),
   );
 
   // Even on a database whose ledger never recorded 20261113000000, incremental runs skip it.

@@ -13,7 +13,7 @@ Vercel 注销，**改回旧 base URL 的回滚路径不存在**；存量 CLI 安
    [`docs/migration-recovery.md`](migration-recovery.md) §2，执行只读预检
    （`node scripts/admin/preflight-migrations.mjs --remote=<20位project-ref>`），确认 `0 BLOCK`
    后核对 `supabase migration list` / `db push --dry-run` 的集合差，只按文件名顺序执行
-   `supabase/migrations/` 中尚未记录的增量文件。当前目录共 26 个迁移文件；漏跑 `20261103000000`
+   `supabase/migrations/` 中尚未记录的增量文件。当前目录共 30 个迁移文件；漏跑 `20261103000000`
    （桶级 `project_key`，是 upsert 键的一部分，且非幂等不可重放）会让新版 CLI
    的 ingest 整批失败。`20261104000000` 是纯注释迁移，`20261106000000` 只影响项目仓库链接与
    项目 Profiles（ingest 的 `projects` 写入是 best-effort）。`20261122000000` 是可选的远端
