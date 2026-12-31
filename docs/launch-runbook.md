@@ -86,7 +86,7 @@ Vercel 注销，**改回旧 base URL 的回滚路径不存在**；存量 CLI 安
   `deployment-gate` 聚合为单一稳定检查；任一平台失败、跳过或取消时聚合检查必失败。Vercel Git
   集成负责 web 构建；Vercel 项目需在 **Settings → Git → Deployment Checks** 把
   `deployment-gate` 加入 Production 部署的 Required Checks，否则 owner 直推仍可能绕过 ruleset。
-- CLI 走 tag 流水线：`.github/workflows/release-cli.yml` 在 `cli-v*` tag 上校验版本与 main 祖先、
+- CLI 走 tag 流水线：`.github/workflows/release-cli.yml` 在 `cli-v*` tag 上校验版本与当前 `origin/main` 顶端（`scripts/admin/check-release-ancestry.mjs`，失败关闭）、
   跑 `pnpm verify`、`npm publish --provenance` 并生成 GitHub Release；操作步骤见
   [`docs/cli-release.md`](cli-release.md)。
 - 桌面端发版见 [`docs/desktop-plan.md`](desktop-plan.md) §9。

@@ -16,7 +16,7 @@ name: Release Desktop
 #   1. bump apps/desktop/package.json + src-tauri/tauri.conf.json +
 #      src-tauri/Cargo.toml 三处 version，并在 apps/desktop/CHANGELOG.md
 #      顶部补一节（`## <版本>` 行会被取作 Release 正文）
-#   2. git push（tag 必须落在 main 上，同 release-cli）
+#   2. git push（tag 必须指向 origin/main 顶端提交，同 release-cli）
 #   3. git tag desktop-v0.x.y && git push origin desktop-v0.x.y
 #   4. CI 产出 draft Release（安装包 + latest.json）→ 操作者 publish
 
@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # 判断 tag 是否落在 main 上，需要 origin/main 可达
+          # 判断 tag 是否指向 origin/main 顶端，需要 origin/main 可达
           fetch-depth: 0
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
@@ -50,10 +50,7 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Verify tag matches version and sits on main
+      - name: Verify tag matches version and current main tip
         shell: bash
         run: |
           TAG=${GITHUB_REF_NAME#desktop-v}
@@ -64,8 +61,11 @@ jobs:
             file=${pair%%:*}; got=${pair#*:}
             [ "$got" = "$TAG" ] || { echo "$file version $got != tag $TAG"; exit 1; }
           done
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
-            || { echo "tag 不在 origin/main 上，拒绝发布（避免把没进主干的代码发出去）"; exit 1; }
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          node scripts/admin/check-release-ancestry.mjs "$GITHUB_SHA" origin/main
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Verify (desktop lint/typecheck/tests/build)
         run: pnpm --filter @token-usage/desktop verify

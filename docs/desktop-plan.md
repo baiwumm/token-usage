@@ -132,8 +132,11 @@ typescript / vitest 组与 web 同版本，Tailwind 走 `@tailwindcss/postcss`�
 
 发布流水线 `release-desktop.yml`，机制对齐 `release-cli.yml`：
 
-- **tag 触发**：`desktop-v*`，tag 必须落在 main 上；三处版本强校验
+- **tag 触发**：`desktop-v*`，tag 必须指向当前 `origin/main` 顶端提交（陈旧祖先拒绝发布）；三处版本强校验
   （`apps/desktop/package.json` = `src-tauri/tauri.conf.json` = `src-tauri/Cargo.toml` = tag）。
+  GitHub 使用 tag 提交中的 workflow，旧 tag / 历史 run 不受新校验追溯约束；不得重跑旧 tag，重发前须让
+  tag 指向当前 main 并确认 workflow 已包含该校验。
+  守卫只保证校验瞬间的 tip；校验后到人工 publish draft 期间也应冻结 main，避免安装包变陈旧。
 - **构建**：Windows runner + stable Rust；`tauri build`（NSIS + `createUpdaterArtifacts` 产出
   `.sig`）；Ed25519 私钥经 GitHub secrets 注入（`TAURI_SIGNING_PRIVATE_KEY` /
   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`），公钥在 `tauri.conf.json`。**私钥文件是唯一本地副本，

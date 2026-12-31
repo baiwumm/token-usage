@@ -1,10 +1,7 @@
 # scripts/
 
-<<<<<<< HEAD
 运维与资产生成脚本。除 `sync-brand-logos.mjs`（web / desktop / monitor-ui 的 dev/build/verify 会调用它同步品牌 Logo）、`demo/*.test.mjs`（根 `pnpm test:scripts` 纳入 verify，防止 demo 串库护栏与重灌缓存回归）以及 `ci/*.test.mjs`（脚本回归测试，通过根 `package.json` 的 `pnpm test:ci` 纳入 `pnpm verify`）外，其余活脚本本身不在 `pnpm verify` 中执行，真实写库测试只由操作者手动执行。
-=======
 运维与资产生成脚本。默认**不参与 `pnpm verify`**；例外是 `sync-brand-logos.mjs`（web / desktop / monitor-ui 的 dev/build/verify 会调用）与 `scripts/ci/*.test.mjs`（由根 `test:ci` 纳入 verify）。
->>>>>>> origin/fix/landing-deploy-verification
 每个文件只承担一件事，一次性脚本用完即删或移入 `archive/`。
 
 ## 活脚本（还会被用到）
@@ -22,6 +19,7 @@
 | `admin/desktop-assets/generate.mjs` | 桌面端图标与托盘素材生成 | 改桌面端品牌资产时 |
 | `admin/desktop-release/assemble-updater-manifest.mjs` | 组装桌面端 updater 清单（`desktop-latest/latest.json`） | `release-desktop.yml` 发版时调用 |
 | `admin/desktop-release/rolling-release-guard.mjs` | 按 semver 防止旧版 / 同版覆盖桌面端滚动清单与固定安装包；退出码 0=发布、10=跳过、1=失败 | `release-desktop-latest.yml` 覆盖 `desktop-latest` 前调用 |
+| `admin/check-release-ancestry.mjs` | 校验发版 tag 指向当前 `origin/main` 顶端提交；陈旧祖先或非 main 提交失败关闭 | CLI / 桌面端 workflow 发布前调用 |
 | `admin/build-viewer.mjs` | 构建 monitor-ui viewer SPA 并复制进 `packages/cli/vendor/monitor-ui`（`pnpm build:viewer`） | 本地跑 `tokenusage start` 前；`release-cli.yml` 发版时直接 `node scripts/admin/build-viewer.mjs` |
 | `demo/seed.mjs` | 向 Demo 实例写入确定性种子数据（先做多用户防呆校验再写入；`--dry-run` 全离线预览） | 建/重置 demo 实例，见 `docs/demo-instance.md` |
 | `demo/seed.test.mjs` | seed 的实例隔离单测（精确 project ref、拒绝串库 / 自托管 / 畸形 URL） | 改 seed 护栏时；`pnpm test:scripts` |

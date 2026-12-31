@@ -23,8 +23,8 @@ name: Release CLI
 # 日常发布（全部本地，之后交给 CI）：
 #   1. 改 packages/cli/package.json 的 version，并在 packages/cli/CHANGELOG.md
 #      顶部补一节该版本的说明
-#   2. git push（tag 必须落在 main 上——workflow 取自 tag 指向的 commit，
-#      在旧提交上打 tag 不会触发任何东西，且没有报错）
+#   2. git push（tag 必须指向已推送的 origin/main 顶端提交；旧祖先会被 workflow
+#      拒绝，避免把陈旧代码发出去）
 #   3. git tag cli-v0.x.y && git push origin cli-v0.x.y   # 一推即全自动发包
 #
 # 与参考实现的差异：单包手动 version bump + 手写 CHANGELOG，不引入 changesets
@@ -52,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # 下面要判 tag 是否落在 main 上，需要 origin/main 可达
+          # 下面要判 tag 是否指向 origin/main 顶端，需要 origin/main 可达
           fetch-depth: 0
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
@@ -64,14 +64,14 @@ jobs:
           cache: pnpm
           registry-url: 'https://registry.npmjs.org'
 
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      - name: Verify tag matches version and sits on main
+      - name: Verify tag matches version and current main tip
         run: |
           node -e "const p=require('./packages/cli/package.json');const t=process.env.GITHUB_REF_NAME.replace(/^cli-v/,'');if(p.version!==t){console.error('packages/cli version '+p.version+' != tag '+t);process.exit(1)}"
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
-            || { echo "tag 不在 origin/main 上，拒绝发布（避免把没进主干的代码发出去）"; exit 1; }
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          node scripts/admin/check-release-ancestry.mjs "$GITHUB_SHA" origin/main
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
 
       - name: Verify (web lint/typecheck/build + CLI tests)
         run: pnpm verify
