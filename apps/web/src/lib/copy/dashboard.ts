@@ -135,6 +135,7 @@ export interface DashboardCopy {
   };
   states: {
     loadError: string;
+    refreshError: string;
     retry: string;
     emptyTitle: string;
     emptyBody: string;
@@ -297,6 +298,7 @@ export const DASHBOARD_COPY: Record<"zh" | "en", DashboardCopy> = {
     },
     states: {
       loadError: "仪表盘加载失败。",
+      refreshError: "部分数据刷新失败，正在显示上次成功加载的数据。",
       retry: "重试",
       emptyTitle: "该时间范围内没有用量数据",
       emptyBody: "在采集机上完成配对并 sync 后，数据会出现在这里。",
@@ -462,6 +464,8 @@ export const DASHBOARD_COPY: Record<"zh" | "en", DashboardCopy> = {
     },
     states: {
       loadError: "Failed to load the dashboard.",
+      refreshError:
+        "Some data failed to refresh. Showing the last successful load.",
       retry: "Retry",
       emptyTitle: "No usage in this range",
       emptyBody: "Pair a collector and sync — data will show up here.",

@@ -239,12 +239,31 @@ export function isUnauthorized(error: unknown): boolean {
   return error instanceof DashboardApiError && error.status === 401;
 }
 
+export const DASHBOARD_REQUEST_TIMEOUT_MS = 30_000;
+
+function dashboardRequestSignal(
+  signal?: AbortSignal,
+  timeoutMs: number = DASHBOARD_REQUEST_TIMEOUT_MS,
+): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+
+  return signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+}
+
 async function callContract<T>(
   slug: string,
   query: string,
   token: string | null,
-  init?: { method: "POST"; body: unknown; timeoutMs?: number },
+  init?: {
+    method: "POST";
+    body: unknown;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+  },
+  signal?: AbortSignal,
 ): Promise<T> {
+  const timeoutMs = init?.timeoutMs ?? DASHBOARD_REQUEST_TIMEOUT_MS;
+  const callerSignal = init?.signal ?? signal;
   const response = await fetch(`/api/functions/token-usage-${slug}${query}`, {
     method: init?.method ?? "GET",
     headers: {
@@ -252,7 +271,7 @@ async function callContract<T>(
       ...(init ? { "Content-Type": "application/json" } : {}),
     },
     body: init ? JSON.stringify(init.body) : undefined,
-    ...(init?.timeoutMs ? { signal: AbortSignal.timeout(init.timeoutMs) } : {}),
+    signal: dashboardRequestSignal(callerSignal, timeoutMs),
   });
 
   if (response.status === 401) {
@@ -296,6 +315,7 @@ export function fetchDashboard(
     toIso: string;
     tz?: string;
     rangeKey?: string;
+    signal?: AbortSignal;
   } & RowFilterParams,
 ): Promise<DashboardPayload> {
   const query = new URLSearchParams({
@@ -307,7 +327,13 @@ export function fetchDashboard(
   if (params.tz) query.set("tz", params.tz);
   applyRowFilter(query, params);
 
-  return callContract<DashboardPayload>("dashboard", `?${query}`, token);
+  return callContract<DashboardPayload>(
+    "dashboard",
+    `?${query}`,
+    token,
+    undefined,
+    params.signal,
+  );
 }
 
 export function fetchHourly(
@@ -316,6 +342,7 @@ export function fetchHourly(
     day: string;
     tz?: string;
     deviceId?: string | null;
+    signal?: AbortSignal;
   } & RowFilterParams,
 ): Promise<{ day: string; data: HourlyPoint[] }> {
   const query = new URLSearchParams({ day: params.day });
@@ -328,6 +355,8 @@ export function fetchHourly(
     "account-hourly",
     `?${query}`,
     token,
+    undefined,
+    params.signal,
   );
 }
 
@@ -338,6 +367,7 @@ export function fetchHeatmap(
     toDay?: string;
     tz?: string;
     deviceId?: string | null;
+    signal?: AbortSignal;
   } & RowFilterParams,
 ): Promise<HeatmapPayload> {
   const query = new URLSearchParams();
@@ -349,7 +379,13 @@ export function fetchHeatmap(
   applyRowFilter(query, params);
   query.set("week_starts_on", "mon");
 
-  return callContract<HeatmapPayload>("account-heatmap", `?${query}`, token);
+  return callContract<HeatmapPayload>(
+    "account-heatmap",
+    `?${query}`,
+    token,
+    undefined,
+    params.signal,
+  );
 }
 
 export interface MonthlyPoint {
@@ -375,6 +411,7 @@ export function fetchMonthly(
     fromDay: string;
     toDay: string;
     deviceId?: string | null;
+    signal?: AbortSignal;
   } & RowFilterParams,
 ): Promise<{ from: string; to: string; data: MonthlyPoint[] }> {
   const query = new URLSearchParams({
@@ -389,6 +426,8 @@ export function fetchMonthly(
     "account-monthly",
     `?${query}`,
     token,
+    undefined,
+    params.signal,
   );
 }
 
@@ -399,6 +438,7 @@ export function fetchSummary(
     toDay: string;
     tz?: string;
     deviceId?: string | null;
+    signal?: AbortSignal;
   } & RowFilterParams,
 ): Promise<AccountSummary> {
   const query = new URLSearchParams({
@@ -410,7 +450,13 @@ export function fetchSummary(
   if (params.deviceId) query.set("device_id", params.deviceId);
   applyRowFilter(query, params);
 
-  return callContract<AccountSummary>("account-summary", `?${query}`, token);
+  return callContract<AccountSummary>(
+    "account-summary",
+    `?${query}`,
+    token,
+    undefined,
+    params.signal,
+  );
 }
 
 export function fetchDaily(
@@ -420,6 +466,7 @@ export function fetchDaily(
     toDay: string;
     tz?: string;
     deviceId?: string | null;
+    signal?: AbortSignal;
   } & RowFilterParams,
 ): Promise<{ from: string; to: string; data: SeriesPoint[] }> {
   const query = new URLSearchParams({
@@ -435,6 +482,8 @@ export function fetchDaily(
     "account-daily",
     `?${query}`,
     token,
+    undefined,
+    params.signal,
   );
 }
 
@@ -445,6 +494,7 @@ export function fetchModelBreakdown(
     toDay: string;
     tz?: string;
     deviceId?: string | null;
+    signal?: AbortSignal;
   } & RowFilterParams,
 ): Promise<ModelBreakdownPayload> {
   const query = new URLSearchParams({
@@ -460,6 +510,8 @@ export function fetchModelBreakdown(
     "account-model-breakdown",
     `?${query}`,
     token,
+    undefined,
+    params.signal,
   );
 }
 
@@ -469,8 +521,12 @@ export function fetchModelBreakdown(
  * Any non-OK answer throws; the gate treats every failure as "version
  * unknown" and fetches normally (fail-open).
  */
-export async function fetchDataVersion(): Promise<string | null> {
-  const response = await fetch("/api/app/data-version");
+export async function fetchDataVersion(
+  signal?: AbortSignal,
+): Promise<string | null> {
+  const response = await fetch("/api/app/data-version", {
+    signal: dashboardRequestSignal(signal),
+  });
 
   if (!response.ok) {
     throw new DashboardApiError(`HTTP ${response.status}`, response.status);

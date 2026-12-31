@@ -484,10 +484,16 @@ Query：`from`、`to`（ISO 瞬时，按 `hour_start ∈ [from,to)`）、`limit`
      进而改变每个缓存 payload）。
   三者均为服务端时钟（`clock_timestamp` / 服务端 `new Date()`），与设备时钟无关；无符合行时
   为 `null`（新账号，客户端视为永不命中缓存）。每项都是 `order by … desc limit 1` 的单条索引读。
-- 客户端契约（`dashboard-client` 的 loadAll 版本门）：version 与缓存一致 → 直接水合缓存
-  跳过七个重请求；不一致或查询失败 → 正常全量拉取（fail-open）。手动刷新绕过本门
-  （兜 reconcile / replay 这类不建 run 行的改数盲区）。payload 按
-  `user(JWT sub) + range/tz/device` 键缓存在 sessionStorage（上限 4 组筛选键）。
+- 客户端契约（`dashboard-client` 的 loadAll 版本门）：每次加载先查一次 version，与缓存一致 →
+  直接水合缓存并跳过七个重请求；不一致或查询失败 → 正常全量拉取（fail-open）。七个槽位均
+  成功时以加载前读到的 version 回写缓存，不再二次查询；加载中发生采集则下次版本变化自然
+  miss，避免混合快照被标成新版本。手动刷新绕过本门（兜 reconcile / replay 这类不建 run 行的
+  改数盲区）。筛选切换或组件卸载会中止上一轮未完成的版本与数据请求；小时明细也按日 / 时区 /
+  设备 / 来源变化中止旧请求。所有 dashboard GET（含 version）默认 30 秒超时。成就槽位与
+  range / device / source 无关：时区、version 与共享缓存 generation 均未变化时复用 payload，
+  否则重新请求；version 变化、版本未知或手动刷新会先失效共享成就快照。payload 按
+  `user(JWT sub) + range/tz/device/source` 键缓存在 sessionStorage（上限 4 组筛选键），成就
+  snapshot 额外绑定 generation，旧 generation 的持久化条目视为 miss。
 
 ### 2.15 `GET /api/functions/token-usage-account-project-profiles`（设备令牌或 JWT｜CLI 面 + Dashboard 面）
 

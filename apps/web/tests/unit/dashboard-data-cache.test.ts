@@ -137,6 +137,25 @@ describe("read/write roundtrip", () => {
     expect(readDashboardCache(USER, FILTER, VERSION, store)).toEqual(data);
   });
 
+  it("removes an older persisted snapshot when the new payload is too large", () => {
+    const store = new FakeStorage();
+
+    writeDashboardCache(USER, FILTER, VERSION, payloads(), store);
+
+    const huge = payloads();
+
+    huge.dashboard = {
+      generated_at: "2026-12-30T00:00:00.000Z",
+      padding: "x".repeat(3 * 1024 * 1024),
+    } as never;
+    writeDashboardCache(USER, FILTER, "new-version", huge, store);
+
+    expect(store.getItem("token-usage.dashboard-cache")).toBeNull();
+    expect(readDashboardCache(USER, FILTER, "new-version", store)).toEqual(
+      huge,
+    );
+  });
+
   it("reads persisted state when memory is empty (reload case)", () => {
     const store = new FakeStorage();
     // Hand-persist an entry for a user this module instance never touched —
@@ -156,6 +175,34 @@ describe("read/write roundtrip", () => {
       readDashboardCache(reloadedUser, FILTER, VERSION, store)?.dashboard
         .generated_at,
     ).toBe(VERSION);
+  });
+
+  it("scopes cached achievements by the shared-cache generation", () => {
+    const store = new FakeStorage();
+    const data = payloads();
+
+    writeDashboardCache(USER, FILTER, VERSION, data, store, 1);
+
+    expect(readDashboardCache(USER, FILTER, VERSION, store, 1)).toEqual(data);
+    expect(readDashboardCache(USER, FILTER, VERSION, store, 2)).toBeNull();
+  });
+
+  it("treats pre-generation persisted entries as misses", () => {
+    const store = new FakeStorage();
+    const legacyUser = "66666666-6666-6666-6666-666666666666";
+
+    store.setItem(
+      "token-usage.dashboard-cache",
+      JSON.stringify({
+        [legacyUser]: {
+          [FILTER]: { version: VERSION, savedAt: 1, payloads: payloads() },
+        },
+      }),
+    );
+
+    expect(
+      readDashboardCache(legacyUser, FILTER, VERSION, store, 0),
+    ).toBeNull();
   });
 
   it("evicts the oldest entry beyond four filter sets per user", () => {

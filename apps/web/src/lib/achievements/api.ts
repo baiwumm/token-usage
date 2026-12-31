@@ -98,17 +98,24 @@ export async function markAchievementsSeen(
 const SHARED_TTL_MS = 15_000;
 const inFlight = new Map<string, Promise<AchievementsPayload>>();
 const settled = new Map<string, { at: number; payload: AchievementsPayload }>();
-let cacheGeneration = 0;
+let generation = 0;
+
+/** Monotonic revision used by consumers that reuse a payload across filters. */
+export function getAchievementsSharedGeneration(): number {
+  return generation;
+}
 
 /**
  * Forget cached payloads after an auth-session change, a seen-water mark write
- * or a forced refresh. The generation guard keeps an invalidated in-flight
- * request from repopulating the cache after another account has signed in.
+ * or a forced refresh. Generation guards keep invalidated in-flight requests
+ * from repopulating the cache or returning stale data.
  */
 export function invalidateAchievementsShared(): void {
-  cacheGeneration += 1;
-  inFlight.clear();
+  generation += 1;
   settled.clear();
+  // An older request may still be running, but it must no longer satisfy the
+  // next read after a seen-water mark write. Its completion is ignored below.
+  inFlight.clear();
 }
 
 export function fetchAchievementsShared({
@@ -130,20 +137,27 @@ export function fetchAchievementsShared({
   }
   settled.delete(key);
 
-  const generation = cacheGeneration;
+  const requestGeneration = generation;
   const request: Promise<AchievementsPayload> = fetchAchievements({
     tz,
     offsetMinutes,
   }).then(
     (payload) => {
-      if (generation === cacheGeneration) {
+      if (requestGeneration === generation) {
         settled.set(key, { at: Date.now(), payload });
+
+        return payload;
       }
 
-      return payload;
+      // A seen-water mark landed while this GET was running. Do not hand the
+      // stale payload to the dashboard/watcher, and remove this request before
+      // retrying so the recursive read cannot dedupe onto itself.
+      if (inFlight.get(key) === request) inFlight.delete(key);
+
+      return fetchAchievementsShared({ tz, offsetMinutes });
     },
     (error: unknown) => {
-      if (generation === cacheGeneration) settled.delete(key);
+      if (requestGeneration === generation) settled.delete(key);
       throw error;
     },
   );

@@ -41,13 +41,22 @@ import {
   writeDashboardCache,
   type DashboardPayloads,
 } from "./dashboard-data-cache";
+import {
+  canReuseDashboardAchievements,
+  shouldInvalidateDashboardAchievements,
+  type DashboardAchievementReuseKey,
+} from "./dashboard-achievement-reuse";
 import { parseFilters, serializeFilters } from "./filters";
 import { buildShareInput } from "./share-input";
+import { isCompleteDashboardLoad } from "./dashboard-load-outcome";
 
 import { useProfile } from "@/lib/auth/profile";
 import { useSessionBootstrap } from "@/lib/auth/session-bootstrap";
+import { StaleDataBanner } from "@/components/stale-data-banner";
 import {
   fetchAchievementsShared,
+  getAchievementsSharedGeneration,
+  invalidateAchievementsShared,
   isUnauthorized as isAchievementsUnauthorized,
 } from "@/lib/achievements/api";
 import { DASHBOARD_COPY } from "@/lib/copy/dashboard";
@@ -170,6 +179,7 @@ export function DashboardClient() {
     useState<Loadable<AchievementsPayload>>(loadable);
 
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [hourlyRefreshing, setHourlyRefreshing] = useState(false);
   const [trendMode, setTrendMode] = useState<TrendMode>("daily");
   const [detailView, setDetailView] = useState<DetailView>("daily");
@@ -210,10 +220,18 @@ export function DashboardClient() {
   // gate's cache-hit branch would hydrate stale payloads and discard the
   // manual run's seven responses, defeating the forced refresh.
   const manualSeq = useRef(0);
+  // One run owns one abort scope. Filter changes invalidate late responses
+  // through loadSeq below; aborting also stops the superseded requests from
+  // consuming network and database work after they stopped being useful.
+  const loadController = useRef<AbortController | null>(null);
   // Start time of the latest run — the visibility-refresh cooldown baseline.
   const lastAttemptAt = useRef(0);
   // Consumed by the hourly fetch: auto refreshes skip its panel overlay.
   const hourlySilentRef = useRef(false);
+  const achievementPayloadRef = useRef<AchievementsPayload | null>(null);
+  const achievementReuseKeyRef = useRef<DashboardAchievementReuseKey | null>(
+    null,
+  );
 
   const loadAll = useCallback(
     async (token: string, options?: { silent?: boolean; force?: boolean }) => {
@@ -230,6 +248,13 @@ export function DashboardClient() {
       if (!silent) setRefreshing(true);
       lastAttemptAt.current = Date.now();
       const seq = ++loadSeq.current;
+
+      loadController.current?.abort();
+
+      const controller = new AbortController();
+
+      loadController.current = controller;
+      const { signal } = controller;
 
       if (!silent) manualSeq.current = seq;
 
@@ -255,16 +280,22 @@ export function DashboardClient() {
         },
         timezone,
       );
-      const beforeVersion = await fetchDataVersion().catch(() => null);
+      const beforeVersion = await fetchDataVersion(signal).catch(() => null);
 
-      if (loadSeq.current !== seq) {
+      if (loadSeq.current !== seq || signal.aborted) {
         clearManual();
 
         return;
       }
 
       if (!options?.force && beforeVersion != null) {
-        const cached = readDashboardCache(userKey, filterKey, beforeVersion);
+        const cached = readDashboardCache(
+          userKey,
+          filterKey,
+          beforeVersion,
+          undefined,
+          getAchievementsSharedGeneration(),
+        );
 
         if (cached) {
           setSummaryState({ status: "ready", data: cached.summary });
@@ -274,6 +305,13 @@ export function DashboardClient() {
           setHeatmapState({ status: "ready", data: cached.heatmap });
           setBreakdownState({ status: "ready", data: cached.breakdown });
           setAchievementState({ status: "ready", data: cached.achievements });
+          achievementPayloadRef.current = cached.achievements;
+          achievementReuseKeyRef.current = {
+            timezone,
+            version: beforeVersion,
+            generation: getAchievementsSharedGeneration(),
+          };
+          setRefreshFailed(false);
           setRefreshing(false);
           setLastUpdatedAt(Date.now());
           clearManual();
@@ -291,6 +329,7 @@ export function DashboardClient() {
           tz: timezone,
           deviceId: filters.deviceId || null,
           ...rowFilter,
+          signal,
         })
           .then((value) => {
             if (loadSeq.current === seq) setPreviousSummary(value);
@@ -306,33 +345,36 @@ export function DashboardClient() {
       let succeeded = 0;
       let redirected = false;
       const collected = {} as Partial<DashboardPayloads>;
+      let collectedAchievementGeneration: number | null = null;
 
       const finishOne = () => {
         if (loadSeq.current !== seq) return;
         if (--pending > 0) return;
         clearManual();
         setRefreshing(false);
-        if (succeeded > 0) setLastUpdatedAt(Date.now());
-        // A fully successful load is cacheable — but only when the change
-        // signal did not move while the fetches ran; otherwise the payloads
-        // are a pre/post-sync mix and must not be labelled with either.
-        if (succeeded < 7) return;
-        void (async () => {
-          const afterVersion = await fetchDataVersion().catch(() => null);
+        const complete = isCompleteDashboardLoad(succeeded, 7);
 
-          if (
-            loadSeq.current === seq &&
-            afterVersion != null &&
-            afterVersion === beforeVersion
-          ) {
-            writeDashboardCache(
-              userKey,
-              filterKey,
-              afterVersion,
-              collected as DashboardPayloads,
-            );
-          }
-        })();
+        setRefreshFailed(!complete);
+        if (complete) setLastUpdatedAt(Date.now());
+        // The version was read before any data request started. If a sync
+        // lands mid-flight, the next reload observes a newer version and misses
+        // this entry; labelling it with a post-fetch version would instead
+        // serve a mixed snapshot forever.
+        if (
+          !complete ||
+          beforeVersion == null ||
+          collectedAchievementGeneration == null
+        ) {
+          return;
+        }
+        writeDashboardCache(
+          userKey,
+          filterKey,
+          beforeVersion,
+          collected as DashboardPayloads,
+          undefined,
+          collectedAchievementGeneration,
+        );
       };
 
       const slot = <T,>(
@@ -379,6 +421,7 @@ export function DashboardClient() {
           tz: timezone,
           deviceId: filters.deviceId || null,
           ...rowFilter,
+          signal,
         }),
         setSummaryState,
         undefined,
@@ -393,6 +436,7 @@ export function DashboardClient() {
           tz: timezone,
           rangeKey: filters.range,
           ...rowFilter,
+          signal,
         }),
         setDashboardState,
         undefined,
@@ -407,6 +451,7 @@ export function DashboardClient() {
           tz: timezone,
           deviceId: filters.deviceId || null,
           ...rowFilter,
+          signal,
         }).then((point) => point.data),
         setDailyState,
         undefined,
@@ -420,6 +465,7 @@ export function DashboardClient() {
           toDay: range.toDay,
           deviceId: filters.deviceId || null,
           ...rowFilter,
+          signal,
         }).then((point) => point.data),
         setMonthlyState,
         undefined,
@@ -434,6 +480,7 @@ export function DashboardClient() {
           tz: timezone,
           deviceId: filters.deviceId || null,
           ...rowFilter,
+          signal,
         }),
         setHeatmapState,
         undefined,
@@ -448,6 +495,7 @@ export function DashboardClient() {
           tz: timezone,
           deviceId: filters.deviceId || null,
           ...rowFilter,
+          signal,
         }).then((payload) => payload.sources),
         setBreakdownState,
         undefined,
@@ -455,21 +503,76 @@ export function DashboardClient() {
           collected.breakdown = value;
         },
       );
-      // Cookie-authenticated like /achievements itself (no bearer header).
-      // The shared fetch reuses the unlock watcher's in-flight request when
-      // both ask for the same timezone.
-      slot(
-        fetchAchievementsShared({ tz: timezone }).catch((cause: unknown) => {
-          throw isAchievementsUnauthorized(cause)
-            ? new DashboardApiError("unauthorized", 401)
-            : cause;
-        }),
-        setAchievementState,
-        undefined,
-        (value) => {
-          collected.achievements = value;
+      // Achievements are all-time and independent of range/device/source.
+      // Reuse the loaded payload while timezone, data version and shared-cache
+      // generation are unchanged; a seen-water mark invalidates the generation
+      // and therefore forces a real refetch on the next dashboard load.
+      const loadedAchievementKey = achievementReuseKeyRef.current;
+
+      if (
+        shouldInvalidateDashboardAchievements(loadedAchievementKey, {
+          force: options?.force === true,
+          version: beforeVersion,
+        })
+      ) {
+        invalidateAchievementsShared();
+      }
+
+      const reuseAchievements = canReuseDashboardAchievements(
+        loadedAchievementKey,
+        {
+          force: options?.force === true,
+          hasPayload: achievementPayloadRef.current != null,
+          generation: getAchievementsSharedGeneration(),
+          timezone,
+          version: beforeVersion,
         },
       );
+
+      if (reuseAchievements) {
+        collectedAchievementGeneration =
+          achievementReuseKeyRef.current?.generation ?? null;
+        slot(
+          Promise.resolve(achievementPayloadRef.current!),
+          setAchievementState,
+          undefined,
+          (value) => {
+            collected.achievements = value;
+          },
+        );
+      } else {
+        const requestGeneration = getAchievementsSharedGeneration();
+
+        slot(
+          fetchAchievementsShared({ tz: timezone })
+            .then((value) => {
+              if (
+                loadSeq.current === seq &&
+                requestGeneration === getAchievementsSharedGeneration()
+              ) {
+                achievementPayloadRef.current = value;
+                collectedAchievementGeneration = requestGeneration;
+                achievementReuseKeyRef.current = {
+                  timezone,
+                  version: beforeVersion ?? "",
+                  generation: requestGeneration,
+                };
+              }
+
+              return value;
+            })
+            .catch((cause: unknown) => {
+              throw isAchievementsUnauthorized(cause)
+                ? new DashboardApiError("unauthorized", 401)
+                : cause;
+            }),
+          setAchievementState,
+          undefined,
+          (value) => {
+            collected.achievements = value;
+          },
+        );
+      }
     },
     [
       filters.deviceId,
@@ -487,6 +590,15 @@ export function DashboardClient() {
   useEffect(() => {
     if (accessToken) void loadAll(accessToken);
   }, [accessToken, loadAll]);
+
+  useEffect(
+    () => () => {
+      loadSeq.current += 1;
+      manualSeq.current = 0;
+      loadController.current?.abort();
+    },
+    [],
+  );
 
   // Bumps the hourly fetch; `silent` keeps auto refreshes overlay-free.
   const refreshHourly = useCallback((silent: boolean) => {
@@ -546,6 +658,7 @@ export function DashboardClient() {
     if (!accessToken || detailView !== "hourly") return;
 
     let cancelled = false;
+    const controller = new AbortController();
     // Consume the one-shot flag: dependency-driven runs (day switch, timezone)
     // still show the panel spinner.
     const silent = hourlySilentRef.current;
@@ -557,6 +670,7 @@ export function DashboardClient() {
       tz: timezone,
       deviceId: filters.deviceId || null,
       ...rowFilter,
+      signal: controller.signal,
     })
       .then((result) => {
         if (!cancelled) {
@@ -580,6 +694,7 @@ export function DashboardClient() {
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [
     accessToken,
@@ -875,6 +990,14 @@ export function DashboardClient() {
         onExport={(selection) => void handleExport(selection)}
         onRefresh={retryAll}
       />
+
+      {refreshFailed && summaryState.status === "ready" && summaryState.data ? (
+        <StaleDataBanner
+          message={copy.states.refreshError}
+          retry={retryAll}
+          retryLabel={copy.states.retry}
+        />
+      ) : null}
 
       <DashboardBody
         achievements={achievementState.data}

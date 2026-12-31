@@ -5,6 +5,9 @@ import type { DashboardCopy } from "@/lib/copy/dashboard";
 
 import { Layers } from "@gravity-ui/icons";
 import { ListBox, Popover, Select } from "@heroui/react";
+import { useEffect, useRef, useState } from "react";
+
+import { sourceFilterCommit } from "./source-filter-selection";
 
 import { SourceIcon } from "@/components/source-icon";
 
@@ -25,7 +28,22 @@ export function SourceFilter({
   sources: SourceFilterOption[];
   onSourcesChange: (keys: string[]) => void;
 }) {
+  const [draftSources, setDraftSources] = useState(selectedSources);
+  const draftSourcesRef = useRef(selectedSources);
+  const [isOpen, setIsOpen] = useState(false);
   const asKeys = (keys: Key[]) => keys.map(String);
+  const updateDraft = (next: string[]) => {
+    draftSourcesRef.current = next;
+    setDraftSources(next);
+  };
+
+  useEffect(() => {
+    if (!isOpen) {
+      draftSourcesRef.current = selectedSources;
+      setDraftSources(selectedSources);
+    }
+  }, [isOpen, selectedSources]);
+
   const selectedSource = sources.find(
     (source) => source.id === selectedSources[0],
   );
@@ -36,8 +54,30 @@ export function SourceFilter({
       className="w-44"
       placeholder={copy.allSources}
       selectionMode="multiple"
-      value={selectedSources}
-      onChange={(keys) => onSourcesChange(asKeys(keys))}
+      value={draftSources}
+      onChange={(keys) => updateDraft(asKeys(keys))}
+      onClear={() => {
+        updateDraft([]);
+        const committed = sourceFilterCommit([], selectedSources);
+
+        if (committed) onSourcesChange(committed);
+      }}
+      onOpenChange={(open) => {
+        setIsOpen(open);
+
+        if (open) {
+          updateDraft(selectedSources);
+
+          return;
+        }
+
+        const committed = sourceFilterCommit(
+          draftSourcesRef.current,
+          selectedSources,
+        );
+
+        if (committed) onSourcesChange(committed);
+      }}
     >
       <Select.Trigger>
         <Select.Value>
