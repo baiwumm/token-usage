@@ -9,6 +9,9 @@ const workflow = fs.readFileSync(
 const rootPackage = JSON.parse(
   fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
 );
+const edgeone = JSON.parse(
+  fs.readFileSync(new URL("../../edgeone.json", import.meta.url), "utf8"),
+);
 
 test("landing deploy regression tests are part of the standard gate", () => {
   assert.equal(rootPackage.scripts["test:ci"], 'node --test "scripts/ci/*.test.mjs"');
@@ -24,11 +27,16 @@ test("landing deploy workflow covers every build input", () => {
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     "package.json",
-    "scripts/sync-brand-logos.mjs",
+    ".npmrc",
     ".github/workflows/deploy-landing.yml",
   ]) {
     assert.ok(workflow.includes(`- '${input}'`), `missing trigger input: ${input}`);
   }
+  assert.ok(!workflow.includes("scripts/sync-brand-logos.mjs"), "landing build does not sync brand logos");
+});
+
+test("landing deploy workflow preflights the same Node version as EdgeOne", () => {
+  assert.ok(workflow.includes(`node-version: ${edgeone.nodeVersion}`));
 });
 
 test("landing deploy workflow stamps public input before EdgeOne's normal build", () => {

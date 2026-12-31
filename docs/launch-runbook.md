@@ -64,11 +64,13 @@ Vercel 注销，**改回旧 base URL 的回滚路径不存在**；存量 CLI 安
 
 与 web 部署相互独立：纯静态产物（`pnpm build:landing:deploy` 的 `out/`），无环境变量、无服务端，
 托管腾讯云 EdgeOne Pages。接线、素材与快照说明见 [`apps/landing/README.md`](../apps/landing/README.md)。
-main 上未触及 `apps/landing/**` 的提交不会触发部署：`deploy-landing.yml` 已用 `paths`
-限定（同时覆盖 lockfile、workspace、根构建脚本与 workflow 自身），只把带部署 SHA 标记的
-变更推送到 `landing-release` 分支供 EdgeOne 自动构建。构建后 workflow 轮询
+除 `apps/landing/**` 外，`deploy-landing.yml` 的 `paths` 还覆盖 lockfile、workspace、根构建
+脚本、`.npmrc` 与 workflow 自身；未触及这些构建输入的 main 提交不会触发部署。workflow 只把
+带部署 SHA 标记的变更推送到 `landing-release` 分支供 EdgeOne 自动构建。构建后 workflow 轮询
 `https://www.token-usage.cc/deployment.json`，只有线上 SHA 与本次 Actions run 身份都匹配
 才成功；旧产物、构建失败或 CDN 缓存都会让 workflow 失败，不再出现 CI 绿而线上冻结。
+首次接线时，EdgeOne 生产环境必须先关联 `landing-release` 并保留自动部署；若仍关联 `main`，
+首次 workflow 会在验证旧线上产物时按预期红灯。改完关联分支后在 main 重跑 `workflow_dispatch`。
 回滚 = 在 EdgeOne 重新部署上一版产物；页脚实时徽章依赖操作者实例在线（挂掉只影响该 `<img>`）。
 
 ## 自动发版

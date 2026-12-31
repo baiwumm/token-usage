@@ -40,6 +40,7 @@ export async function waitForLandingDeployment({
   marker,
   fetchImpl = fetch,
   timeoutMs = 600_000,
+  requestTimeoutMs = 10_000,
   intervalMs = 10_000,
   sleep = defaultSleep,
 }) {
@@ -49,10 +50,20 @@ export async function waitForLandingDeployment({
   let lastError = "no response";
 
   while (true) {
+    const requestBudget = Math.min(requestTimeoutMs, deadline - Date.now());
+    if (requestBudget <= 0) {
+      throw new Error(`Landing deployment verification timed out after ${timeoutMs}ms: ${lastError}`);
+    }
+    const controller = new AbortController();
+    const requestTimer = setTimeout(
+      () => controller.abort(new Error("Landing deployment request timed out")),
+      requestBudget,
+    );
     try {
       const response = await fetchImpl(url, {
         cache: "no-store",
         headers: { accept: "application/json" },
+        signal: controller.signal,
       });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
@@ -67,6 +78,8 @@ export async function waitForLandingDeployment({
       })})`;
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);
+    } finally {
+      clearTimeout(requestTimer);
     }
 
     const remaining = deadline - Date.now();

@@ -11,6 +11,8 @@
 #   2. Let this workflow create landing-release on its first run.
 #   3. Console > 环境管理 > 生产 > 编辑 > 关联分支 = landing-release > 保存
 #      (leave 自动部署 ON — it cannot be turned off)
+#      Until step 3, verification intentionally fails against the old production
+#      deployment; rerun workflow_dispatch after the branch switch.
 # After that, only the paths listed below update landing-release.
 # Force a rebuild with no change: console 重新部署 button, or
 #   workflow_dispatch on main.
@@ -32,7 +34,7 @@ on:
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'package.json'
-      - 'scripts/sync-brand-logos.mjs'
+      - '.npmrc'
       - '.github/workflows/deploy-landing.yml'
   workflow_dispatch:
 
@@ -66,7 +68,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24
+          node-version: 24.18.0
           cache: pnpm
 
       - name: Install dependencies

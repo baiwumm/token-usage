@@ -86,3 +86,26 @@ test("landing deployment verification fails closed after its deadline", async ()
     /timed out/i,
   );
 });
+
+test("landing deployment verification aborts a hung request within its budget", async () => {
+  const marker = createLandingDeploymentMarker({
+    sha: "a".repeat(40),
+    deploymentId: "123-1",
+  });
+  const started = Date.now();
+  await assert.rejects(
+    () => waitForLandingDeployment({
+      origin: "https://example.test",
+      marker,
+      timeoutMs: 80,
+      requestTimeoutMs: 20,
+      intervalMs: 5,
+      sleep: async () => {},
+      fetchImpl: async (_url, { signal }) => new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      }),
+    }),
+    /timed out after 80ms/,
+  );
+  assert.ok(Date.now() - started < 500, "a hung response must not consume the outer job timeout");
+});
