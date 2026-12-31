@@ -113,9 +113,9 @@ describe("/u/<token> rendered markup (docs/badge.md §6)", () => {
     expect(html).toContain('aria-label="GitHub"');
     expect(html).toContain("button--outline");
     // Compact scope line: "All-time data · Updated …" instead of the long
-    // "All time · 2025/… → … · Updated …". The date range now lives in a
-    // HeroUI Tooltip (client-only portal), so SSR markup has just the
-    // trigger span — no native title attribute.
+    // "All time · 2025/… → … · Updated …". The date range is exposed as the
+    // accessible name as well as the HeroUI Tooltip content (the portal
+    // itself is client-only), so SSR markup has no native title attribute.
     expect(html).toContain("All-time data");
     expect(html).toContain("Updated");
     expect(html).not.toContain("All time ·");
@@ -125,6 +125,14 @@ describe("/u/<token> rendered markup (docs/badge.md §6)", () => {
     // assert the pieces separately.
     expect(html).toContain('role="button"');
     expect(html).toContain('tabindex="0"');
+    expect(html).toContain(
+      `aria-label="All-time data · ${formatPublicPeriodRange(
+        "{first} → {last}",
+        "en",
+        "2025-01-01",
+        "2025-01-03",
+      )}"`,
+    );
     expect(html).toContain(">All-time data</span>");
     expect(html).not.toContain('title="01/01/2025');
     expect(html).toContain("Activity heatmap");

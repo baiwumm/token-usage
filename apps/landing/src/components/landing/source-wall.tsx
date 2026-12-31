@@ -43,7 +43,7 @@ export function SourceWall() {
                 <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-default/40 p-1.5">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    alt={`${source.label} logo`}
+                    alt=""
                     className="size-full object-contain"
                     height={32}
                     loading="lazy"

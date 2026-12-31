@@ -867,9 +867,9 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
 - 数据规则：快照（`src/data/snapshot.json`）只含聚合数字与日桶等级；来源端点、刷新时机（只在
   部署构建）、日期派生与失败降级见 `apps/landing/README.md`「数据快照」，此处不重复；实拍截图
   不得出现操作者姓名与邮箱（顶栏问候、侧栏用户菜单均需处理）；分享卡展示用 mock 数据导出的 PNG。
-- 交互模式：轮播 6s 自动前进（悬停暂停、reduced-motion 停用）、交叉淡入、16:10 容器 + absolute
+- 交互模式：轮播 6s 自动前进（悬停/键盘聚焦暂停、提供 24px 暂停/播放按钮、reduced-motion 停用）、交叉淡入、16:10 容器 + absolute
   叠放；宣传片卡默认只渲染实拍截图封面与播放按钮，点击后挂载 `preload="none"` 的 `<video>`
-  （原生 controls，自动播放与循环都不开），首屏不为 4.7MB 视频买单；放大预览为 HeroUI Modal + 三条确定性关闭路径（CloseTrigger / window 级 Escape /
+  （原生 controls，自动播放与循环都不开，挂载中文 WebVTT `<track default kind="captions">`），首屏不为 4.7MB 视频买单；放大预览为 HeroUI Modal + 三条确定性关闭路径（CloseTrigger / window 级 Escape /
   backdrop 自身点击——RAC 内建 dismiss 在本页不可靠）；Hero 眉标 / 标题 / 副标 / 两枚 CTA /
   统计条 / 事实条按 80ms 步进逐块 blur→clear 淡入（`.landing-reveal`：CSS keyframes + inline
   `animation-delay`，reduced-motion 全局规则关停）；来源 logo 循环为两行反向 CSS marquee
