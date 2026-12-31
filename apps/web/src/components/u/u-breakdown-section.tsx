@@ -7,9 +7,11 @@
 // cannot push the source text half a bar-height above the model text.
 // The repository subsection has been removed.
 
-import type { BadgeData } from "@/lib/badge/types";
 import type { PublicPageCopy } from "@/lib/copy/public-page";
-import type { PublicPageData } from "@/lib/public-page/types";
+import type {
+  PublicPageAccount,
+  PublicPageData,
+} from "@/lib/public-page/types";
 
 import { Description, Meter, Typography } from "@heroui/react";
 
@@ -19,7 +21,13 @@ import { useFormat } from "@/lib/format/format";
 
 const ROW = "relative flex min-h-14 items-center";
 
-function SourceList({ copy, data }: { copy: PublicPageCopy; data: BadgeData }) {
+function SourceList({
+  copy,
+  data,
+}: {
+  copy: PublicPageCopy;
+  data: PublicPageAccount;
+}) {
   const { formatTokens } = useFormat();
 
   if (data.sources.length === 0) {
@@ -72,7 +80,7 @@ function ModelList({
   modelCosts,
 }: {
   copy: PublicPageCopy;
-  data: BadgeData;
+  data: PublicPageAccount;
   modelCosts: Record<string, number>;
 }) {
   const { formatTokens } = useFormat();

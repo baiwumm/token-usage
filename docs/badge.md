@@ -425,7 +425,8 @@ export interface RenderOptions { style: BadgeStyle; theme: BadgeTheme }
   （`quantileStops` / `levelFor`）**不再参与渲染**，但该模块仍供全历史派生事实（最长连续
   天数、单日峰值）使用，10 年 / 3650 天上限也仍作用于全历史日桶（`capDayPoints`）。
 - 成就：SSR 直出 `computeAchievements`（组装沿用 `lib/achievements/payload.ts` 的
-  `loadAccountUsage` / `loadSessionRows` / `loadSyncRunRows`，抽成纯函数复用，不读
+  `loadAccountUsage` / `loadAchievementSessionRows` / `loadAchievementSyncRunRows`，
+  后两者只读取计算所需列，抽成纯函数复用，不读
   `loadAchievementSeen`）；`lib/public-page/data.ts` 传入**完整** `snapshot.achievements`，
   `lib/public-page/project.ts` 的 `unlockedAchievements` 只保留 `tier >= 1` 的条目（目录
   顺序不变），**投影字段完整**：含 `value` / `unit` / `thresholds` / `next_threshold` /
@@ -435,7 +436,8 @@ export interface RenderOptions { style: BadgeStyle; theme: BadgeTheme }
   `BadgeData`**（§4.6，它是 §5 渲染输入，改动会牵动 §9 字节级快照）。日桶聚合抽成共享
   helper 供徽章与公开页复用，保证单一口径；不新增 SQL、不新增端点。
 - 加载与缓存：`page.tsx` SSR service-role 直出，不走 `/api/app`；公开页专用单飞键
-  `(userId)`、TTL 60s；热力图与成就**始终加载与计算**（无开关分支）。
+  `(userId)`、TTL 60s、最多 64 个 owner（LRU 淘汰），失败 Promise 不驻留；热力图与成就
+  **始终加载与计算**（无开关分支）。头像只保留在 `PublicPageData.avatarDataUri`，账户投影不再重复内联。
 - 文案：`lib/copy/public-page.ts` 删 `last30` / `last30Total`，增口径行、热力图 / 成就空态
   与页脚隐私声明；Token 数字走 `useFormat().formatTokens`（随访客偏好），
   成本与占比走 `lib/badge/format.ts` 的 `formatBadgeCost` / `formatBadgeShare`（固定口径）。
@@ -772,7 +774,8 @@ export interface RenderOptions { style: BadgeStyle; theme: BadgeTheme }
 | `tests/unit/badge-svg.test.ts` | §5 渲染器：确定性、XML 转义、截断、隐私不变量（无 script/外链/NaN）、两个 scope 共用区块、auto 媒体查询、零态渲染、品牌区站点行存在且 compact 不含（P6）；字节级快照（`toMatchSnapshot`）在 P2 实现时随操作者过目落盘 |
 | `tests/contract/badge.test.ts` | §2.2 响应头矩阵、§2.3 降级矩阵（吊销与查无同表现）、参数覆盖行内默认、方法守卫、隐私清扫（公开响应不含令牌/user_id）、§7.1 配置端点守卫与形状（GET 含明文令牌、**不含** `hasToken` / `tokenLast4`）、两个 scope 都内联头像（P6） |
 | `tests/contract/badge-settings.test.ts` | §7.1 多枚模型：GET 形状、POST 新增 / 首枚建行快照 / 10 枚上限 `409`、PATCH 吊销与恢复同链接、展示参数即时作用于公开链接、DELETE 硬删、跨用户 `404`、`knownProjects`、会话预览 |
-| `tests/unit/public-page-data.test.ts`（P9 新增） | §4.7 / §6：全历史日桶投影、编年分段、全历史分位数分级、`PublicPageData` 形状、空态、10 年上限 |
+| `tests/unit/public-page-data.test.ts`（P9 新增） | §4.7 / §6：全历史日桶投影、编年分段、全历史分位数分级、`PublicPageData` 形状、空态、10 年上限、头像仅顶层一份 |
+| `tests/unit/public-page-cache.test.ts` | §4.7：60s TTL、64 owner 上限与 LRU、失败 Promise 不驻留 |
 
 - canonical fixtures（附录 A）是单测与实现的共同输入；契约测试经 FakeSupabase
   播种 `token_public_badge_settings` / `token_public_badges` / `token_usage_hourly` /

@@ -196,7 +196,8 @@ heatmap、sessions 的时区语义一致；`now` 由调用方注入（路由传 
 ### 3.6 性能与安全
 
 - 快照复用 10s TTL 缓存；成就只增加 CPU 遍历，不增加小时行查询。全历史 sessions 扫描是唯一
-  新增 I/O；会话量级过大时先限制窗口并在文案说明，或改 SQL 聚合 RPC。
+  新增 I/O，但只读取 `started_at` / `ended_at` / `project_key` / `total_tokens`，sync runs 只读取
+  `started_at` / `result`，避免传输完整分析列与重复设备行；会话量级过大时再限制窗口或改 SQL 聚合 RPC。
 - 成就页、仪表盘条与全局 watcher 都走 `fetchAchievementsShared`，按 `tz|offset` 在途去重
   （settle 即清、无 TTL）。自定义时区与浏览器时区不同会各算一次（达成日口径不同，属预期）。
 - 数据访问仅服务端 service-role；浏览器零直连；`anon` / `authenticated` 对所有 `token_*` 表零 policy。

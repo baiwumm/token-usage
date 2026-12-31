@@ -36,8 +36,11 @@ export type PublicPageMeta = {
   peakDay: { day: string; tokens: number } | null;
 };
 
+/** Page projection: the avatar lives once at the top level, not in both places. */
+export type PublicPageAccount = Omit<BadgeData, "avatarDataUri">;
+
 export type PublicPageData = {
-  account: BadgeData;
+  account: PublicPageAccount;
   meta: PublicPageMeta;
   /** Inline data: URI of the owner's avatar, or null for an initials circle. */
   avatarDataUri: string | null;

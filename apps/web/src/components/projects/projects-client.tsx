@@ -38,7 +38,6 @@ import {
   type ProjectLimit,
   type ProjectSort,
 } from "./projects-filters";
-import { ProjectDetailDialog } from "./projects-detail-dialog";
 import { ProjectProfileDialog } from "./project-profile-dialog";
 import {
   allEffects,
@@ -70,6 +69,20 @@ const ProjectsReviewPanel = dynamic(
     import("./projects-review-panel").then((mod) => mod.ProjectsReviewPanel),
   { ssr: false, loading: () => null },
 );
+
+// The detail dialog owns the Recharts import and a sizeable amount of chart
+// scaffolding. Keep it out of the list's first load; row hover/focus warms the
+// chunk before a click so the interaction still feels immediate.
+const loadProjectDetailDialog = () =>
+  import("./projects-detail-dialog").then((mod) => mod.ProjectDetailDialog);
+const ProjectDetailDialog = dynamic(loadProjectDetailDialog, {
+  ssr: false,
+  loading: () => null,
+});
+
+function preloadProjectDetailDialog(): void {
+  void loadProjectDetailDialog().catch(() => undefined);
+}
 
 type DemoModule = typeof import("./projects-showcase");
 
@@ -613,40 +626,43 @@ export function ProjectsClient() {
         styles={styles}
         view={view}
         onOpen={(project) => openDetail(keyOf(project))}
+        onOpenIntent={preloadProjectDetailDialog}
         onRetry={retry}
       />
 
-      <ProjectDetailDialog
-        caliber={caliber}
-        chartNonce={chartNonce}
-        copy={copy}
-        detail={detail.data}
-        effects={effects}
-        fadeNonce={fadeNonce}
-        hasNext={index >= 0 && index < visibleProjects.length - 1}
-        hasPrevious={index > 0}
-        locale={locale}
-        profile={
-          !demoMode && activeProject?.project_key
-            ? profiles.get(activeProject.project_key)
-            : undefined
-        }
-        project={activeProject}
-        selectedDay={selectedDay}
-        simulatedDetailError={simulatedState === "detailError"}
-        status={detail.status}
-        styles={styles}
-        onClose={requestClose}
-        onEdit={
-          !demoMode && activeProject?.project_key
-            ? () => openEdit(activeProject.project_key as string)
-            : undefined
-        }
-        onNext={() => step(1)}
-        onPrevious={() => step(-1)}
-        onRetry={retryDetail}
-        onSelectDay={setSelectedDay}
-      />
+      {activeProject ? (
+        <ProjectDetailDialog
+          caliber={caliber}
+          chartNonce={chartNonce}
+          copy={copy}
+          detail={detail.data}
+          effects={effects}
+          fadeNonce={fadeNonce}
+          hasNext={index >= 0 && index < visibleProjects.length - 1}
+          hasPrevious={index > 0}
+          locale={locale}
+          profile={
+            !demoMode && activeProject.project_key
+              ? profiles.get(activeProject.project_key)
+              : undefined
+          }
+          project={activeProject}
+          selectedDay={selectedDay}
+          simulatedDetailError={simulatedState === "detailError"}
+          status={detail.status}
+          styles={styles}
+          onClose={requestClose}
+          onEdit={
+            !demoMode && activeProject.project_key
+              ? () => openEdit(activeProject.project_key as string)
+              : undefined
+          }
+          onNext={() => step(1)}
+          onPrevious={() => step(-1)}
+          onRetry={retryDetail}
+          onSelectDay={setSelectedDay}
+        />
+      ) : null}
 
       {edit ? (
         <ProjectProfileDialog

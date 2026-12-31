@@ -49,6 +49,7 @@ interface RowProps {
   styles: Readonly<Record<string, string>>;
   sources: string[];
   onOpen: () => void;
+  onOpenIntent?: () => void;
 }
 
 const SOURCE_ICON_LIMIT = 5;
@@ -200,6 +201,7 @@ export const ProjectRow = memo(function ProjectRow({
   styles,
   sources,
   onOpen,
+  onOpenIntent,
 }: RowProps) {
   const {
     formatTokens,
@@ -235,6 +237,8 @@ export const ProjectRow = memo(function ProjectRow({
       )}
       style={effects.staggerRows ? stagger : undefined}
       variant="ghost"
+      onFocus={onOpenIntent}
+      onPointerEnter={onOpenIntent}
       onPress={onOpen}
     >
       <span className="flex w-full flex-col">
@@ -298,6 +302,7 @@ export const ProjectCardTile = memo(function ProjectCardTile({
   styles,
   sources,
   onOpen,
+  onOpenIntent,
 }: RowProps) {
   const {
     formatTokens,
@@ -333,6 +338,8 @@ export const ProjectCardTile = memo(function ProjectCardTile({
       )}
       style={effects.staggerRows ? stagger : undefined}
       variant="ghost"
+      onFocus={onOpenIntent}
+      onPointerEnter={onOpenIntent}
       onPress={onOpen}
     >
       <span className="flex w-full flex-col gap-4 p-4">

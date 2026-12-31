@@ -398,8 +398,8 @@ export async function PUT(request: NextRequest) {
         BADGES_TABLE,
         { project: null, updated_at: patch.updated_at },
         [
-          ["id", "in", fallbackBadgeIds],
           ["user_id", "eq", session.userId],
+          ["id", "in", fallbackBadgeIds],
         ],
         { returning: false },
       );

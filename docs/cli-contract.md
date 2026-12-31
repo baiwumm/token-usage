@@ -493,8 +493,10 @@ Query：`from`、`to`（ISO 瞬时，按 `hour_start ∈ [from,to)`）、`limit`
   设备 / 来源变化中止旧请求。所有 dashboard GET（含 version）默认 30 秒超时。成就槽位与
   range / device / source 无关：时区、version 与共享缓存 generation 均未变化时复用 payload，
   否则重新请求；version 变化、版本未知或手动刷新会先失效共享成就快照。payload 按
-  `user(JWT sub) + range/tz/device/source` 键缓存在 sessionStorage（上限 4 组筛选键），成就
-  snapshot 额外绑定 generation，旧 generation 的持久化条目视为 miss。
+  `user(JWT sub) + range/tz/device/source` 键缓存在 sessionStorage（上限 4 组筛选键）；缓存带
+  schema 版本，仅在写入后 15 分钟内可水合，设备时钟超前超过 5 分钟也视为未命中（内存与
+  sessionStorage 条目同规则）。成就 snapshot 额外绑定 generation，旧 generation 的持久化条目
+  视为 miss。
 
 ### 2.15 `GET /api/functions/token-usage-account-project-profiles`（设备令牌或 JWT｜CLI 面 + Dashboard 面）
 
