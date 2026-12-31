@@ -10,11 +10,9 @@ import { findPublicPageOwner } from "@/lib/badge/data";
 import { isValidBadgeToken } from "@/lib/badge/params";
 import { loadPublicPageData } from "@/lib/public-page/data";
 import { buildPublicSnapshot } from "@/lib/public-page/snapshot";
+import { withPublicEtag } from "@/lib/api/negotiation-cache";
 
 export const dynamic = "force-dynamic";
-
-const SNAPSHOT_CACHE =
-  "public, max-age=300, s-maxage=600, stale-while-revalidate=1800";
 
 function errorResponse(status: number, error: string): NextResponse {
   return NextResponse.json(
@@ -35,10 +33,11 @@ export async function GET(request: Request) {
 
     const snapshot = buildPublicSnapshot(await loadPublicPageData(owner));
 
-    return NextResponse.json(snapshot, {
-      status: 200,
-      headers: { "Cache-Control": SNAPSHOT_CACHE },
-    });
+    return withPublicEtag(
+      request,
+      NextResponse.json(snapshot, { status: 200 }),
+      "no-cache",
+    );
   } catch (error) {
     // §2.4.3: unexpected failures answer a generic envelope; details stay in
     // the server log.

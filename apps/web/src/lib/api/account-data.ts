@@ -4,6 +4,7 @@
 import type { UsageRow } from "@/lib/account/series";
 
 import { select, SupabaseError, type RestRow } from "./supabase-rest";
+import { loadDatasetGeneration } from "./dataset-generation";
 
 import { canonicalizeUsage } from "@/lib/account/usage";
 import { ensurePricingLoaded } from "@/lib/pricing";
@@ -137,6 +138,8 @@ function maxUpdatedAt(rows: RestRow[], previous: string | null): string | null {
 }
 
 type LiveSnapshot = {
+  /** Whole-dataset rewrite fence; a change forces a cold full pull. */
+  generation: number;
   /** PK → row for token_usage_hourly (append-only; upsert-merged). */
   hourlyMap: Map<string, RestRow>;
   /** PK → row for token_account_session_states. */
@@ -350,8 +353,9 @@ async function refreshLive(
   return composeUsage(live);
 }
 
-function newLiveSnapshot(): LiveSnapshot {
+function newLiveSnapshot(generation: number): LiveSnapshot {
   return {
+    generation,
     hourlyMap: new Map(),
     statesMap: new Map(),
     deviceRows: [],
@@ -402,6 +406,8 @@ const liveSnapshots = new Map<string, LiveSnapshot>();
 // drop the per-user live snapshots so a reseed never inherits rows.
 export function __resetLiveSnapshotsForTests(): void {
   liveSnapshots.clear();
+  sessionCache.clear();
+  syncRunCache.clear();
 }
 
 export async function loadAccountUsage(userId: string): Promise<AccountUsage> {
@@ -413,11 +419,12 @@ export async function loadAccountUsage(userId: string): Promise<AccountUsage> {
 
   if (usageCacheDisabled()) return loadAccountUsageUncached(userId);
 
+  const generation = await loadDatasetGeneration();
   const now = Date.now();
   let live = liveSnapshots.get(userId);
 
-  if (!live) {
-    live = newLiveSnapshot();
+  if (!live || live.generation !== generation) {
+    live = newLiveSnapshot(generation);
     liveSnapshots.set(userId, live);
   }
 
@@ -475,7 +482,7 @@ function sessionCacheDisabled(): boolean {
   return process.env.TOKEN_USAGE_SESSION_CACHE === "off";
 }
 
-export function loadSessionRows(
+export async function loadSessionRows(
   userId: string,
   fromIso: string,
   toIso: string,
@@ -503,8 +510,9 @@ export function loadSessionRows(
 
   if (sessionCacheDisabled()) return fetchRows();
 
+  const generation = await loadDatasetGeneration();
   const now = Date.now();
-  const cacheKey = `${userId}|${fromIso}|${toIso}`;
+  const cacheKey = `${userId}|g${generation}|${fromIso}|${toIso}`;
   const revision = revisionFor(userId);
   const hit = sessionCache.get(cacheKey);
 
@@ -546,7 +554,7 @@ type SyncRunCacheEntry = {
 
 const syncRunCache = new Map<string, SyncRunCacheEntry>();
 
-export function loadSyncRunRows(
+export async function loadSyncRunRows(
   userId: string,
   fromIso: string,
   toIso: string,
@@ -574,8 +582,9 @@ export function loadSyncRunRows(
 
   if (sessionCacheDisabled()) return fetchRows();
 
+  const generation = await loadDatasetGeneration();
   const now = Date.now();
-  const cacheKey = `${userId}|${fromIso}|${toIso}`;
+  const cacheKey = `${userId}|g${generation}|${fromIso}|${toIso}`;
   const revision = revisionFor(userId);
   const hit = syncRunCache.get(cacheKey);
 

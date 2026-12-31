@@ -19,6 +19,7 @@ import {
 import { assemblePublicPageData } from "./project";
 
 import { loadAccountUsage } from "@/lib/api/account-data";
+import { loadDatasetGeneration } from "@/lib/api/dataset-generation";
 import {
   dayTotalsFromHourly,
   loadBadgeAvatar,
@@ -130,11 +131,12 @@ async function buildPublicPageData(
   });
 }
 
-export function loadPublicPageData(
+export async function loadPublicPageData(
   owner: PublicPageOwner,
   now: Date = new Date(),
 ): Promise<PublicPageData> {
-  const key = publicPageCacheKey(owner.userId);
+  const generation = await loadDatasetGeneration();
+  const key = publicPageCacheKey(owner.userId, generation);
   const hit = getPublicPageCache<PublicPageData>(key);
 
   if (hit) return hit;

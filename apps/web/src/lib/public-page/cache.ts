@@ -8,8 +8,8 @@ type Entry = { expiresAt: number; promise: Promise<unknown> };
 const cache = new Map<string, Entry>();
 
 /** One payload per owner now that both sections are always on. */
-export function publicPageCacheKey(userId: string): string {
-  return `${userId}|public-page`;
+export function publicPageCacheKey(userId: string, generation: number): string {
+  return `${userId}|public-page|g${generation}`;
 }
 
 export function getPublicPageCache<T>(key: string): Promise<T> | null {

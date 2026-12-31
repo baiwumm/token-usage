@@ -18,6 +18,7 @@ import { achievementsPayloadForUser } from "@/lib/achievements/payload";
 import { advanceAchievementSeen } from "@/lib/achievements/seen";
 import { requireAppSession } from "@/lib/api/app-session";
 import { jsonResponse } from "@/lib/api/http";
+import { withPublicEtag } from "@/lib/api/negotiation-cache";
 
 const MIN_SEEN_DAY = "2000-01-01";
 const DAY_MS = 86_400_000;
@@ -34,9 +35,13 @@ export async function GET(request: NextRequest) {
 
   if ("response" in session) return session.response;
 
-  return achievementsPayloadForUser(
-    session.userId,
-    request.nextUrl.searchParams,
+  return withPublicEtag(
+    request,
+    await achievementsPayloadForUser(
+      session.userId,
+      request.nextUrl.searchParams,
+    ),
+    "no-cache",
   );
 }
 

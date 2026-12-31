@@ -11,6 +11,7 @@ import {
   loadSyncRunRows,
 } from "./account-data";
 import { loadProjectProfiles } from "./project-profiles";
+import { loadDatasetGeneration } from "./dataset-generation";
 import { select } from "./supabase-rest";
 import { sessionModelCostUsd } from "./session-cost";
 import { buildSessionsCsv, type SessionsCsvItem } from "./sessions-csv";
@@ -440,7 +441,8 @@ async function syncRuns({ url, principal }: SeriesArgs) {
  * null = nothing to version yet (the client then simply never cache-hits).
  */
 export async function dataVersionForUser(userId: string): Promise<Response> {
-  const [runRows, creditRows, deviceRows] = await Promise.all([
+  const [generation, runRows, creditRows, deviceRows] = await Promise.all([
+    loadDatasetGeneration(),
     select("token_sync_runs", {
       select: "created_at",
       filters: [
@@ -476,7 +478,12 @@ export async function dataVersionForUser(userId: string): Promise<Response> {
   // ISO-8601 UTC timestamps compare lexicographically.
   const value = candidates.sort().at(-1) ?? null;
 
-  return jsonResponse(200, { version: value });
+  // Generation 1 preserves the original ISO/null wire shape. Once a dataset is
+  // rewritten, the opaque prefix guarantees a cache miss even when no row-level
+  // timestamp changed (or the new dataset is empty).
+  return jsonResponse(200, {
+    version: generation === 1 ? value : `g${generation}|${value ?? ""}`,
+  });
 }
 
 interface SessionModelWire {

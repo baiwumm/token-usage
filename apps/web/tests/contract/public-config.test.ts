@@ -46,8 +46,26 @@ describe("GET public-config", () => {
       supabase_anon_key: "fake-publishable-key",
       dashboard_url: "http://dashboard.test",
     });
-    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("cache-control")).toBe("no-cache");
+    expect(res.headers.get("etag")).toMatch(/^"[a-f0-9]{32}"$/);
     expect(text).not.toContain("fake-secret-key");
+  });
+
+  it("revalidates an unchanged public configuration to a body-less 304", async () => {
+    const first = await publicConfigGet(
+      new Request("http://localhost/api/functions/token-usage-public-config"),
+    );
+    const etag = first.headers.get("etag");
+    const second = await publicConfigGet(
+      new Request("http://localhost/api/functions/token-usage-public-config", {
+        headers: { "If-None-Match": etag ?? "" },
+      }),
+    );
+
+    expect(second.status).toBe(304);
+    expect(second.headers.get("etag")).toBe(etag);
+    expect(second.headers.get("cache-control")).toBe("no-cache");
+    expect(await second.text()).toBe("");
   });
 
   it("reports 503 without the public configuration", async () => {

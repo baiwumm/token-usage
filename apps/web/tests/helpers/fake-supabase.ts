@@ -59,6 +59,19 @@ const now = () => new Date().toISOString();
 
 function defaultTables(): Record<string, TableDef> {
   return {
+    token_dataset_generation: {
+      rows: [
+        {
+          singleton: true,
+          generation: 1,
+          updated_at: now(),
+        },
+      ],
+      generate: [],
+      unique: [
+        { name: "token_dataset_generation_pkey", columns: ["singleton"] },
+      ],
+    },
     token_devices: {
       rows: [],
       generate: ["id", "created_at", "updated_at"],
@@ -808,6 +821,19 @@ export class FakeSupabase {
     res: ServerResponse,
   ): Promise<void> {
     const body = await this.readJsonBody(req);
+
+    if (name === "bump_token_dataset_generation") {
+      const row = this.tables.token_dataset_generation.rows[0];
+
+      if (!row)
+        return this.json(res, 500, {
+          message: "Dataset generation row missing",
+        });
+      row.generation = Number(row.generation) + 1;
+      row.updated_at = new Date().toISOString();
+
+      return this.json(res, 200, row.generation);
+    }
 
     if (name === "token_upsert_account_session_states") {
       const userId = String(body.p_user_id ?? "");

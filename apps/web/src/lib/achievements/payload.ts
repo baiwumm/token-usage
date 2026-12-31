@@ -20,6 +20,7 @@ import {
   loadSyncRunRows,
 } from "@/lib/api/account-data";
 import { jsonResponse } from "@/lib/api/http";
+import { loadDatasetGeneration } from "@/lib/api/dataset-generation";
 
 const HISTORY_START = "2000-01-01T00:00:00.000Z";
 const DAY_MS = 86_400_000;
@@ -134,11 +135,12 @@ export async function achievementsPayloadForUser(
   now: Date = new Date(),
 ): Promise<Response> {
   const tzContext = parseTzContext(searchParams);
+  const generation = await loadDatasetGeneration();
   // Key on the PARSED tz context, not the raw query string (T3.1, audit
   // 2026-12-01): junk params (`?tz=<long>&x=…`) would otherwise mint a new
   // cache key per request. Only two request inputs matter — the zone name and
   // the offset — and the zone name is capped like any user-supplied string.
-  const cacheKey = `${userId}|tz=${(tzContext.timeZone ?? "").slice(0, 64)}|off=${
+  const cacheKey = `${userId}|g${generation}|tz=${(tzContext.timeZone ?? "").slice(0, 64)}|off=${
     tzContext.offsetMinutes ?? ""
   }|${now.toISOString().slice(0, 10)}`;
   const [snapshot, seenThrough] = await Promise.all([

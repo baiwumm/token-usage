@@ -29,7 +29,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { generateDemoData } from './generate.mjs';
 
@@ -163,6 +163,23 @@ async function rest(url, secret, method, pathAndQuery, body, extraHeaders = {}) 
   }
 
   return response;
+}
+
+export async function bumpDatasetGeneration(url, secret) {
+  const response = await rest(
+    url,
+    secret,
+    'POST',
+    'rpc/bump_token_dataset_generation',
+    {},
+  );
+  const generation = await readJsonResponse(response);
+
+  if (!Number.isSafeInteger(generation) || generation < 1) {
+    throw new Error('bump_token_dataset_generation returned an invalid generation');
+  }
+
+  return generation;
 }
 
 async function auth(url, secret, method, endpoint, body) {
@@ -390,6 +407,11 @@ async function main() {
     console.log(`Wrote   : ${table} (${rows.length})`);
   }
 
+  // Fence every read-side cache only after the whole replacement is visible.
+  const generation = await bumpDatasetGeneration(url, secret);
+
+  console.log(`Cache generation : ${generation}`);
+
   console.log('');
   console.log('Seed complete.');
   console.log(`Window  : ${data.window.start} → ${data.window.end}`);
@@ -401,7 +423,12 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(`\n${error.message}`);
-  process.exitCode = 1;
-});
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+) {
+  main().catch((error) => {
+    console.error(`\n${error.message}`);
+    process.exitCode = 1;
+  });
+}
