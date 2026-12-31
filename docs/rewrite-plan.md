@@ -70,16 +70,17 @@ Supabase Postgres（token_* 表，RLS 全拒客户端角色）
 | `token_device_tokens` | 设备令牌，只存哈希 | `token_hash unique`, `user_id`, `device_id → token_devices`, `revoked_at`, `last_used_at` |
 | `token_device_codes` | CLI 配对码 | `device_code pk(64hex)`, `user_code unique(XXXX-XXXX)`, `status check in (pending/approved/used/expired)`, `user_id`, `expires_at`, `client_info`, `machine_id`, `approved_at` |
 | `token_usage_hourly` | 机器级小时桶 | 主键 `(user_id, device_id, hour_start, source, model, project_key)`；`project_key text not null default ''`（'' = 未归因，主键列不可为 NULL）；6 个 token 列非负 check；`billable_total_tokens` 可空非负；`conversations ≥ 0`；`total_cost_usd ≥ 0`（CLI 上报恒 0，成本读取时算）；`credits numeric not null default 0`（厂商积分，独立维度，永不并入 token / 成本） |
-| `token_account_session_states` | trae-cn 规范会话 | 主键 `(user_id, source, session_id)`；`total = input + cached + cache_creation + output` check |
+| `token_account_session_states` | 账户级来源规范会话（trae-cn 等） | 主键 `(user_id, source, session_id)`；`total = input + cached + cache_creation + output` check；按 `snapshot_verified_at` 严格 LWW（仅 `>` 才覆盖，同刻保留先写入行，与 CLI 本地 `upsertAccountSessionStates` 一致），写入经 RPC `token_upsert_account_session_states`，另有触发器 `token_account_session_state_lww` 兜底拦截旧快照与同刻覆盖 |
 | `token_sessions` | 设备级会话明细（Sessions 页） | `id uuid pk`, `user_id`, `device_id → token_devices`, `source`（1–100）, `session_id`（1–256）, `project_key`（可空，≤120，basename）, `started_at`, `ended_at`, 6 个 token 列（非负）+ `billable_total_tokens`（可空非负）, `credits`（非负，独立维度）, `models jsonb not null default '[]'`（`[{model, 6 个 token 列}]`，≤32）, `created_at`, `updated_at`；唯一 `(user_id, device_id, source, session_id)`；check `ended_at >= started_at`、`total_tokens = 四项之和`（reasoning 单列，不计入 total）、数组形状、`lower(source) not in ('cursor','trae-cn','freebuff')`；索引覆盖 `(user_id, ended_at desc)`、设备、来源与 `project_key` |
 | `token_allowed_emails` | 可选：自助注册白名单 | `email citext unique`, `added_by`, `created_at`；配套触发器在单独迁移文件，标注 optional |
 | `token_sync_runs` | 采集端每轮 sync 运行记录（含空跑） | `id uuid pk`, `user_id`, `device_id`, `run_id`（1–128）, `started_at`, `ended_at`, `duration_ms`（服务端派生）, `trigger`（scheduled/manual/watch/notify）, `result`（ok/partial/error）, `error_code`, `empty`（服务端派生）, `parsed_files` / `buckets_uploaded` / `tokens_ingested` / `sessions_uploaded` / `sessions_skipped`（非负）, `credits_ingested`（可选遥测，不参与对账）, `queue_bytes`, `cli_version`, `os`, `created_at`, `updated_at`；唯一 `(user_id, device_id, run_id)`（幂等，重放 duplicate:true、首写胜出）；索引 `(user_id, started_at desc)` |
 | `token_achievement_seen` | 成就已读水位 | `user_id uuid pk → auth.users on delete cascade`, `seen_through date`（≥ 2000-01-01，只前进）, `created_at`, `updated_at`；每用户单行。**只存已读日，不存成就快照** |
 | `token_public_badge_settings` | 公开徽章账户级配置：总开关、公开名、时区、仓库白名单、独立公开页 | `user_id uuid pk → auth.users on delete cascade`, `enabled bool`, `display_name`（≤30）、`timezone`（1–64）、`allowed_projects jsonb`（数组 ≤32）、`page_token text unique`（可空，CHECK `tu_page_` + 32 base64url）、`page_enabled bool not null default true`、`created_at`、`updated_at`；每用户单行。见 `docs/badge.md` §3.1–3.2 |
-| `token_public_badges` | 公开徽章令牌（一行一枚，明文）与展示默认值 | `id uuid pk`, `user_id → auth.users on delete cascade`, `token text unique`（CHECK `tu_badge_` + 32 base64url）、`label`（≤20）、`style`/`theme`/`range`（枚举 CHECK）、`project`（可空 1–120）、`revoked_at timestamptz`、`created_at`、`updated_at`；索引 `(user_id, created_at)`。见 `docs/badge.md` §3.1–3.2 |
+| `token_public_badges` | 公开徽章令牌（一行一枚，明文）与展示默认值 | `id uuid pk`, `user_id → auth.users on delete cascade`, `token text unique`（CHECK `tu_badge_` + 32 base64url）、`label`（≤20）、`style`/`theme`/`range`（枚举 CHECK）、`project`（可空 1–120）、`revoked_at timestamptz`、`created_at`、`updated_at`；索引 `(user_id, created_at)` 与部分唯一索引 `(user_id, lower(btrim(label))) where btrim(label) <> ''`（用户内名称去空白大小写不敏感判重）。见 `docs/badge.md` §3.1–3.2 |
 | `token_pricing_overrides` | 实例自有 curated 价目覆盖（公开只读端点 §2.16 的数据源） | 主键 `(section, model_key, source)`；`section` 枚举 `exact/alias/fuzzy/source_exact`，`model_key` 1–200，`source` ≤64，`value jsonb`，`note` ≤2000，`created_at` / `updated_at`；RLS 零 policy，仅 service_role 写入与读取 |
 | `token_project_repos` | 项目仓库地址的**设备级**检测结果（契约 v3，唯一写入方是 ingest 的 `projects`） | 主键 `(user_id, device_id, project_key)`；`user_id` / `device_id`（均 on delete cascade）；`project_key` 1–120；`repo_url` 可空（null = 该设备已检测不到），仅允许 `https://github.com/` 与 `https://gitee.com/` 开头且 ≤200；`created_at`、`updated_at`；读取取未吊销设备中 `updated_at` 最新的非空值 |
 | `token_project_profiles` | 项目资料（仪表盘手动设置，唯一写入方是 `/api/app/project-profiles`） | 主键 `(user_id, project_key)`；`display_name`（1–60）、`repo_url`（https、≤500）、`repo_hidden bool`（隐藏检测到的仓库）、`logo_url`、`logo_object`（≤300，必须以 `<user_id>/projects/` 开头，存于公开 `avatars` 桶）；`created_at`、`updated_at` |
+| `token_dataset_generation` | 数据集缓存代际单行围栏（demo 重置 / 重灌后使服务端读缓存与仪表盘 data-version 失效） | `singleton boolean pk default true check (singleton)`、`generation bigint not null default 1 check (generation >= 1)`、`updated_at timestamptz`；RLS 启用、对 `anon`/`authenticated` 零权限；`bump_token_dataset_generation()` security definer RPC 仅授权 `service_role`（seed 在全部删写完成后调用） |
 
 与旧结构的映射：`tokentracker_* → token_*` 一一对应，`device_machine` 折叠进
 `token_devices.machine_cluster_id`，其余列语义不变——**upsert 键与 last-wins 语义逐字保留**。
@@ -202,6 +203,14 @@ woff2 子集字体，站名改为中文时卡片回退默认词标。
 **已交付**：v1 里程碑 M0–M7（契约层、认证与设置、仪表盘、wrapped / 分享 / 服务状态、配对页与
 部署文档、上游 Dashboard 核心与外观设置、Sessions、采集端、数据迁移与切换、成就系统）、官方落地页
 `apps/landing`、桌面端 `apps/desktop`。生产实例 `app.token-usage.cc` 承载多台采集机。
+
+2026-12-31 安全、数据正确性、Web 性能、CLI/桌面端与运维发版审计整改已交付（未改下述产品待办范围）：
+登录查询规范化与 demo-login 限流、`next` 控制字符防护与跨域 / 安全响应头、头像与请求体大小上限、
+账户会话状态严格 LWW、来源采集失败安全与增量游标（TeleAgent/DuMate 等）、CSV 有界流式导出、
+demo 重灌缓存代际失效、CLI 来源规模化查询与请求面性能、徽章缓存协商（ETag/304）与公开页缓存、
+迁移只读预检 / 本地演练 / 失败恢复手册（`docs/migration-recovery.md`）、CI 部署门禁与 Landing
+部署标记验证（`docs/deploy-guide.md` §4）、桌面端滚动发布版本守卫（`docs/desktop-plan.md`）、
+CLI / 桌面端发版 tag 祖先校验（`docs/cli-release.md`），以及自托管验收脚本离线回归测试。
 
 版本号不写死：CLI 看 `packages/cli/CHANGELOG.md`，桌面端看 `apps/desktop/CHANGELOG.md`。
 

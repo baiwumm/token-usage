@@ -14,13 +14,32 @@ function isPassThrough(response: Response): boolean {
   return response.headers.get("x-middleware-next") === "1";
 }
 
+const DEMO_ENV_KEYS = [
+  "TOKEN_USAGE_DEMO",
+  "TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF",
+  "NEXT_PUBLIC_SUPABASE_URL",
+  "SUPABASE_URL",
+  "TOKEN_USAGE_DEMO_EMAIL",
+  "TOKEN_USAGE_DEMO_PASSWORD",
+  "TOKEN_USAGE_DASHBOARD_URL",
+] as const;
+
+let savedDemoEnv: Record<(typeof DEMO_ENV_KEYS)[number], string | undefined>;
+
 beforeEach(() => {
-  delete process.env.TOKEN_USAGE_DEMO;
+  savedDemoEnv = Object.fromEntries(
+    DEMO_ENV_KEYS.map((key) => [key, process.env[key]]),
+  ) as typeof savedDemoEnv;
   __resetRateLimitForTests();
 });
 
 afterEach(() => {
-  delete process.env.TOKEN_USAGE_DEMO;
+  for (const key of DEMO_ENV_KEYS) {
+    const value = savedDemoEnv[key];
+
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
   __resetRateLimitForTests();
 });
 
@@ -47,7 +66,16 @@ describe("login entry-point rate limits", () => {
   });
 
   it("limits demo-login before the route can call Supabase Auth", async () => {
+    // proxy checks demoMisconfiguration() before rateLimitResponse: supply a
+    // valid demo env so the request reaches the rate-limit gate.
     process.env.TOKEN_USAGE_DEMO = "on";
+    process.env.TOKEN_USAGE_DEMO_SUPABASE_PROJECT_REF = "ipvyswlsnnciomcfyyma";
+    process.env.NEXT_PUBLIC_SUPABASE_URL =
+      "https://ipvyswlsnnciomcfyyma.supabase.co";
+    delete process.env.SUPABASE_URL;
+    delete process.env.TOKEN_USAGE_DASHBOARD_URL;
+    process.env.TOKEN_USAGE_DEMO_EMAIL = "demo@example.invalid";
+    process.env.TOKEN_USAGE_DEMO_PASSWORD = "fake-demo-password";
 
     for (let index = 0; index < 10; index += 1) {
       const response = await proxy(

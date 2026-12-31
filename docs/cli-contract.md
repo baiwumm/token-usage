@@ -104,9 +104,14 @@
 
 ### 1.6 限流与滥用边界（部署侧）
 
-代码层**不做**速率限制：本服务部署在 serverless 平台，多实例下进程内计数器不成立。
-限流与滥用防护由**部署平台**承担（如 Vercel Firewall 的速率规则），属于部署配置而非
-本契约；公网部署应至少对 `/api/functions/*` 配置基础的 429 速率规则。
+应用层在 `proxy.ts` 对公开端点启用**进程内令牌桶限流**（`src/lib/api/rate-limit.ts`）：
+`device-flow-authorize`（`POST`）每来源 IP 桶容量 10、每分钟回填 10，超限在 handler 执行前返回
+`429 {"error":"Rate limit exceeded"}`（带 §1.1 的 CORS 头、`Retry-After`、`X-RateLimit-Remaining`
+与 `Cache-Control: no-store`）。其余公开端点（`/login`、`/api/app/demo-login`、`/api/badge*`、
+`/u/<token>`）同样受此进程内限流保护，桶参数与 `X-Forwarded-For` 信任边界见 `docs/deploy-guide.md` §6。
+
+限流计数在**单个 serverless 实例进程内**维护，多实例各自独立计数，不作为严格全局配额；完整
+反代 / WAF 限流仍属部署配置（如 Vercel Firewall 的速率规则），公网部署应叠加平台层速率规则。
 
 已评估并接受的风险：device-flow `user_code` 猜解——字母表 32 字符 × 8 位（≈1.1×10¹²
 组合）、配对码 15 分钟过期、批准需账户持有人在 `/device` 交互确认，暴力猜解在过期窗口
@@ -132,6 +137,9 @@
 }
 ```
 
+- 限流（§1.6）：同一来源 IP 桶容量 10、每分钟回填 10，超限在 handler 前返回
+  `429 {"error":"Rate limit exceeded"}`（带 CORS 头、`Retry-After`、`X-RateLimit-Remaining: 0`
+  与 `Cache-Control: no-store`）。
 - 语义与不变量：
   - `user_code` 字母表 `ABCDEFGHJKMNPQRSTUVWXYZ23456789`（**无 0/1/I/L/O**），第 4 位后插 `-`。
   - 配对码 15 分钟过期（`expires_in` 固定 `900`，轮询间隔固定 `interval: 5` 秒）。
