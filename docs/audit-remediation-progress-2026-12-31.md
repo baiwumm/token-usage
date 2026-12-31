@@ -1,0 +1,155 @@
+# 审计整改进度（临时交接文档）
+
+> **临时文档：全部整改项完成、集成后全量验收通过、审计复核确认后，必须删除本文件。**
+>
+> 创建时间：2026-12-31 01:23（Asia/Shanghai）
+> 审计基线：`main` @ `ffbe5384`
+> 当前分支：`fix/demo-cache-generation` @ `5597dcf`（代码修复提交）
+> 本文件提交前工作区干净；本文件是新增的交接记录。
+
+## 1. 验收与删除条件
+
+只有同时满足以下条件后，才删除本文件：
+
+- [ ] 第 4 节剩余整改项全部完成，或经审计人明确确认接受/降级。
+- [ ] 所有修复分支已合入 `main`，或已明确归档为不采纳。
+- [ ] 集成后的 `main` 执行 `pnpm verify` 全量通过。
+- [ ] 安全、数据正确性、Web 性能、CLI/桌面端、UI/可访问性、运维发版复核通过。
+- [ ] 审计人确认整改结果可接受。
+- [ ] 删除 `docs/audit-remediation-progress-2026-12-31.md`。
+
+本文件只用于跨设备交接，不是长期维护文档；不要把它并入正式需求或发布说明。
+
+## 2. 已完成修复分支
+
+以下分支均已完成实现、文档同步和提交前全量 `pnpm verify`，但**尚未合入 `main`**。
+
+| 分支 | 提交 | 已完成内容 |
+| --- | --- | --- |
+| `fix/achievements-auth-cache` | `d03ce81` | 成就缓存按认证会话隔离，退出/切换账号时失效，避免跨账号复用缓存。 |
+| `fix/auth-next-path` | `fb3a36e` | 严格校验登录 `next` 路径，拒绝协议相对、双斜杠、编码分隔符、反斜杠等歧义路径。 |
+| `fix/trae-snapshot-lww` | `db83b74` | Trae 快照按新鲜度 last-wins，严格拒绝旧快照覆盖新快照，并修复回退扫描。 |
+| `fix/source-scalability` | `90fcf47` | OpenCode/Codex 增量游标按文件路径隔离；徽章更新改为批量写入，消除逐条 N+1。 |
+| `fix/request-body-streaming` | `64202c7` | API 请求体在流式读取时执行 1 MiB 上限，超限返回 413，避免先完整读入再拒绝。 |
+| `fix/accessibility-regressions` | `76dbf6b` | 第三批可访问性回归：修复表单标签、弹窗标题、图标按钮名称、焦点与对比度问题。 |
+| `fix/performance-regressions` | `6fe1835` | 缓存增加容量与 TTL 边界；详情弹窗按需加载；项目明细查询与图表裁剪。 |
+| `fix/request-surface-performance` | `567635b` | 仪表盘刷新工作有界；来源部分失败可见；成就请求增加超时、重试与缓存版本。 |
+| `fix/security-headers` | `c27bd1e` | Web 响应增加 HSTS、nosniff、Referrer-Policy、frame、Permissions-Policy 基线。 |
+| `fix/demo-supabase-isolation` | `fa81bc8` | demo 启动/回调时校验 Supabase 项目身份，生产与 demo 密钥混用时 fail closed。 |
+| `fix/pin-workflow-action` | `9951077` | 定价同步 Action 从可变 tag 固定到完整 commit SHA。 |
+| `fix/source-failure-safety` | `61fd1cc` | Amp/Qwen/Warp/rollout/JSONL/SQLite 来源快照 fail closed，损坏输入不再被计为零。 |
+| `fix/avatars-upload-limit` | `cc8f354` | 头像上传在 Supabase Storage 边界强制 2 MiB 上限。 |
+| `fix/session-state-lww` | `ee96f57` | 账户会话状态增加数据库触发器与请求去重 last-wins，旧快照不能覆盖新快照。 |
+| `fix/demo-cache-generation` | `5597dcf` | demo 重灌后通过单行 dataset generation 使认证读取、成就、公开页与 badge 缓存代际失效，并为可缓存响应补强 ETag。 |
+
+### 分支关系
+
+- 除 `fix/session-state-lww` 外，上表分支均从 `main` @ `ffbe5384` 独立分出。
+- `fix/session-state-lww` 包含 `fix/avatars-upload-limit` 的提交 `cc8f354`，不要重复合入头像修复。
+- `fix/demo-cache-generation` 从 `main` @ `ffbe5384` 独立分出；`main` 仍停在 `ffbe5384`。
+
+## 3. 当前验收记录
+
+`fix/session-state-lww` @ `ee96f57` 已执行全量 `pnpm verify` 并通过：
+
+- Web：75 个测试文件，853 个测试通过。
+- CLI：611 个测试，610 通过、1 跳过。
+- Landing：18 个测试通过。
+- monitor-ui：25 个测试文件，203 个测试通过。
+- Desktop：3 个测试文件，7 个测试通过。
+
+仅有既存的 Vite 大 chunk 警告，无新增失败。`fix/source-failure-safety` 的独立全量验证中 CLI 为 625 通过、1 跳过；Web/landing/monitor-ui/desktop 同样通过。
+
+`fix/demo-cache-generation` @ `5597dcf` 已执行全量 `pnpm verify` 并通过：
+
+- demo 脚本：2 个 generation RPC 回归测试通过。
+- Web：75 个测试文件，856 个测试通过。
+- CLI：611 个测试，610 通过、1 跳过。
+- Landing：18 个测试通过。
+- monitor-ui：25 个测试文件，203 个测试通过。
+- Desktop：3 个测试文件，7 个测试通过。
+
+迁移 `supabase/migrations/20261203000000_token_dataset_generation.sql` 尚未应用到任何环境；部署或下次重灌前必须先应用。脚本测试均使用 mocked fetch，不触达真实 Supabase。2026-12-31 本地验证期间，在补齐 seed 导入守卫前曾误触发一次 demo 重灌，并在 generation RPC 处中止；未触碰生产库，随后补齐守卫并重跑全部测试通过。
+
+## 4. 剩余整改项
+
+### P1：数据与演示实例
+
+本项已完成，见第 2–3 节。
+
+### P2：性能与安全
+
+2. **CSV 导出有界流式输出**
+   - 问题：`/api/app/usage-export` 与账户 sessions CSV 仍可能把全量结果拼成一个大响应。
+   - 方案：先取得精确数量与元数据，再分块编码 UTF-8 并通过 pull-based `ReadableStream` 输出；保留原契约与 CSV 公式注入防护。
+   - 验收：结果集增大时额外响应内存不随数据量线性增长；表头、行数、BOM、空态与公式转义回归通过。
+
+3. **TeleAgent / DuMate 复用增量 OpenCode 游标**
+   - 问题：`packages/cli/src/lib/teleagent.js`、`packages/cli/src/lib/dumate.js` 仍读取全量历史。
+   - 方案：复用 `readOpencodeDbMessagesIncremental`，按数据库文件维护游标；只有解析成功后才推进；DuMate 保持 newest-copy Map 与 `sourceUpdatedAt` 语义。
+   - 验收：第二次同步不重扫全量；新增/修改/损坏记录、重复 `sourceUpdatedAt` 与多来源合并测试通过。
+
+4. **登录与 demo-login 限流**
+   - 问题：带查询参数的 `/login?next=` 仍可能产生有限次sign-in放大链；`/api/app/demo-login` 缺少应用层限流。
+   - 方案：收敛登录参数组合，为 demo-login 增加明确的限流策略与测试；确认代理头信任边界。
+   - 验收：异常高频请求被限制；正常登录与演示登录不受影响；限流响应契约稳定。
+
+### 发布与运维（HIGH / MEDIUM）
+
+5. **Web 生产部署 CI 门禁**
+   - 当前 CI 与 Vercel 部署没有强制检查依赖，owner 直推可绕过 ruleset。
+   - 验收：红色 `main` SHA 不能创建生产部署，或部署明确等待 CI 通过。
+
+6. **Landing 部署验证与触发路径**
+   - `.github/workflows/deploy-landing.yml` 只镜像 `landing-release`，未验证 EdgeOne 构建结果；触发路径遗漏根 `pnpm-lock.yaml`、`pnpm-workspace.yaml`、`package.json`。
+   - 验收：构建失败不能镜像；lockfile/工作区/根脚本变更会触发；EdgeOne 部署失败可见。
+
+7. **桌面端滚动安装包防止旧版本覆盖**
+   - `release-desktop-latest.yml` 缺少 semver 守卫，旧版本发布可能覆盖 rolling installer/updater manifest。
+   - 验收：非更新版本不能覆盖 `latest` 工件；已有最新版本不被降级。
+
+8. **CLI / 桌面端发版祖先校验**
+   - 发版 tag 可指向陈旧 `main` 祖先，文档中“拒绝旧祖先”的描述与实现不一致。
+   - 验收：发版前验证 tag 对应提交的祖先关系与文档一致；失败时终止发布。
+
+9. **迁移前置检查与备份/恢复手册**
+   - 补充迁移前约束查询、备份、scratch restore 演练和部分失败恢复步骤，覆盖 demo 与生产。
+   - 验收：按手册可在副本库完成一次失败迁移与恢复演练。
+
+10. **自托管校验脚本测试**
+    - `scripts/` 当前被 `pnpm verify` 排除，跨设备对账工具缺少自动化覆盖。
+    - 验收：纯函数与 mocked API 测试进入 `pnpm verify`；真实写入测试仍只由操作者手动执行。
+
+11. **文档同步**
+    - 清理已失效的文档引用，将本清单中的整改结果回写 `docs/rewrite-plan.md` §7 或对应专题文档。
+    - 验收：文档描述与最终实现、迁移数量、发版流程一致。
+
+### 集成与收尾
+
+12. **合并独立修复分支**
+    - 逐项 cherry-pick/rebase，优先处理重叠文件，见第 5 节。
+    - 每合并一批执行相关测试，最终在集成后的 `main` 执行全量 `pnpm verify`。
+
+13. **最终复核与交付**
+    - 按安全、数据正确性、性能、CLI/桌面端、UI/可访问性、运维发版六条线复核。
+    - 确认无回归后，再删除本临时文档。
+
+## 5. 合并注意事项
+
+- `fix/achievements-auth-cache` 与 `fix/request-surface-performance` 都修改成就缓存：应合并“认证隔离 + generation/retry + 容量边界”，不要机械覆盖。
+- `fix/source-scalability` 与 `fix/source-failure-safety` 都修改 CLI 来源采集：应同时保留“增量游标”和“损坏输入 fail closed”语义。
+- `fix/performance-regressions` 与 `fix/request-surface-performance` 都修改仪表盘/项目 UI：注意缓存版本、刷新边界和部分失败展示不要互相回退。
+- `fix/demo-supabase-isolation` 与后续 demo 缓存代际整改会同时触碰 demo 启动、代理与种子流程：先完成身份隔离，再叠加缓存代际。
+- `fix/demo-cache-generation` 与 `fix/demo-supabase-isolation` 都新增了 `test:scripts` 接线和 `seed.mjs` 导入守卫；集成时保留一份实现，并确保两个分支的 demo 脚本测试都进入 `pnpm verify`。
+- `fix/session-state-lww` 已包含 `fix/avatars-upload-limit`，合并时避免重复应用 `cc8f354`。
+- 所有分支提交前均按 `ai-commit-trailer` 规范检查；合并提交如由 AI 参与，继续使用本会话规范身份。
+
+## 6. 已知非阻塞项
+
+- 桌面端 updater 的本地降级行为尚未验证，需要真实安装包环境确认。
+- GitHub ruleset、Vercel、EdgeOne 控制台设置未通过只读代码审计确认，需在部署平台复核。
+- 以下属于既有产品 backlog，不是本次审计整改阻塞项：队列按月分片、keyset 分页/预聚合、curated 价目补全、Cursor 真实成本、`deep_thinker` 成就阈值复议。
+
+---
+
+**再次提醒：全部整改完成、集成验收通过、审计复核确认后，删除本文件。**
