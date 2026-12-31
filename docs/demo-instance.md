@@ -7,7 +7,7 @@
 （官方域名决策 #19）。不同 Supabase 项目、不同 Vercel 项目、不同域名，代码同源。
 下列任何一步都**不要**复用生产环境的 key。
 
-## 0. 已部署实例（2026-11-16）
+## 0. 已部署实例
 
 | 项 | 值 |
 | --- | --- |
@@ -59,7 +59,7 @@ drop policy if exists "user delete own avatar" on storage.objects;
 ```
 
    公共读策略（`public read avatars`）保留；**生产库不得执行**——生产头像上传依赖这三条。
-   当前实例已于 2026-11-17 补执行，实测：持有演示会话上传被 RLS 拒绝
+   当前实例已执行，实测：持有演示会话上传被 RLS 拒绝
    （`new row violates row-level security policy`）。
 
 **完成条件**：Table Editor 里有 13 张核心 `token_*` 表（加上可选的

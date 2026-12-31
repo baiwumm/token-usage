@@ -82,9 +82,6 @@ Supabase Postgres（token_* 表，RLS 全拒客户端角色）
 | `token_project_profiles` | 项目资料（仪表盘手动设置，唯一写入方是 `/api/app/project-profiles`） | 主键 `(user_id, project_key)`；`display_name`（1–60）、`repo_url`（https、≤500）、`repo_hidden bool`（隐藏检测到的仓库）、`logo_url`、`logo_object`（≤300，必须以 `<user_id>/projects/` 开头，存于公开 `avatars` 桶）；`created_at`、`updated_at` |
 | `token_dataset_generation` | 数据集缓存代际单行围栏（demo 重置 / 重灌后使服务端读缓存与仪表盘 data-version 失效） | `singleton boolean pk default true check (singleton)`、`generation bigint not null default 1 check (generation >= 1)`、`updated_at timestamptz`；RLS 启用、对 `anon`/`authenticated` 零权限；`bump_token_dataset_generation()` security definer RPC 仅授权 `service_role`（seed 在全部删写完成后调用） |
 
-与旧结构的映射：`tokentracker_* → token_*` 一一对应，`device_machine` 折叠进
-`token_devices.machine_cluster_id`，其余列语义不变——**upsert 键与 last-wins 语义逐字保留**。
-
 成就与段位不建表：由 `token_usage_hourly` / `token_account_session_states` / `token_sessions` /
 `token_sync_runs` / `token_devices` 读时计算，仅 `token_achievement_seen` 存已读水位。
 
@@ -137,11 +134,11 @@ command。迁移文件 `supabase/migrations/20261025000000_token_sessions.sql`�
 zstd 用 Node 内置）。
 
 **`apps/landing`**：web 依赖集的子集镜像 + `/docs` 文档区的 fumadocs 三件套
-（`fumadocs-core` / `fumadocs-ui` / `fumadocs-mdx`，2026-11-16 操作者批准）；不引
+（`fumadocs-core` / `fumadocs-ui` / `fumadocs-mdx`）；不引
 `next-themes`（暗色写死，fumadocs RootProvider forcedTheme）、`motion`
 （动效全 CSS）、`recharts`（趋势为手绘 SVG）。
 
-**`packages/monitor-ui`**（2026-11-30 起承载监控 UI 源码）：web 子集（`react` / `react-dom` /
+**`packages/monitor-ui`**（承载监控 UI 源码）：web 子集（`react` / `react-dom` /
 `@heroui/react` / `@gravity-ui/icons` / `recharts` / `@number-flow/react`），**零 Tauri 依赖**——
 桥接一律走注入的 ViewerTransport（`docs/local-viewer-plan.md` §1）；devDeps 为 lint/tsc/vitest
 工具链。
@@ -177,7 +174,7 @@ secret key 无前缀、绝不进浏览器包。
 
 契约冻结：public-config 响应字段名 `supabase_anon_key` 不变（CLI 面冻结），其值取 publishable key。
 
-**SEO 与社交卡**（2026-11-15）：`apps/web/src/app/opengraph-image.tsx` 请求时渲染 1200×630
+**SEO 与社交卡**：`apps/web/src/app/opengraph-image.tsx` 请求时渲染 1200×630
 社交卡（OG + Twitter `summary_large_image`），词标取 `TOKEN_USAGE_SITE_NAME`、域名取
 `TOKEN_USAGE_DASHBOARD_URL`；`src/lib/seo.ts` 显式声明 `og:image` / `twitter:image` 指向同一路由
 （页面级 `generateMetadata` 的 `openGraph` 会整块替换父段、把文件约定注入的图丢掉）。
@@ -204,13 +201,8 @@ woff2 子集字体，站名改为中文时卡片回退默认词标。
 部署文档、上游 Dashboard 核心与外观设置、Sessions、采集端、数据迁移与切换、成就系统）、官方落地页
 `apps/landing`、桌面端 `apps/desktop`。生产实例 `app.token-usage.cc` 承载多台采集机。
 
-2026-12-31 安全、数据正确性、Web 性能、CLI/桌面端与运维发版审计整改已交付（未改下述产品待办范围）：
-登录查询规范化与 demo-login 限流、`next` 控制字符防护与跨域 / 安全响应头、头像与请求体大小上限、
-账户会话状态严格 LWW、来源采集失败安全与增量游标（TeleAgent/DuMate 等）、CSV 有界流式导出、
-demo 重灌缓存代际失效、CLI 来源规模化查询与请求面性能、徽章缓存协商（ETag/304）与公开页缓存、
-迁移只读预检 / 本地演练 / 失败恢复手册（`docs/migration-recovery.md`）、CI 部署门禁与 Landing
-部署标记验证（`docs/deploy-guide.md` §4）、桌面端滚动发布版本守卫（`docs/desktop-plan.md`）、
-CLI / 桌面端发版 tag 祖先校验（`docs/cli-release.md`），以及自托管验收脚本离线回归测试。
+安全、数据正确性、Web 性能、CLI/桌面端与运维发版整改已交付并合入 `main`；各专题细节见
+`docs/migration-recovery.md`、`docs/deploy-guide.md` §4、`docs/desktop-plan.md`、`docs/cli-release.md`。
 
 版本号不写死：CLI 看 `packages/cli/CHANGELOG.md`，桌面端看 `apps/desktop/CHANGELOG.md`。
 

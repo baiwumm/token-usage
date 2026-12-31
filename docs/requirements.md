@@ -54,8 +54,8 @@ CLI API 外，所有页面未登录一律重定向到登录页，重定向须保
 - **上游不移植的功能**：Limits（provider 配额）、Skills（本地技能市场）、Cloud / Leaderboard /
   Pet / Widgets / IP check——它们依赖云端、桌面端或本地 CLI 文件，自托管 Web 没有独立数据源。
 - **桌面端**只做本机采集视角监控与 CLI 操作台（`apps/desktop`），不复制 web 仪表盘，不做账号成就；
-  成本按 web 同款读时定价引擎计算并展示（含远端 pricing overlay）。macOS / Linux 桌面版推迟不立项
-  （2026-11-30），本机数据查看由 CLI `tokenusage start` 本地查看器覆盖（`docs/local-viewer-plan.md`）。
+  成本按 web 同款读时定价引擎计算并展示（含远端 pricing overlay）。macOS / Linux 桌面版推迟不立项，
+  本机数据查看由 CLI `tokenusage start` 本地查看器覆盖（`docs/local-viewer-plan.md`）。
 - **本地查看器**是有意的前台进程：不做托盘常驻、开机自启、后台通知与应用内更新器（均为桌面端
   职责）；仅绑回环、无账号体系与远程访问；不做 daemon。
 - 讨论中出现的新想法一律记入 backlog，不进当前范围。

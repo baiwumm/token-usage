@@ -152,7 +152,7 @@ CSV / PNG 导出与页内链接在前端自足（Blob 下载 / `window.open`）�
   `pnpm build:viewer`。
 - 版本：本地查看器已随 `tokenusage-cli@0.9.1` 发布；desktop 不因共享源码迁移单独发版，
   随下个功能版带出。
-- 包体积（实测 2026-11-30，含 Maple Mono CN 字体后）：vendor 4 文件、落盘
+- 包体积（含 Maple Mono CN 字体）：vendor 4 文件、落盘
   4.0 MiB（woff2 1.7 MiB）；JS gzip ≈ 462 KiB + CSS gzip ≈ 47 KiB，tarball
   增量 ~2 MB。首帧主题引导脚本与 body 主题类在 `monitor-ui/index.html`
   （镜像桌面端同款，含同 storage key），`viewer.css` 以 `@source` 显式

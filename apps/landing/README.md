@@ -81,7 +81,7 @@ CLI 的 npm 安装命令，桌面端仅 Windows 有安装包（`docs/desktop-pla
 
 ## 文档区（`/docs`，fumadocs）
 
-2026-11-16 立项：文档站**不用 `docs.` 子域**，直接挂在本站 `/docs` 路径
+文档站**不用 `docs.` 子域**，直接挂在本站 `/docs` 路径
 （`docs/rewrite-plan.md` §7）。技术栈 fumadocs（`fumadocs-core` / `fumadocs-ui` /
 `fumadocs-mdx`），静态导出链路同 better-admin/apps/website。
 
@@ -221,7 +221,7 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
 - **缓存头**：`/_next/static/*` 一年 `immutable`（文件名带内容哈希，安全）；其余资源与
   HTML 不设长缓存，重新部署即时生效。`/api/search` 是静态导出的无扩展名 JSON 文件，
   `edgeone.json` 对它显式固定 `Content-Type: application/json; charset=utf-8` 与
-  `max-age=0, must-revalidate`。**2026-12-05 实测生效**：线上响应
+  `max-age=0, must-revalidate`。**实测生效**：线上响应
   `Content-Type: application/json; charset=utf-8`。之前“平台不改写回源 Content-Type”的
   结论是错的，那次测量落在冻结的旧产物上（配置从未上线，见下文 Node 版本事故）。
   `headers` / `redirects` 的 `source` 是 URL 路径通配符（`*` 不是文件 glob）；
@@ -238,7 +238,7 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
 
 ### 构建运行时 Node 版本
 
-平台「项目设置 · Node.js 版本」的可选项（2026-12-04 实拍）：`24.18.0` / `24.11.0` /
+平台「项目设置 · Node.js 版本」的可选项：`24.18.0` / `24.11.0` /
 `24.5.0` / `22.21.1` / `22.17.1` / `22.11.0` / `20.18.0` / `18.20.4` / `16.20.2` /
 `14.21.3`。`edgeone.json` 的 `nodeVersion` 必须**落在这一列表里**，写列表外的版本会让
 构建在切换阶段直接失败（`Switching error: Failed to switch to Node.js X`），根本走不到
