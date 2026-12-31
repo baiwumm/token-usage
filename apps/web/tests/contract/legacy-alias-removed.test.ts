@@ -15,6 +15,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { FakeSupabase } from "../helpers/fake-supabase";
+import { listenOnFetchSafePort } from "../helpers/http-port";
 
 import { TOKEN_A, initContractEnv, seedScenario } from "./helpers";
 
@@ -24,19 +25,15 @@ let port = 0;
 
 const webRoot = path.resolve(__dirname, "../..");
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
+async function freePort(): Promise<number> {
+  const server = net.createServer();
 
-    server.unref();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      const port = typeof address === "object" && address ? address.port : 0;
+  server.unref();
+  const chosen = await listenOnFetchSafePort(server);
 
-      server.close(() => resolve(port));
-    });
-  });
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+
+  return chosen;
 }
 
 async function killChild(): Promise<void> {

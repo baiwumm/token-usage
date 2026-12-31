@@ -14,6 +14,8 @@ import {
 } from "node:http";
 import { createHash, randomUUID } from "node:crypto";
 
+import { listenOnFetchSafePort } from "./http-port";
+
 export type Row = Record<string, unknown>;
 
 /** Forced /auth/v1/user rejection, so tests can cover 400-style verdicts. */
@@ -277,19 +279,21 @@ export class FakeSupabase {
   }
 
   async listen(): Promise<string> {
-    this.server = createServer((req, res) => {
+    const server = createServer((req, res) => {
       void this.handle(req, res).catch((error) => {
         res.statusCode = 500;
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify({ message: String(error) }));
       });
     });
-    await new Promise<void>((resolve) =>
-      this.server!.listen(0, "127.0.0.1", resolve),
-    );
-    const address = this.server.address();
 
-    this.port = typeof address === "object" && address ? address.port : 0;
+    this.server = server;
+    try {
+      this.port = await listenOnFetchSafePort(server);
+    } catch (error) {
+      this.server = null;
+      throw error;
+    }
 
     return `http://127.0.0.1:${this.port}`;
   }
@@ -299,8 +303,11 @@ export class FakeSupabase {
   }
 
   async close(): Promise<void> {
-    await new Promise<void>((resolve) => this.server!.close(() => resolve()));
+    if (!this.server) return;
+    const server = this.server;
+
     this.server = null;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
   table(name: string): Row[] {
