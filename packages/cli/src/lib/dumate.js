@@ -2,7 +2,11 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { expandHome } = require("./scan-roots");
-const { readOpencodeDbMessages, parseOpencodeDbIncremental, normalizeOpencodeTokens } = require("./rollout");
+const {
+  readOpencodeDbMessagesIncremental,
+  parseOpencodeDbIncremental,
+  normalizeOpencodeTokens,
+} = require("./rollout");
 
 function resolveDumateDbPaths({ home = os.homedir(), env = process.env, platform = process.platform } = {}) {
   const override = expandHome(env.TOKENUSAGE_DUMATE_HOME, home);
@@ -29,22 +33,42 @@ function resolveDumateDbPaths({ home = os.homedir(), env = process.env, platform
   });
 }
 
-async function parseDumateIncremental({ dbPaths, ...options }) {
+function isDumateNativeMessage(message) {
+  const provider = message.data?.providerID || message.data?.model?.providerID;
+  return String(provider || "").toLowerCase() === "qianfanpersonalquota";
+}
+
+function readDumateDbMessagesIncremental(dbPath, previousCursor = null, sqliteOptions = {}) {
+  const result = readOpencodeDbMessagesIncremental(dbPath, previousCursor, sqliteOptions, {
+    propagateReadFailure: true,
+    includeZeroMessage: isDumateNativeMessage,
+  });
+  return {
+    messages: (result?.messages || []).filter(isDumateNativeMessage),
+    cursor: result?.cursor || null,
+  };
+}
+
+async function parseDumateIncremental({ dbPaths = [], ...options }) {
   // Reinstalls can copy the same sessions into a new install-id directory.
   // Share a message cursor across installations and choose the newest copy
   // before parsing, so stale copies cannot roll back a completed turn.
   const messages = new Map();
-  const includeZeroMessage = (message) => {
-    const provider = message.data?.providerID || message.data?.model?.providerID;
-    return String(provider || "").toLowerCase() === "qianfanpersonalquota";
-  };
+  const cursorState = options.cursors && typeof options.cursors === "object" ? options.cursors : {};
+  const previousState = cursorState.dumate && typeof cursorState.dumate === "object"
+    ? cursorState.dumate
+    : {};
+  const dbCursors = previousState.dbCursors && typeof previousState.dbCursors === "object"
+    ? { ...previousState.dbCursors }
+    : {};
+  const reads = new Map();
   for (const dbPath of dbPaths) {
-    for (const message of readOpencodeDbMessages(dbPath, {}, { propagateReadFailure: true, includeZeroMessage })) {
+    const read = readDumateDbMessagesIncremental(dbPath, dbCursors[dbPath]);
+    reads.set(dbPath, read);
+    for (const message of read.messages) {
       // DuMate 1.0.83 bundles OpenCode's import command without an import
       // marker. Its own runtime uses QianfanPersonalQuota; other providers
       // can be imported history already counted under Claude or OpenCode.
-      const provider = message.data?.providerID || message.data?.model?.providerID;
-      if (String(provider || "").toLowerCase() !== "qianfanpersonalquota") continue;
       const id = message.data?.id || message.id;
       const session = message.data?.sessionID || message.sessionID || "";
       if (!id) continue;
@@ -89,7 +113,16 @@ async function parseDumateIncremental({ dbPaths, ...options }) {
     result.eventsAggregated += parsed.eventsAggregated || 0;
     result.bucketsQueued += parsed.bucketsQueued || 0;
   }
+  for (const [dbPath, read] of reads) {
+    if (read.cursor) dbCursors[dbPath] = read.cursor;
+  }
+  if (cursorState.dumate && typeof cursorState.dumate === "object") {
+    cursorState.dumate.dbCursors = dbCursors;
+  } else {
+    cursorState.dumate = { ...previousState, dbCursors };
+  }
+  options.cursors = cursorState;
   return result;
 }
 
-module.exports = { resolveDumateDbPaths, parseDumateIncremental };
+module.exports = { resolveDumateDbPaths, readDumateDbMessagesIncremental, parseDumateIncremental };

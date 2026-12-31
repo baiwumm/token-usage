@@ -5,7 +5,10 @@ const fssync = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const { readOpencodeDbMessages, parseOpencodeDbIncremental } = require("./rollout");
+const {
+  readOpencodeDbMessagesIncremental,
+  parseOpencodeDbIncremental,
+} = require("./rollout");
 const { readSqliteJsonRows } = require("./sqlite-reader");
 
 // ── TeleAgent (中国电信 TeleAgent 桌面端) ─────────────────────────────────
@@ -314,18 +317,22 @@ function normalizeTeleAgentDbTokens(tokens) {
  * the shared OpenCode kernel consumes: `{ id, sessionID, timeUpdated, data }`.
  * v1 `message.data.path.cwd` is often empty, so a missing cwd is filled from
  * `session.directory`. Read failures propagate; a missing DB or missing tables
- * is a normal miss and yields an empty list.
+ * is a normal miss and yields an empty message list with no cursor.
  */
-function readTeleAgentDbMessages(dbPath, sqliteOptions = {}) {
-  if (!dbPath || !fssync.existsSync(dbPath)) return [];
+function readTeleAgentDbMessagesIncremental(dbPath, previousCursor = null, sqliteOptions = {}) {
+  if (!dbPath || !fssync.existsSync(dbPath)) return { messages: [], cursor: null };
   const readOptions = {
     label: "TeleAgent",
     maxBuffer: 50 * 1024 * 1024,
     timeout: 30_000,
     ...sqliteOptions,
   };
-  const messages = readOpencodeDbMessages(dbPath, readOptions, { propagateReadFailure: true });
-  if (!Array.isArray(messages) || messages.length === 0) return [];
+  const result = readOpencodeDbMessagesIncremental(dbPath, previousCursor, readOptions, {
+    propagateReadFailure: true,
+  });
+  const messages = Array.isArray(result?.messages) ? result.messages : [];
+  const cursor = result?.cursor || null;
+  if (messages.length === 0) return { messages: [], cursor };
 
   const sessionDirs = new Map();
   try {
@@ -338,22 +345,29 @@ function readTeleAgentDbMessages(dbPath, sqliteOptions = {}) {
     // A DB without a `session` table still yields usage, just unattributed.
   }
 
-  return messages.map((message) => {
-    const data = message?.data && typeof message.data === "object" ? message.data : null;
-    if (!data) return message;
-    const next = { ...data, tokens: normalizeTeleAgentDbTokens(data.tokens) };
-    const cwd = nonEmptyString(next.path?.cwd);
-    if (cwd) {
-      next.path = { ...(next.path && typeof next.path === "object" ? next.path : {}), cwd };
-    } else {
-      const sessionId = nonEmptyString(message?.sessionID || next.sessionID || next.session_id);
-      const directory = sessionId ? sessionDirs.get(sessionId) : "";
-      if (directory) {
-        next.path = { ...(next.path && typeof next.path === "object" ? next.path : {}), cwd: directory };
+  return {
+    cursor,
+    messages: messages.map((message) => {
+      const data = message?.data && typeof message.data === "object" ? message.data : null;
+      if (!data) return message;
+      const next = { ...data, tokens: normalizeTeleAgentDbTokens(data.tokens) };
+      const cwd = nonEmptyString(next.path?.cwd);
+      if (cwd) {
+        next.path = { ...(next.path && typeof next.path === "object" ? next.path : {}), cwd };
+      } else {
+        const sessionId = nonEmptyString(message?.sessionID || next.sessionID || next.session_id);
+        const directory = sessionId ? sessionDirs.get(sessionId) : "";
+        if (directory) {
+          next.path = { ...(next.path && typeof next.path === "object" ? next.path : {}), cwd: directory };
+        }
       }
-    }
-    return { ...message, data: next };
-  });
+      return { ...message, data: next };
+    }),
+  };
+}
+
+function readTeleAgentDbMessages(dbPath, sqliteOptions = {}) {
+  return readTeleAgentDbMessagesIncremental(dbPath, null, sqliteOptions).messages;
 }
 
 function sha1Hex(value) {
@@ -538,6 +552,10 @@ async function parseTeleAgentIncremental({
     cursorState.teleagent && typeof cursorState.teleagent === "object" ? cursorState.teleagent : {};
   const fileCursors =
     previousState.files && typeof previousState.files === "object" ? { ...previousState.files } : {};
+  const dbCursors =
+    previousState.dbCursors && typeof previousState.dbCursors === "object"
+      ? { ...previousState.dbCursors }
+      : {};
   const seenHashes = new Set(
     Array.isArray(previousState.seenHashes) ? previousState.seenHashes : [],
   );
@@ -555,6 +573,7 @@ async function parseTeleAgentIncremental({
         ? cursorState.teleagent
         : {}),
       files: fileCursors,
+      dbCursors,
       seenHashes: [...seenHashes],
       lastModels: Object.fromEntries(lastModels),
     };
@@ -582,6 +601,10 @@ async function parseTeleAgentIncremental({
   for (const entry of discoveredDbs) {
     const dbPath = typeof entry === "string" ? entry : entry?.filePath;
     if (dbPath) dbTargets.push(dbPath);
+  }
+
+  for (const known of Object.keys(dbCursors)) {
+    if (!fssync.existsSync(known)) delete dbCursors[known];
   }
 
   if (targets.length === 0 && dbTargets.length === 0) {
@@ -684,11 +707,11 @@ async function parseTeleAgentIncremental({
     }
     if (!stat.isFile()) continue;
 
-    const dbMessages = readTeleAgentDbMessages(dbPath);
-    if (dbMessages.length > 0) {
+    const dbRead = readTeleAgentDbMessagesIncremental(dbPath, dbCursors[dbPath]);
+    if (dbRead.messages.length > 0) {
       const result = await parseOpencodeDbIncremental({
         ...rest,
-        dbMessages,
+        dbMessages: dbRead.messages,
         dbPath,
         cursors: cursorState,
         queuePath,
@@ -699,6 +722,7 @@ async function parseTeleAgentIncremental({
       totals.eventsAggregated += result.eventsAggregated || 0;
       totals.bucketsQueued += result.bucketsQueued || 0;
     }
+    if (dbRead.cursor) dbCursors[dbPath] = dbRead.cursor;
     persistState();
 
     if (typeof onProgress === "function") {
@@ -724,6 +748,7 @@ module.exports = {
   parseCostLine,
   normalizeTeleAgentDbTokens,
   readTeleAgentDbMessages,
+  readTeleAgentDbMessagesIncremental,
   collectTeleAgentEntries,
   parseTeleAgentIncremental,
 };

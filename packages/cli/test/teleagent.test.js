@@ -14,6 +14,7 @@ const {
   parseCostLine,
   normalizeTeleAgentDbTokens,
   readTeleAgentDbMessages,
+  readTeleAgentDbMessagesIncremental,
   collectTeleAgentEntries,
   parseTeleAgentIncremental,
 } = require("../src/lib/teleagent");
@@ -622,6 +623,73 @@ test("readTeleAgentDbMessages splits counters, restores session directory and sk
   });
 });
 
+test("readTeleAgentDbMessagesIncremental resumes from its database watermark", { skip: !DatabaseSync }, async () => {
+  await withTempDir(async (dir) => {
+    const dbPath = path.join(dir, "teleagent.db");
+    const db = new DatabaseSync(dbPath);
+    db.exec(DB_SCHEMA);
+    db.prepare(DB_INSERT_SESSION).run("ses-1", "E:\\projects\\vibe-kit");
+    const insert = db.prepare(DB_INSERT_MESSAGE);
+    const created = new Date(2026, 11, 28, 9, 0, 0, 0).getTime();
+    for (let index = 1; index <= 3; index += 1) {
+      const timestamp = created + index * 1000;
+      insert.run(
+        `msg-${index}`,
+        "ses-1",
+        timestamp,
+        timestamp,
+        teleAgentDbMessage({
+          modelID: "deepseek-v4.1-flash-1214-53zmyk",
+          providerID: "NewApi",
+          created: timestamp,
+          completed: timestamp,
+          tokens: { total: index * 100, input: index * 80, output: index * 20, reasoning: 0, cache: { read: 0, write: 0 } },
+        }),
+      );
+    }
+    db.close();
+
+    const first = readTeleAgentDbMessagesIncremental(dbPath);
+    assert.deepEqual(first.messages.map((message) => message.id), ["msg-1", "msg-2", "msg-3"]);
+    assert.equal(first.cursor.v1.maxRowId, 3);
+
+    // The shared reader deliberately re-reads the boundary timestamp so an
+    // in-place update at the watermark cannot fall through a strict `>`.
+    const resumed = readTeleAgentDbMessagesIncremental(dbPath, first.cursor);
+    assert.deepEqual(resumed.messages.map((message) => message.id), ["msg-3"]);
+
+    const changed = new DatabaseSync(dbPath);
+    const changedAt = created + 10_000;
+    changed.prepare("UPDATE message SET time_updated = ?, data = ? WHERE id = 'msg-1'").run(
+      changedAt,
+      teleAgentDbMessage({
+        modelID: "deepseek-v4.1-flash-1214-53zmyk",
+        providerID: "NewApi",
+        created,
+        completed: changedAt,
+        tokens: { total: 999, input: 799, output: 200, reasoning: 0, cache: { read: 0, write: 0 } },
+      }),
+    );
+    changed.close();
+    const afterUpdate = readTeleAgentDbMessagesIncremental(dbPath, resumed.cursor);
+    assert.deepEqual(afterUpdate.messages.map((message) => message.id), ["msg-1", "msg-3"]);
+    assert.equal(afterUpdate.messages[0].data.tokens.total, 999);
+
+    const otherPath = path.join(dir, "replacement.db");
+    fs.copyFileSync(dbPath, otherPath);
+    const replaced = readTeleAgentDbMessagesIncremental(otherPath, afterUpdate.cursor);
+    assert.deepEqual(replaced.messages.map((message) => message.id), ["msg-1", "msg-2", "msg-3"]);
+  });
+});
+
+test("readTeleAgentDbMessagesIncremental fails closed on a damaged database", { skip: !DatabaseSync }, async () => {
+  await withTempDir(async (dir) => {
+    const dbPath = path.join(dir, "teleagent.db");
+    fs.writeFileSync(dbPath, "not a sqlite database");
+    assert.throws(() => readTeleAgentDbMessagesIncremental(dbPath));
+  });
+});
+
 test("parseTeleAgentIncremental reads teleagent.db into teleagent buckets and stays idempotent", { skip: !DatabaseSync }, async () => {
   await withTempDir(async (dir) => {
     const usersDir = path.join(dir, "TeleAgent", "users");
@@ -693,10 +761,11 @@ test("parseTeleAgentIncremental reads teleagent.db into teleagent buckets and st
     assert.equal(Object.keys(cursors.teleagent.messages).length, 2);
     assert.deepEqual(cursors.teleagent.files, {});
     assert.deepEqual(cursors.teleagent.seenHashes, []);
+    assert.equal(cursors.teleagent.dbCursors[dbPath].v1.maxRowId, 2);
 
     const rowsBefore = readQueue(queuePath).length;
     const secondRun = await parseTeleAgentIncremental({ cursors, queuePath, env });
-    assert.deepEqual(secondRun, { recordsProcessed: 2, eventsAggregated: 0, bucketsQueued: 0 });
+    assert.deepEqual(secondRun, { recordsProcessed: 1, eventsAggregated: 0, bucketsQueued: 0 });
     assert.equal(readQueue(queuePath).length, rowsBefore);
   });
 });
@@ -744,6 +813,7 @@ test("log surface and teleagent.db coexist without clobbering each other's curso
     assert.equal(Object.keys(cursors.teleagent.messages).length, 2);
     assert.equal(cursors.teleagent.files[logFile].offset, fs.statSync(logFile).size);
     assert.ok(cursors.teleagent.seenHashes.includes(RFC_ID_1));
+    assert.ok(cursors.teleagent.dbCursors[dbPath]);
 
     const again = await parseTeleAgentIncremental({ cursors, queuePath, env });
     assert.equal(again.eventsAggregated, 0);
