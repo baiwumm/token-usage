@@ -21,6 +21,7 @@
 | `admin/achievement-assets/generate.mjs` | 成就徽章出图流水线（MiniMax → QA → 圆形裁切 → 量化） | 新增/重做成就插画，见同目录 `README.md` |
 | `admin/desktop-assets/generate.mjs` | 桌面端图标与托盘素材生成 | 改桌面端品牌资产时 |
 | `admin/desktop-release/assemble-updater-manifest.mjs` | 组装桌面端 updater 清单（`desktop-latest/latest.json`） | `release-desktop.yml` 发版时调用 |
+| `admin/desktop-release/rolling-release-guard.mjs` | 按 semver 防止旧版 / 同版覆盖桌面端滚动清单与固定安装包；退出码 0=发布、10=跳过、1=失败 | `release-desktop-latest.yml` 覆盖 `desktop-latest` 前调用 |
 | `admin/build-viewer.mjs` | 构建 monitor-ui viewer SPA 并复制进 `packages/cli/vendor/monitor-ui`（`pnpm build:viewer`） | 本地跑 `tokenusage start` 前；`release-cli.yml` 发版时直接 `node scripts/admin/build-viewer.mjs` |
 | `demo/seed.mjs` | 向 Demo 实例写入确定性种子数据（先做多用户防呆校验再写入；`--dry-run` 全离线预览） | 建/重置 demo 实例，见 `docs/demo-instance.md` |
 | `demo/seed.test.mjs` | seed 的实例隔离单测（精确 project ref、拒绝串库 / 自托管 / 畸形 URL） | 改 seed 护栏时；`pnpm test:scripts` |
