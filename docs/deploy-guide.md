@@ -80,7 +80,7 @@ infisical run --env prod -- node scripts/admin/create-user.cjs --email …   # �
 迁移在 `supabase/migrations/`，全新空库按文件名顺序执行全部文件。**并非全部幂等、不可盲目重跑**：
 
 - `20261113000000_token_public_badges_reset.sql` 会无条件 drop `token_public_badges`
-  （仅服务 2026-11-13 那次徽章模型重置）——全新建库照常执行，**存量库升级时严禁重放**；
+  （仅服务徽章模型重置）——全新建库照常执行，**存量库升级时严禁重放**；
 - `20261103000000_token_hourly_project_key.sql` 是**非幂等主键变更**（重建
   `token_usage_hourly` 主键），已应用过的库重放会失败或留下部分失败态，必须单事务执行且不可重复跑；
 - **存量库升级**只按集合差补跑「本地 `supabase/migrations/` 有、而远端
@@ -116,7 +116,7 @@ npx supabase db push
 | `20261031000000_token_usage_credits.sql` | 小时桶 `credits` 列（缺列时新版 CLI ingest 整批报错） |
 | `20261031000001_token_sync_runs_credits.sql` | 采集记录 `credits_ingested` 遥测 |
 | `20261031000003_token_sessions_credits.sql` | 会话级 `credits` 列与 upsert RPC |
-| `20261101000000_token_public_badges.sql` | 公开徽章表（旧单令牌模型，随后被 2026-11-13 迁移 drop） |
+| `20261101000000_token_public_badges.sql` | 公开徽章表（旧单令牌模型，随后被 20261113000000 迁移 drop） |
 | `20261103000000_token_hourly_project_key.sql` | 契约 v2 桶级 `project_key`（upsert 键的一部分） |
 | `20261104000000_token_hourly_cost_usd_comment.sql` | `total_cost_usd` 列注释（纯注释） |
 | `20261105000000_token_public_badges_sections.sql` | 旧徽章分区字段（随旧表一并 drop） |
@@ -160,11 +160,11 @@ npx supabase db push
 >    待执行列表**不含**任何已上线历史版本（尤其 `20261113000000` 与 `20261103000000`），
 >    也不漏掉早于远端最大版本号的合法新迁移（如版本号早于已应用文件的增量迁移）。
 
-> **升级提示（2026-11-13 徽章模型重置）**：`20261113000000` 会 drop 旧徽章表，历史令牌全部
+> **升级提示（徽章模型重置）**：`20261113000000` 会 drop 旧徽章表，历史令牌全部
 > 作废。升级后需在 `/settings?section=badges` 重新新增徽章、把新的 `api/badge?token=…` 链接
 > 填回 README / 个人主页，并重建 `apps/landing`（构建期快照用新令牌拉取）。
 
-### 远端价目表（可选，2026-11-22 起）
+### 远端价目表（可选）
 
 `20261122000000_token_pricing_overrides.sql` 建 `token_pricing_overrides` 表（可选）：
 实例自有的 curated 价目覆盖，经公开只读端点 `GET /api/functions/token-usage-pricing`

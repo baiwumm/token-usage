@@ -75,7 +75,7 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
 - 响应式断点用 Tailwind 默认（`sm` 640 / `md` 768 / `lg` 1024 / `xl` 1280）；`lg` 以下侧边栏
   收进抽屉（`AppShell` 承担），顶栏保留主操作与主题切换。
 - 顶栏右侧动作簇（`top-actions.tsx`）：GitHub / 公开页（`ChartLineArrowUp`，**恒显示**，
-  2026-11-14：页面开关开时新标签页打开 `/u/<page_token>`，页面关（或配置不可用）时 toast
+  页面开关开时新标签页打开 `/u/<page_token>`，页面关（或配置不可用）时 toast
   提示先去设置开启；配置经 `GET /api/app/badge` 获取、读取顺带回填 page_token）/ 语言 /
   主题色 / 主题模式（按钮本体 SSR 渲染不迟现，水合后图标随存储值切换）/ 配对设备主按钮。
 - 最小支持宽度 375px：页面级不出现横向滚动；宽表在卡内横向滚动容器里滚动，分享卡预览
@@ -482,7 +482,7 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
   情况），页面不得出现空徽章位。插画目录固定为 `public/achievement-art/`
   （URL `/achievement-art/<id>.png`），**不得**放回 `/achievements/`：那是受登录守卫保护的页面
   前缀，匿名访客的公开页图片请求会被 307 到 `/login` 并静默降级成 SVG 兜底图
-  （2026-11-14 修复，守卫测试见 `tests/unit/achievements-catalog.test.ts`）。
+  （守卫测试见 `tests/unit/achievements-catalog.test.ts`）。
   `prefers-reduced-motion` 下无动效。
 - 详情：点击墙格打开 `Modal`（`achievement-dialog.tsx`）：头部为可拖拽翻面的 3D 硬币
   （`achievement-coin.tsx`，176px；正面 = 位图徽章，背面 = 段位金属盘 + 段位名 + 达成日（单行不
@@ -539,7 +539,7 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
     `components/image-crop-dialog.tsx`，文案与上传函数由调用方传入。选图与 Storage 桶
     双重限制为 PNG / JPEG / WebP，SVG 在入口与数据库边界均拒绝。选图与 Storage 桶
     双重限制为 PNG / JPEG / WebP，SVG 在入口与数据库边界均拒绝。
-  - 公开页卡（`public-page-card.tsx`，2026-11-14）：每账户一份的 `/u/<公开页令牌>` 用量页的
+  - 公开页卡（`public-page-card.tsx`）：每账户一份的 `/u/<公开页令牌>` 用量页的
     开关与令牌轮换，自取数 `/api/app/badge`。行：「公开访问」`Switch`（关 = `/u/` 立即 404，
     徽章图片不受影响；切换即 `PUT {pageEnabled, timezone}`）+「公开页链接」重置按钮
     （`AlertDialog status="danger"` 确认后 `PUT {resetPageToken:true}`，旧链接全部失效）；
@@ -606,7 +606,7 @@ UI 基准与桌面端约定属可查阅事实，也收在文末。数据与业�
 ### 设置 · 公开徽章（`/settings?section=badges`）
 
 规范化契约见 `docs/badge.md` §7。`badge-card.tsx` 是状态编排器（自取数 `/api/app/badge`，
-cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列表行/参数·预览·片段，2026-11-14）/ Error 走共享 `SectionError` 重试），其下三张卡纯展示：
+cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列表行/参数·预览·片段）/ Error 走共享 `SectionError` 重试），其下三张卡纯展示：
 
 1. **账户设置卡**（`badge-settings-card.tsx`）——短控件用 `Row`（label + `Description` 左、
    控件右），名称与白名单用卡内 `Block`（label + 说明在上、全宽内容在下）：
@@ -614,7 +614,7 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
    | 行 | 控件 | 选项 / 行为 |
    |---|---|---|
    | 公开展示 | `Switch`（拇指 Check / Xmark） | 没有徽章时禁用并提示先新增；切换即 `PUT {enabled, timezone}`；只管徽章图片，不触及公开页 |
-   | 公开名称 | `TextField` +「保存名称」 | 输入框为 `InputGroup variant="secondary"`，`Suffix` 实时显示 `{n}/{30}` 字数（2026-11-14）；与个人信息名称解耦，清空保存后显示通用「AI Coding Usage」；有改动才可保存；行说明只留「留空显示 AI Coding Usage」，「与个人信息名独立 / 最多 30 字符」收进 ⓘ Tooltip |
+   | 公开名称 | `TextField` +「保存名称」 | 输入框为 `InputGroup variant="secondary"`，`Suffix` 实时显示 `{n}/{30}` 字数；与个人信息名称解耦，清空保存后显示通用「AI Coding Usage」；有改动才可保存；行说明只留「留空显示 AI Coding Usage」，「与个人信息名独立 / 最多 30 字符」收进 ⓘ Tooltip |
    | 仓库白名单 | 多选 `Select` +「保存白名单」 | 选项 = `knownProjects` ∪ 已在白名单的项；有改动才可保存，>32 项禁用；保存触发 §7.1 级联回落时 toast 告知回落徽章数（无回落用常规成功 toast）；行说明只留「最多 32 个」，三项口径缺口（账户级来源不计、无项目名会话不计、同名合并）与「活跃天数按 {时区} 折算」收进 ⓘ Tooltip |
 
 2. **徽章列表卡**（`badge-links-card.tsx`）——头部标题 + 说明在左，「新增徽章」（`Plus`
@@ -623,10 +623,10 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
    `badge-link-row.tsx`：可点击文本块（名称 /「未命名徽章」+ 生效或已吊销
    `Chip` + 一行摘要「风格 · 主题 · 范围 · 仓库」，选中行底色 `bg-surface-secondary`）+ 右侧
    四枚图标按钮（`Button isIconOnly size="sm"` + 底部带箭头 `Tooltip`，文案即动作名）：
-   - 编辑（`Pencil`）：打开共用名称弹窗（2026-11-14）。
+   - 编辑（`Pencil`）：打开共用名称弹窗。
    - 复制链接（`Copy`）：写完整 `/api/badge?token=…`，成功 `toast.success`。
    - 吊销 / 恢复（`Ban` / `ArrowRotateLeft`）：吊销**无**二次确认（可逆），恢复即同一链接；
-     该按钮 PATCH 期间图标换成 `Spinner`（2026-11-14）；
+     该按钮 PATCH 期间图标换成 `Spinner`；
      行内 `Chip` 从生效（success soft）切到已吊销（warning soft）。
    - 删除（`TrashBin`，`variant="danger-soft"`）：`AlertDialog status="danger"` 二次确认，
      正文写明不可恢复；成功后选中项落到剩余第一枚。
@@ -640,13 +640,13 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
    ——确认钮走 `PendingButton`；新增成功自动选中新徽章，失败 toast 且弹窗保留草稿。
 
 3. **选中徽章卡**（`badge-detail-card.tsx`）——**无顶部标题**：名称与状态只在列表行出现，
-   卡片直接从「展示参数」开始（2026-11-14）；无选中时显示一行空态文案。内容自上而下：
+   卡片直接从「展示参数」开始；无选中时显示一行空态文案。内容自上而下：
    - 展示参数：风格（折线居首，新徽章默认折线）/ 主题（跟随系统居首）/ 范围三组 `ToggleButtonGroup size="sm"`，
      仓库单选 `Select`
      （`Select.ClearButton` 回到账户徽章）；**改动即时 PATCH**，失败 `toast` 并由服务端返回值
      回写，无乐观回滚；白名单为空时仓库置灰并提示。
    - 预览：`<img>` 走会话鉴权预览（携带该行已保存的参数 + `v` 版本号），换参到新图解码完成
-     之间盖 `PanelOverlay`（容器 `aria-busy`），不闪上一张图；徽章 `mx-auto` 水平居中（2026-11-14），
+     之间盖 `PanelOverlay`（容器 `aria-busy`），不闪上一张图；徽章 `mx-auto` 水平居中，
      宽面板溢出时 auto margin 归零左对齐、卡内横向滚动，不外溢
      页面。
    - README 片段：`ToggleButtonGroup`（单主题 / 跟随 GitHub 明暗）+ 只读 `TextArea` + 复制；
@@ -877,7 +877,7 @@ cookie 会话；Loading 骨架按三卡结构逐块占位（账户设置行/列�
 - 回到顶部：`components/landing/back-to-top.tsx` 固定右下 44px 圆盘，滚过 480px 浮出；滚动监听
   rAF 节流；显隐为 200ms 的 `opacity` + `translate` 6px + `scale` 95% → 100%（缓出曲线
   `ease-[cubic-bezier(0.16,1,0.3,1)]`）。过渡列表必须写 `translate` / `scale`：Tailwind 4 这两组
-  工具类改的是独立属性，旧写法列 `transform` 不生效，淡入淡出只剩透明度在动（2026-11-15 修复）。
+  工具类改的是独立属性，旧写法列 `transform` 不生效，淡入淡出只剩透明度在动。
   悬停只换 accent 描边与文字色、不上浮；按压沿用 Button 自带的 96% 缩放，不叠加自写 scale；
   `visibility` 同列过渡项以免淡出被硬切；reduced-motion 下过渡关停、点击瞬时跳顶。
 - SEO 与分享卡：标题 / 描述 / 关键词 / canonical / OG / Twitter 统一从 `src/lib/seo.ts`

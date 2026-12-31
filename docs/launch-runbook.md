@@ -3,7 +3,7 @@
 面向**已有实例**的升级、冒烟与回滚。从零部署看 [`docs/deploy-guide.md`](deploy-guide.md)；
 采集机身份对照与历史对账记录见 [`docs/archive/machines.md`](archive/machines.md)。
 
-生产实例 `app.token-usage.cc` 承载多台采集机（2026-11-17 域名迁移，旧生产域名已从 DNS 与
+生产实例 `app.token-usage.cc` 承载多台采集机；旧生产域名已从 DNS 与
 Vercel 注销，**改回旧 base URL 的回滚路径不存在**；存量 CLI 安装由
 `packages/cli/src/lib/runtime-config.js` 的 legacy 归位机制自动落到新域）。
 
@@ -18,7 +18,7 @@ Vercel 注销，**改回旧 base URL 的回滚路径不存在**；存量 CLI 安
    的 ingest 整批失败。`20261104000000` 是纯注释迁移，`20261106000000` 只影响项目仓库链接与
    项目 Profiles（ingest 的 `projects` 写入是 best-effort）。`20261122000000` 是可选的远端
    价目表（写入面见 `docs/deploy-guide.md`「远端价目表」），空表不影响任何行为。
-   **2026-11-13 徽章模型重置**：`20261113000000` 会 drop 旧徽章表（不可重放、历史令牌全部
+   **徽章模型重置**：`20261113000000` 会 drop 旧徽章表（不可重放、历史令牌全部
    作废），`20261113000001` 重建为「账户设置 + 每枚徽章」两表；升级后需在
    `/settings?section=badges` 重新新增徽章、把新链接填回 README / 个人主页，并重建
    `apps/landing`。`20261114000000` 把公开名称收紧到 30 字符、新徽章默认折线。
@@ -37,7 +37,7 @@ Vercel 注销，**改回旧 base URL 的回滚路径不存在**；存量 CLI 安
    依赖升级仍需重建，所以根 lockfile 与安装配置变化不会被跳过。
    删除该字段即恢复每次提交全量构建。控制台手动 Redeploy 不走 ignoreCommand，必触发构建。
    **坑**：`ignoreCommand` 里不能写 `[`/`if` 等 shell test 结构——Vercel 执行器下部署会在
-   build 前阶段直接 Error（无 build 日志、duration 空），2026-11-22 两版语法复现，纯 git
+   build 前阶段直接 Error（无 build 日志、duration 空），两版 shell test 语法均复现，纯 git
    命令链无此问题。
 4. **冒烟**（下节），全绿后再逐台升级采集机。
 

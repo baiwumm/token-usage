@@ -25,12 +25,12 @@ Tauri 2 托盘伴生工具：**本机采集视角的实时监控台 + CLI 操作
 2. **动作一律子进程调 `tokenusage` 子命令**（sync / status / doctor / reconcile / pause / resume /
    device-login…），desktop 不重实现解析、对账或上传逻辑；CLI 未安装时引导
    `npm i -g tokenusage-cli`。
-3. **契约面仅一条公开只读 GET**（2026-11-22 修订，此前为「零契约面」）：desktop 唯一请求的
+3. **契约面仅一条公开只读 GET**：desktop 唯一请求的
    `/api/functions/*` 端点是 `token-usage-pricing`（公开、无鉴权、无密钥，见
    `docs/cli-contract.md` §2.16）——远端价目 overlay 按 24h 内存缓存拉取，失败回落打包价目表；
    仍不直连 Supabase、不把设备令牌带出 CLI 数据目录，「CLI 版本 ↔ 服务端版本配对演进」不受破坏。
 4. **成本只读时计算**：移植 web 同源的读时计价引擎（`lib/pricing.ts`），费用与 web 同口径；
-   2026-11-22 起叠加远端价目 overlay（云端 > selfhost > curated > seed，与 web/CLI 同优先级）；
+   叠加远端价目 overlay（云端 > selfhost > curated > seed，与 web/CLI 同优先级）；
    桌面不再展示账号成就页，只留 web 深链。
 
 ## 3. 数据面
@@ -65,7 +65,7 @@ webview 用 localStorage 缓存「这台机器配过对」以免每次启动跑 
   `-helpers.ts` / `-filters.ts` / `-filter.tsx`、`use-*.ts`、`-chips.tsx` / `-summary.tsx` /
   `-strip.tsx` / `-preview.tsx` / `-note.tsx`、`-art.tsx` / `-logo.tsx` / `-icon.tsx`。
   新增后缀角色先回写本节再使用。拆分目录用 `index.tsx` 收口。
-- **组件位置（2026-11-30 迁移后）**：监控 UI 源码（`components/monitor|pairing|sessions|share-card`、
+- **组件位置**：监控 UI 源码（`components/monitor|pairing|sessions|share-card`、
   根级共享件、hooks、`lib/`）在共享包 `packages/monitor-ui`，桌面端与 CLI 查看器共用；桌面壳层
   只留 `src/app.tsx` / `src/main.tsx` / `src/styles/` 与 `hooks/use-window-geometry.ts`，经
   barrel `@token-usage/monitor-ui` 引用。本节登记制对两个包一视同仁。
@@ -169,7 +169,7 @@ typescript / vitest 组与 web 同版本，Tailwind 走 `@tailwindcss/postcss`�
 - **系统通知**：依赖系统通知管道；验收时先确认系统通知总开关（UAC 关闭 + 管理员 shell 的机器
   上尤其容易整体关闭）。窗口隐藏到托盘后按 D2 保留 60 秒低频刷新；通知判定前若快照超过 60 秒
   会先补拉一次，避免旧快照漏报。
-- **macOS / Linux**：桌面版**推迟不立项**（2026-11-30 操作者决策）：本机数据查看由 CLI
+- **macOS / Linux**：桌面版**推迟不立项**：本机数据查看由 CLI
   `tokenusage start` 本地查看器覆盖（`docs/local-viewer-plan.md`）；Tauri 出包可行性与
   「无 Mac 设备」的验证路径（GH Actions macos runner 编译 + 冒烟 + 截图、云 Mac 租用做交互
   验收、Developer ID 签名 ¥688/年）已评估留档，待真实验证过的常驻需求出现再启动。

@@ -15,7 +15,7 @@
 > CLI 面冻结的含义：字段**不可改名、不可改类型、不可改变语义**；只允许**追加可选字段**。
 > 任何破坏性变更都必须以新的 API 版本路径发布，且旧路径继续可用。
 
-> **部署级 demo 模式（2026-11-16，`docs/demo-instance-plan.md` §5）**：演示实例以
+> **部署级 demo 模式（`docs/demo-instance-plan.md` §5）**：演示实例以
 > `TOKEN_USAGE_DEMO=on` 部署时，`proxy.ts` 在进入本契约层之后、页面守卫之前，对
 > `/api/functions/*` 与 `/api/app/*` 的写动词（非 GET / HEAD / OPTIONS）统一返回
 > `403 {"error":"Demo instance is read-only"}`（`/api/app/demo-login` 除外）。这是**部署形态的
@@ -55,7 +55,7 @@
 - 规范路径是 **`/api/functions/token-usage-<slug>`**，route handler 挂载于
   `app/api/functions/token-usage-<slug>/route.ts`（九个 account series 共用一个
   `[...slug]` catch-all，见 §2.7）。
-- 旧路径 `/api/functions/tokentracker-<slug>` 的别名已于 **2026-11-03 退役**（破坏性
+- 旧路径 `/api/functions/tokentracker-<slug>` 的别名已**退役**（破坏性
   变更，见 §1.5）：GET 落到路由层 404，写动词落到 `[...slug]` catch-all 的冻结 405
   信封——两者都无处理器、均为有声失败。钉版旧 CLI（tokentracker-cli@1.4.x）
   需升级到 `tokenusage-cli` 并改用规范路径。
@@ -71,9 +71,9 @@
 | `Access-Control-Max-Age` | `86400` |
 | `OPTIONS` 预检 | `204`，无 body |
 | 方法不匹配 | `405 {"error":"Method not allowed"}` |
-| 所有 JSON 响应 | `Cache-Control: no-store`（例外：account series 成功 `GET` 为 `private, no-cache` + 强 ETag 协商缓存，见 §2.7，2026-10-27 起，Dashboard 面） |
+| 所有 JSON 响应 | `Cache-Control: no-store`（例外：account series 成功 `GET` 为 `private, no-cache` + 强 ETag 协商缓存，见 §2.7，Dashboard 面） |
 | 请求体上限 | 1 MiB，超出 `413`；显式 `Content-Length` 超限时未读 body 即拒，否则流式计数并在超限时立即取消 body |
-| 畸形 JSON 请求体 | `400 {"error":"invalid_json"}`（2026-10-27 起；此前沿袭 reference 的 generic 500，对客户端错误返回 5xx 语义不当） |
+| 畸形 JSON 请求体 | `400 {"error":"invalid_json"}`（此前沿袭 reference 的 generic 500，对客户端错误返回 5xx 语义不当） |
 
 ### 1.3 错误格式
 
@@ -159,7 +159,7 @@ CLI 轮询配对结果。请求体：`{ "device_code": string }`。
 
 签发语义（**必须逐条保留**）：
 
-1. 设备名 = `<client_info 中的主机名> #<machine_id 前 8 位>`（client_info 缺失时主机名回退为 `Token Usage CLI`，machine_id 缺失无后缀），总长 ≤128，`platform` 固定 `"cli-device-flow"`。（2026-10-27 品牌更名：原回退值 `TokenTracker CLI` 仅影响更名后新配对的设备显示名，既有设备名不变。）
+1. 设备名 = `<client_info 中的主机名> #<machine_id 前 8 位>`（client_info 缺失时主机名回退为 `Token Usage CLI`，machine_id 缺失无后缀），总长 ≤128，`platform` 固定 `"cli-device-flow"`。（回退主机名 `Token Usage CLI`；既有设备名不变。）
 2. 按 `machine_id` → 精确 `device_name` 的顺序找**同账户**的活跃设备；找不到则新建（重名冲突自动追加 ` #<4位hex>` 重试，最多 5 次）。
 3. 写入设备行的 `machine_cluster_id`（= `machine_id ?? device_id`；旧 `tokentracker_device_machine` 1:1 表已折叠为 `token_devices` 的列，已有值则幂等跳过）。
 4. **吊销该设备名下所有仍活跃的旧令牌**，再签发新令牌（新明文只出现在本响应中）。
@@ -189,7 +189,7 @@ CLI 轮询配对结果。请求体：`{ "device_code": string }`。
   "hourly": [ /* 或别名 "buckets"，二者皆接受 */ ],
   "account_session_states": [ ],
   "sessions": [ /* 可选，≤200；旧 CLI 不传时行为逐字不变 */ ],
-  "projects": [ /* 可选，≤200；契约 v3（2026-11-06）；旧 CLI 不传时行为逐字不变 */ ]
+  "projects": [ /* 可选，≤200；契约 v3；旧 CLI 不传时行为逐字不变 */ ]
 }
 ```
 
@@ -197,15 +197,15 @@ CLI 轮询配对结果。请求体：`{ "device_code": string }`。
 
 | 字段 | 说明 |
 |---|---|
-| `hour_start` | 可解析的 ISO 时间；**不要求整点对齐**——采集端的半小时桶（`:00` / `:30`）是既有合法形态（2026-10-27 注明），freebuff 的日总量桶（`T00:00:00.000Z`，2026-11-26 注明）同为合法形态；读取侧按 tz 日键聚合，非对齐起点不影响对账 |
+| `hour_start` | 可解析的 ISO 时间；**不要求整点对齐**——采集端的半小时桶（`:00` / `:30`）是既有合法形态，freebuff 的日总量桶（`T00:00:00.000Z`）同为合法形态；读取侧按 tz 日键聚合，非对齐起点不影响对账 |
 | `source` | trim + 转小写，≤100 字符，空则 `"unknown"` |
 | `model` | trim，≤200 字符，空则 `"unknown"` |
 | `input_tokens` `cached_input_tokens` `cache_creation_input_tokens` `output_tokens` `reasoning_output_tokens` `total_tokens` | 非负整数 |
 | `billable_total_tokens` | 非负整数或显式 `null` |
 | `conversations`（别名 `conversation_count`） | 非负整数，默认 0 |
-| `total_cost_usd` | 非负数，默认 0；**单行钳制 ≤ 10.0 USD**（2026-10-27 安全收紧，防设备令牌伪造天价成本扭曲仪表盘：超出按 10.0 计，不整批拒绝——避免卡住已部署采集机的队列） |
-| `credits` | **可选**（2026-10-31 P1），非负数，默认 0。厂商积分/点数（如 Qoder Credits），浮点，服务端四舍五入到 6 位小数、单行钳制 ≤ 1,000,000，非法/负值按 0 计（对齐 `total_cost_usd` 的钳制哲学，不整批拒绝）。**独立维度**：永不并入任何 token 列、`total_tokens` 校验或成本；是否携带不影响请求合法性。机制背景见 `docs/sources-capture-audit.md` §2 |
-| `project_key` | **可选**（2026-11-03 契约 v2，操作者放行）。字符串或显式 `null`/缺省；其余类型 → 整批 `400 {"error":"Invalid usage bucket"}`。清洗规则与 session 的 `project_key` **同一实现**：去尾部路径分隔符后取 basename（`/` 与 `\` 均视为分隔符）、去控制字符、截断 120；空、`.`、`..` 均记为未归因。语义 = 桶所属项目；缺省/空 = 未归因。旧客户端不传时行为与旧版逐字一致 |
+| `total_cost_usd` | 非负数，默认 0；**单行钳制 ≤ 10.0 USD**（防设备令牌伪造天价成本扭曲仪表盘：超出按 10.0 计，不整批拒绝——避免卡住已部署采集机的队列） |
+| `credits` | **可选**，非负数，默认 0。厂商积分/点数（如 Qoder Credits），浮点，服务端四舍五入到 6 位小数、单行钳制 ≤ 1,000,000，非法/负值按 0 计（对齐 `total_cost_usd` 的钳制哲学，不整批拒绝）。**独立维度**：永不并入任何 token 列、`total_tokens` 校验或成本；是否携带不影响请求合法性。机制背景见 `docs/sources-capture-audit.md` §2 |
+| `project_key` | **可选**（契约 v2）。字符串或显式 `null`/缺省；其余类型 → 整批 `400 {"error":"Invalid usage bucket"}`。清洗规则与 session 的 `project_key` **同一实现**：去尾部路径分隔符后取 basename（`/` 与 `\` 均视为分隔符）、去控制字符、截断 120；空、`.`、`..` 均记为未归因。语义 = 桶所属项目；缺省/空 = 未归因。旧客户端不传时行为与旧版逐字一致 |
 
 **session 字段**（`sessions` 可选；除标注可选者外全部必填；任一非法 → 整批 `400 {"error":"Invalid session"}`）：
 
@@ -217,10 +217,10 @@ CLI 轮询配对结果。请求体：`{ "device_code": string }`。
 | `project_key` | 可选；服务端去掉尾部路径分隔符后取 basename（`/` 与 `\` 均视为分隔符）、去控制字符、截断 120；空、`.`、`..` 均记为 `null` |
 | `input_tokens` `cached_input_tokens` `cache_creation_input_tokens` `output_tokens` `reasoning_output_tokens` `total_tokens` | 非负安全整数；`total_tokens` 必须等于 `input + cached_input + cache_creation + output`（`reasoning_output_tokens` 单列，不计入 total） |
 | `billable_total_tokens` | 非负安全整数或显式 `null` |
-| `credits` | **可选**（2026-10-31 增量）。数值，四舍五入 6 位小数，缺省 0；非法/负值按 0 计（对齐桶字段的钳制哲学，不整批拒绝——避免卡住已部署采集机的队列）。会话级积分（仅积分制来源上报）；**不参与** `total_tokens` 恒等校验与 `models` 求和校验；老 CLI 不传行为逐字不变 |
+| `credits` | **可选**。数值，四舍五入 6 位小数，缺省 0；非法/负值按 0 计（对齐桶字段的钳制哲学，不整批拒绝——避免卡住已部署采集机的队列）。会话级积分（仅积分制来源上报）；**不参与** `total_tokens` 恒等校验与 `models` 求和校验；老 CLI 不传行为逐字不变 |
 | `models` | 可选数组，≤32 条；每条 `{model, input_tokens, cached_input_tokens, cache_creation_input_tokens, output_tokens, reasoning_output_tokens, total_tokens}`。`model` trim、≤200、空则 `"unknown"`；同名模型合并求和；每条 `total_tokens` 必须等于自身四项之和；数组非空时 `sum(models.total_tokens)` 必须等于会话 `total_tokens`。缺省或空数组允许，成本按 0 计 |
 
-**project 条目字段**（`projects` 可选，≤200 条；2026-11-06 契约 v3，操作者放行。用途：仪表盘
+**project 条目字段**（`projects` 可选，≤200 条；契约 v3。用途：仪表盘
 项目页的仓库链接）。与桶 / 会话不同，**条目逐条丢弃、不整批 400**：不合规的条目（含非对象条目）
 丢弃并计入 `projects_skipped`，同请求的桶、会话照常写入——仓库地址是附属元数据，不得卡住采集机
 的上传队列（与 `total_cost_usd` / `credits` 钳制而非拒绝同一哲学）。
@@ -236,17 +236,17 @@ CLI 轮询配对结果。请求体：`{ "device_code": string }`。
 - `sessions` 缺省、`null` 或空数组均视为未提供；非数组 → `400 {"error":"Invalid session"}`。`models` 非数组、条目非对象同样按非法会话处理。
 - `projects` 缺省、`null` 或空数组均视为未提供；非数组 → `400 {"error":"Invalid project"}`。非数组与超 200 条这两类**结构性**错误同样先于任何写入、整批拒绝；条目级不合规只丢该条（见上表）。
 - 全局 1 MiB 请求体上限仍然适用（§1.2）；`sessions` 的 200 条上限与体积上限相互独立，超体积按 `413` 拒绝，CLI 需分批上报。
-- 请求内去重：用量桶按 `hour_start|source|model|project_key` 分组（2026-11-03 契约 v2 起含 project_key；缺省/未归因按空串参与分组），**保留 `total_tokens` 最大的一条**；会话按 `source|session_id` 分组，**保留 `ended_at` 最大的一条**（同刻取 `total_tokens` 最大，再同取数组靠后者）；`account_session_states` 按 `source|session_id` 分组，**保留 `snapshot_verified_at` 最大的一条，同刻保留数组靠前的一条**；project 条目**先逐条校验、再去重**：在合格条目中按清洗后的 `project_key` 分组，**保留数组中靠后的一条**（被覆盖的计入 `projects_skipped`；不合规的靠后条目不会顶掉合格的靠前条目）。
-- 落库 upsert 键：用量桶 `(user_id, device_id, hour_start, source, model, project_key)`（2026-11-03 契约 v2 起含 project_key，操作者放行；**桶粒度 last-wins**，这是全系统对账基线（本地 `queue.jsonl` last-wins 总数）的根基）。未归因桶的 `project_key` 在 `token_usage_hourly` 落为**空串 `''`**（主键列不可为 NULL 的工程约束；`token_sessions.project_key` 保持 `null`，两表空值形态不同属有意）。向后兼容承诺：旧客户端不携带 `project_key` 时全部落入未归因桶，键的其余部分与去重/响应行为逐字不变。
-- **客户端归因覆盖（2026-11-03 批次 3）**：CLI 对能可靠取得项目路径的来源，在 hourly 行写入 `project_key`。写法是**同键拆行**：同一 `(source, model, hour)` 下按项目各出一条行，再加一条 `project_key: ''` 的「未归因余量」行（聚合值减去各项目桶，逐列 clamp 到 0），拆行合计恒等于原聚合值——不丢行、不改数值、不重复计。项目桶按 `(project, source, model, hour)` 记账；没有项目信息的用量一律留在空串桶。已覆盖（项目解析与增量解析在同一遍、模型可配对）：`claude`、`codex`、`joycode`（2026-12-16 起，JoyCode 桌面端 Codex 兼容 rollout）、`free-pi`（2026-12-17 起，Free Pi，复用 pi 解析内核）、`sclaw`（2026-12-17 起，SClaw，复用 pi 解析内核）、`office-raccoon`（2026-12-17 起，Office Raccoon 事件流，复用 opencode 增量内核）、`pi-desktop`（2026-12-17 起，PI-Desktop SQLite `turns→projects`）、`deepai`（2026-12-17 起，DeepAI Code，复用 Pi 解析内核）、`wps-comate`（2026-12-17 起，WPS Comate，session header cwd）、`autoclaw`（2026-12-17 起，AutoClaw，从 toolCall 路径定位仓库根目录）、`opencode` / `zcode`（含 SQLite 增量）、`qwenwork`（2026-12-16 起，千问办公桌面端 SQLite，复用 opencode 解析内核）、`phanthy-code`（2026-12-16 起，Phanthy Code SQLite，复用 opencode 解析内核）、`deveco`（2026-12-16 起，DevEco Code SQLite，复用 opencode 解析内核）、`loomy`（2026-12-16 起，Loomy 桌面端 `usage_json` 专用读取器 + 复用 opencode 增量内核）、`scix`（2026-12-16 起，Scix 桌面端 brain.db call 事件专用读取器 + 复用 opencode 增量内核）、`freecode`（2026-12-26 起，Freecode 桌面端 SQLite v2 `session_message`/`session_v2`，复用 opencode 解析内核）、`qoder` / `qoder-cn`、`grok`、`devin`、`droid`、`antigravity`、`command-code`、`omp`/`omo` 系列、`workbuddy` / `workbuddy-ai`（2026-11-06 CLI 0.5.0 起：项目 pass 与总量 pass 使用**同一模型表达式**，项目桶因此可参与同键拆行；升级后第一次同步只重扫 workbuddy 的项目游标以回填历史，总量游标与对账基线不变）。**未归因**：`gemini`（独立扫描无逐事件模型）、`dsh`（解析器只有用量增量，不建项目桶）、`quwork`（2026-12-26 起，QuWork 桌面端复用 DSH 内核，同 `dsh` 不建项目桶）、`lobsterai`（2026-12-28 起，LobsterAI 桌面端复用 DSH 内核，同 `dsh` 不建项目桶）、`kimi`（尚未建立项目桶）、`catpaw`（本地 DB 无工作区路径）。**明确不做**：`cursor`、`trae-cn`、`freebuff`、`kiro` —— 前三者按账户/估算口径产出用量（freebuff 是无项目路径的账户级日总量），没有可对应的项目路径，写任何推断值都会污染项目口径；`kiro` 为字符估算。
+- 请求内去重：用量桶按 `hour_start|source|model|project_key` 分组（契约 v2 起含 project_key；缺省/未归因按空串参与分组），**保留 `total_tokens` 最大的一条**；会话按 `source|session_id` 分组，**保留 `ended_at` 最大的一条**（同刻取 `total_tokens` 最大，再同取数组靠后者）；`account_session_states` 按 `source|session_id` 分组，**保留 `snapshot_verified_at` 最大的一条，同刻保留数组靠前的一条**；project 条目**先逐条校验、再去重**：在合格条目中按清洗后的 `project_key` 分组，**保留数组中靠后的一条**（被覆盖的计入 `projects_skipped`；不合规的靠后条目不会顶掉合格的靠前条目）。
+- 落库 upsert 键：用量桶 `(user_id, device_id, hour_start, source, model, project_key)`（契约 v2 起含 project_key；**桶粒度 last-wins**，这是全系统对账基线（本地 `queue.jsonl` last-wins 总数）的根基）。未归因桶的 `project_key` 在 `token_usage_hourly` 落为**空串 `''`**（主键列不可为 NULL 的工程约束；`token_sessions.project_key` 保持 `null`，两表空值形态不同属有意）。向后兼容承诺：旧客户端不携带 `project_key` 时全部落入未归因桶，键的其余部分与去重/响应行为逐字不变。
+- **客户端归因覆盖**：CLI 对能可靠取得项目路径的来源，在 hourly 行写入 `project_key`。写法是**同键拆行**：同一 `(source, model, hour)` 下按项目各出一条行，再加一条 `project_key: ''` 的「未归因余量」行（聚合值减去各项目桶，逐列 clamp 到 0），拆行合计恒等于原聚合值——不丢行、不改数值、不重复计。项目桶按 `(project, source, model, hour)` 记账；没有项目信息的用量一律留在空串桶。已覆盖（项目解析与增量解析在同一遍、模型可配对）：`claude`、`codex`、`joycode`（JoyCode 桌面端 Codex 兼容 rollout）、`free-pi`（Free Pi，复用 pi 解析内核）、`sclaw`（SClaw，复用 pi 解析内核）、`office-raccoon`（Office Raccoon 事件流，复用 opencode 增量内核）、`pi-desktop`（PI-Desktop SQLite `turns→projects`）、`deepai`（DeepAI Code，复用 Pi 解析内核）、`wps-comate`（WPS Comate，session header cwd）、`autoclaw`（AutoClaw，从 toolCall 路径定位仓库根目录）、`opencode` / `zcode`（含 SQLite 增量）、`qwenwork`（千问办公桌面端 SQLite，复用 opencode 解析内核）、`phanthy-code`（Phanthy Code SQLite，复用 opencode 解析内核）、`deveco`（DevEco Code SQLite，复用 opencode 解析内核）、`loomy`（Loomy 桌面端 `usage_json` 专用读取器 + 复用 opencode 增量内核）、`scix`（Scix 桌面端 brain.db call 事件专用读取器 + 复用 opencode 增量内核）、`freecode`（Freecode 桌面端 SQLite v2 `session_message`/`session_v2`，复用 opencode 解析内核）、`qoder` / `qoder-cn`、`grok`、`devin`、`droid`、`antigravity`、`command-code`、`omp`/`omo` 系列、`workbuddy` / `workbuddy-ai`（CLI 0.5.0 起：项目 pass 与总量 pass 使用**同一模型表达式**，项目桶因此可参与同键拆行；升级后第一次同步只重扫 workbuddy 的项目游标以回填历史，总量游标与对账基线不变）。**未归因**：`gemini`（独立扫描无逐事件模型）、`dsh`（解析器只有用量增量，不建项目桶）、`quwork`（QuWork 桌面端复用 DSH 内核，同 `dsh` 不建项目桶）、`lobsterai`（LobsterAI 桌面端复用 DSH 内核，同 `dsh` 不建项目桶）、`kimi`（尚未建立项目桶）、`catpaw`（本地 DB 无工作区路径）。**明确不做**：`cursor`、`trae-cn`、`freebuff`、`kiro` —— 前三者按账户/估算口径产出用量（freebuff 是无项目路径的账户级日总量），没有可对应的项目路径，写任何推断值都会污染项目口径；`kiro` 为字符估算。
 - 校验先于任何写入：任一条非法则整批拒绝（`400 {"error":"Invalid usage bucket"}` / `"Invalid account session state"` / `"Invalid session"`）。**例外**：账户级来源的会话按上表整条跳过，不触发 400；旧/等值 `ended_at` 快照在写入阶段跳过。
 - `account_session_states` 条目：`source` 当前**必须是 `"trae-cn"`**，`session_id` 非空 ≤256，`total_tokens` 必须等于 `input + cached_input + cache_creation + output`；按 `user_id + source + session_id` upsert，**仅当 `snapshot_verified_at` 严格大于现有值时覆盖**。旧快照与等值重放均为 no-op，等值保留先落库的整行；原子 RPC `token_upsert_account_session_states` 与 CLI 本地 `upsertAccountSessionStates` 使用同一口径，触发器 `token_account_session_state_lww` 作为兜底同样拒绝 `snapshot_verified_at <=` 现有值的写入。
 - 会话落库键 `(user_id, device_id, source, session_id)`；**last-wins 以 `ended_at` 严格大于现有值为准**。迁移提供原子 RPC `token_upsert_sessions` 做条件 upsert；旧快照或等值重放只计 `sessions_skipped`，不得覆盖新快照。
 - **项目仓库落库（契约 v3）**：表 `token_project_repos`，键 `(user_id, device_id, project_key)`，**每台设备只维护自己的检测结果**——按请求 last-wins 覆盖本设备的值，`null` 同样落库，即只清本设备、不影响其他设备；`updated_at` 取服务端时钟。CLI 只上报相对本地「已确认状态」的变化，设备独占自己的行正是这种增量协议成立的前提（多台设备共用一行时，被另一台覆盖后本机无从得知、也不会重发）。ingest **永不写**仪表盘手动维护的项目资料表 `token_project_profiles`。读取侧属仪表盘自有接口（`/api/app/*`，规则见 `docs/ui-spec.md` 项目节）：手动设置优先；否则取**未吊销设备**中 `updated_at` 最新的非空检测值。
 - **项目写入尽力而为（契约 v3）**：`projects` 在桶、会话之后写入；写入失败（例如自托管实例还没执行本次迁移、数据库瞬时错误）只记服务端日志，不影响同请求已提交的写入，响应仍为 `200`，但**省略** `projects_upserted` / `projects_skipped`（与旧服务端同形），CLI 视为未确认、下次同步重试。结构性错误（非数组、超 200 条）仍按上文整批 `400`。
-- **credits 语义（2026-10-31 P1）**：credits-only 上报（六个 token 列全 0、`conversations ≥ 1`、仅 `credits` > 0）是合法桶；桶 upsert 是**整行覆盖**，重放自不携带 credits 的客户端会把既有行 credits 覆盖回 0——这是桶粒度 last-wins 的直接推论；credits 不参与请求内"取 `total_tokens` 最大"的去重比较。
+- **credits 语义**：credits-only 上报（六个 token 列全 0、`conversations ≥ 1`、仅 `credits` > 0）是合法桶；桶 upsert 是**整行覆盖**，重放自不携带 credits 的客户端会把既有行 credits 覆盖回 0——这是桶粒度 last-wins 的直接推论；credits 不参与请求内"取 `total_tokens` 最大"的去重比较。
 - 服务端只持久化上表白名单字段；未知字段一律忽略。`project_key` 只保留 basename，`session_id` 拒绝路径分隔符；不存 prompt、正文、标题、绝对路径、resume command；`repo_url` 只存 github.com / gitee.com 的规范地址，不存本地路径、remote 原文与凭据。
-- **隐私评审（2026-11-06，操作者放行）**：`projects` 只收 github.com / gitee.com 两个公共托管主机；gitlab.com、自建 GitLab、企业版主机由 CLI 与服务端双重过滤。托管在 GitHub / Gitee 上的**私有仓库**地址（owner/repo 名）仍会上报，CLI 因此提供关闭开关（默认开启；关闭后既不读取也不上报，已上报的值保留，可在仪表盘手动隐藏）。
+- **隐私评审**：`projects` 只收 github.com / gitee.com 两个公共托管主机；gitlab.com、自建 GitLab、企业版主机由 CLI 与服务端双重过滤。托管在 GitHub / Gitee 上的**私有仓库**地址（owner/repo 名）仍会上报，CLI 因此提供关闭开关（默认开启；关闭后既不读取也不上报，已上报的值保留，可在仪表盘手动隐藏）。
 - 成功 `200`：`{ "inserted": <桶数>, "skipped": 0, "upload_scope": "private" }`；仅带 `sessions` 时 `inserted` 为 0。请求携带 `sessions` 时追加可选字段 `sessions_upserted`（插入+更新条数）与 `sessions_skipped`（请求内去重丢弃 + 账户级来源 + 旧/等值快照）。旧 CLI 不传 `sessions` 时响应逐字不变。请求携带非空 `projects` 时追加 `projects_upserted`（落库条数）与 `projects_skipped`（条目级丢弃 + 请求内被覆盖），二者之和恒等于 `projects` 数组长度；仅带 `projects` 时 `inserted` 为 0；不传 `projects` 时响应逐字不变。
 - **新 CLI × 旧服务端（契约 v3）**：旧服务端忽略 `projects`——带用量的请求照常 `200`，但响应没有 `projects_upserted`，CLI 视为未确认、下次同步重试；仅带 `projects` 的请求在旧服务端得到 `400 {"error":"No usage buckets provided"}`（新服务端对非空 `projects` 永不返回此码），CLI 据此判定服务端不支持，跳过而不算同步失败。上线顺序：服务端先于 CLI。
 - 附带一次尽力而为的 `last_used_at` 更新（失败只记日志，**不影响已提交的写入**，响应仍 200）。
@@ -279,7 +279,7 @@ Query：`from`、`to`（`YYYY-MM-DD`，缺省= 首日 / 调用方本地今天）
 ```
 
 - `total_cost_usd` 为**字符串，固定 6 位小数**；滚动窗口始终以调用方时区的"今天"结尾。
-- `totals.credits`（2026-10-31 增量）：厂商积分合计，数字类型。**独立维度**——不参与
+- `totals.credits`：厂商积分合计，数字类型。**独立维度**——不参与
   token/成本口径，机制见 `docs/sources-capture-audit.md` §2。
 
 ### 2.7 `GET /api/functions/token-usage-account-<series>`（设备令牌或 JWT｜Dashboard 面）
@@ -296,7 +296,7 @@ App Router 的动态段必须独占整段，`token-usage-account-[series]` 形�
 | `daily` | `from`,`to` 必填；`from` 自动钳制使窗口 ≤1095 天 | `{from,to,data:[{day, total_tokens, billable_total_tokens, total_cost_usd, input_tokens, output_tokens, cached_input_tokens, cache_creation_input_tokens, reasoning_output_tokens, conversation_count, credits, models:{<model>:<tokens>}}]}` |
 | `hourly` | `day`（默认今天 UTC） | `{day, data:[{hour:"<day>THH:00:00", …同 daily 行}]}` |
 | `monthly` | `from`+`to`，或 `months`(1–24) | `{from,to,data:[{month, …同 daily 行}]}`（**月桶固定 UTC**） |
-| `heatmap` | `weeks`(1–104，默认 52)、`to`、`week_starts_on`(sun/mon)、`format=compact` | 完整：`{from,to,week_starts_on,active_days,streak_days:0,weeks:[[cell]],total_cost_usd}`；cell=`{day,total_tokens,billable_total_tokens,level(0–4 按最大计费日四分),models|null,sources|null}`；`sources` 为该日按来源的 token 映射（2026-10-25 增量，可选字段，老客户端忽略）。compact：`{format:"compact",from,to,week_starts_on,active_days,streak_days,max_value,model_names:[],days:[[day,total_tokens,[modelIdx,tokens,…]]]}` |
+| `heatmap` | `weeks`(1–104，默认 52)、`to`、`week_starts_on`(sun/mon)、`format=compact` | 完整：`{from,to,week_starts_on,active_days,streak_days:0,weeks:[[cell]],total_cost_usd}`；cell=`{day,total_tokens,billable_total_tokens,level(0–4 按最大计费日四分),models|null,sources|null}`；`sources` 为该日按来源的 token 映射（可选字段，老客户端忽略）。compact：`{format:"compact",from,to,week_starts_on,active_days,streak_days,max_value,model_names:[],days:[[day,total_tokens,[modelIdx,tokens,…]]]}` |
 | `model-breakdown` | `from`,`to` 必填 | `{from,to,days:0,sources:[{source,totals{…,total_cost_usd 字符串 6dp, credits},models:[{model,model_id,pricing,cost_source,totals}}]}],pricing:{model:"per-model",pricing_mode:"per_token_type",source:"litellm",effective_from}}` |
 | `devices` | `from`,`to` 必填 | `{from,to,devices:[{id,device_name,platform,created_at,total_tokens,default_device_name}],account_sources:[{source,total_tokens}]}`；`devices` 仅含活跃设备，按用量降序 |
 | `sessions` | `from`,`to` 必填（ISO 瞬时，按 `ended_at` 落在 `[from,to)`）；`device_id`、`source`、`q`（项目标签子串）、`limit`(1–200，默认 50)、`offset`、`format`（`json` 默认 / `csv`，见下） | `{from,to,total,limit,offset,totals:{sessions,total_tokens,billable_total_tokens,total_cost_usd,credits,duration_ms},facets:{sources:[{source,sessions}],devices:[{device_id,device_name,sessions}]},sessions:[{device_id,device_name,session_id,source,project_key,started_at,ended_at,duration_ms,input_tokens,cached_input_tokens,cache_creation_input_tokens,output_tokens,reasoning_output_tokens,total_tokens,billable_total_tokens,credits,total_cost_usd,models:[{model,total_tokens,total_cost_usd,share}]}]}`；按 `ended_at` 倒序（同刻按 `source`、`session_id` 升序）；`format=csv` 时返回 CSV 附件（见下） |
@@ -304,22 +304,22 @@ App Router 的动态段必须独占整段，`token-usage-account-[series]` 形�
 
 聚合语义（移植时必须保持）：`source ∈ {cursor, trae-cn, freebuff}` 是**账户级来源**——cursor 桶跨设备去重（同键取 total 最大/updated_at 最新/device_id 最小者），trae-cn 由会话状态聚合而来且忽略设备状态，freebuff 与 cursor 同式（账户全域日总量桶，无会话快照，跨设备整行 MAX 去重，见下「freebuff 账户级机制」）；带 `device_id` 过滤时账户级来源**整段剔除**；已吊销设备的机器级桶**不进入账户聚合**（行保留在库，重新配对后回来）；成本按读取时定价引擎计算（grok/cline 用 provider 上报值，未知模型/订阅/本地推理计 0）。
 
-**freebuff 账户级机制（2026-11-26 新增，opt-in）**：Freebuff CLI 本地只有会话客户端投影、无任何 token 消耗记录，用量唯一出口是 web 控制台 `GET https://freebuff.com/api/web/usage-summary`（Bearer = CLI 自身钥匙串令牌，Windows 凭据管理器 `freebuff-cli/<credentials.json 路径>` 条目）。CLI 以 `TOKENUSAGE_FREEBUFF_USAGE=1` 显式开启后按日拉取，把 `lifetime.days[]`（`{date, tokens}`，账户本地时区日键，滚动 365 天窗）逐日写成一桶：`hour_start = <date>T00:00:00.000Z`、`model = "unknown"`（接口无逐模型/逐会话 token 拆分，sessionsByModel 只有会话数）、六元组只有 `input_tokens = 日总量`（其余四项 0，恒等式成立；接口不提供 output/cache 拆分，按 recent 比例拆分属于估算，此来源只收精确值）、`conversation_count = 0`（无逐日会话数）、`total_cost_usd = 0`（lifetime.costUsd 是「省了多少钱」营销口径，不是支出，不导入）。**变更日才追加**（与 `cursors.freebuff.days` 上次排队值 diff），窗口外的旧日**永不清零**（缺席≠删除，同 trae-cn 语义）；多台设备同账号轮询产出相同行，靠账户级整行 MAX 去重收敛。凭据缺失（未装/未登录/钥匙串读不到）→ 探测失败静默跳过、零请求；401/403 → 重读钥匙串重试一次，再失败跳过本源且不动既有数据。
+**freebuff 账户级机制（opt-in）**：Freebuff CLI 本地只有会话客户端投影、无任何 token 消耗记录，用量唯一出口是 web 控制台 `GET https://freebuff.com/api/web/usage-summary`（Bearer = CLI 自身钥匙串令牌，Windows 凭据管理器 `freebuff-cli/<credentials.json 路径>` 条目）。CLI 以 `TOKENUSAGE_FREEBUFF_USAGE=1` 显式开启后按日拉取，把 `lifetime.days[]`（`{date, tokens}`，账户本地时区日键，滚动 365 天窗）逐日写成一桶：`hour_start = <date>T00:00:00.000Z`、`model = "unknown"`（接口无逐模型/逐会话 token 拆分，sessionsByModel 只有会话数）、六元组只有 `input_tokens = 日总量`（其余四项 0，恒等式成立；接口不提供 output/cache 拆分，按 recent 比例拆分属于估算，此来源只收精确值）、`conversation_count = 0`（无逐日会话数）、`total_cost_usd = 0`（lifetime.costUsd 是「省了多少钱」营销口径，不是支出，不导入）。**变更日才追加**（与 `cursors.freebuff.days` 上次排队值 diff），窗口外的旧日**永不清零**（缺席≠删除，同 trae-cn 语义）；多台设备同账号轮询产出相同行，靠账户级整行 MAX 去重收敛。凭据缺失（未装/未登录/钥匙串读不到）→ 探测失败静默跳过、零请求；401/403 → 重读钥匙串重试一次，再失败跳过本源且不动既有数据。
 
-**credits 增量（2026-10-31）**：`daily` / `hourly` / `monthly` 行与 `model-breakdown` 的
+**credits 增量**：`daily` / `hourly` / `monthly` 行与 `model-breakdown` 的
 `totals` 追加 `credits` 数字字段（§2.4 的可选字段透传，独立维度，不参与 token/成本聚合），
 旧客户端忽略即可；`heatmap` / `devices` / `sessions` / `sync-runs` 不携带。
 
-**模型名归一口径（2026-10-31）**：`models` 记录与 `model-breakdown` 的模型行按 model 的
+**模型名归一口径**：`models` 记录与 `model-breakdown` 的模型行按 model 的
 **小写折叠键**聚合——采集端/版本间的大小写漂移（如 `GLM-5.3-Flash` vs `glm-5.3-flash`）
 不再拆行；记录的键名为该组内 token 份额最大的原始写法。仅聚合口径变更：模型仍是桶
 upsert 键的一部分，存储保持采集原串。
 
-Devices 序列语义（2026-10-28 增量）：`default_device_name` 是 §2.2 签发时写入 `token_devices.default_device_name` 的**创建期名称快照**（`<主机名> #<machine_id 前 8 位>`，含重名退避后缀），此后任何改名都不再更新它；该列可空，缺失时响应里为 `null`。设置页的「恢复默认名称」= 客户端把本字段原值作为 `device_name` 提交给 §2.8，**不新增写接口**；重名由 §2.8 的 `409 device_name_taken` 承担。
+Devices 序列语义：`default_device_name` 是 §2.2 签发时写入 `token_devices.default_device_name` 的**创建期名称快照**（`<主机名> #<machine_id 前 8 位>`，含重名退避后缀），此后任何改名都不再更新它；该列可空，缺失时响应里为 `null`。设置页的「恢复默认名称」= 客户端把本字段原值作为 `device_name` 提交给 §2.8，**不新增写接口**；重名由 §2.8 的 `409 device_name_taken` 承担。
 
-Sessions 聚合语义（2026-10-25 新增）：仅设备级来源，`cursor` / `trae-cn` / `freebuff` 永不出现；已吊销设备的会话行保留在库但**整段剔除**；`total` 是筛选全集计数，`totals` 是筛选全集汇总而非当前页；`billable_total_tokens` 为 `null` 时按 `total_tokens` 计入；`total_cost_usd` 读取时按定价引擎逐模型计算后求和（未知模型计 0），所有层级（`totals` / 会话 / 模型）均为固定 6 位小数字符串；`duration_ms = ended_at - started_at`（毫秒非负整数，`totals.duration_ms` 为筛选全集求和）；`models[].share = model.total_tokens / session.total_tokens`（0–1，保留 4 位小数；会话 total 为 0 时记 0）；跨窗口长会话按 `ended_at` 归属单一窗口，不按天切分（v1 无会话内桶）。`facets.sources` 基于 `from/to` + `device_id` + `q`（忽略 `source`），`facets.devices` 基于 `from/to` + `source` + `q`（忽略 `device_id`）；两者均剔除吊销设备与账户级来源，按 `sessions` 降序，供筛选下拉使用，不受 `limit` / `offset` 影响。参数：`from` / `to` 缺失或不可解析 → `400 {"error":"Missing from/to"}`；`from > to` → `400 {"error":"Invalid from/to"}`；窗口 >1095 天时把 `from` 钳制到 `to - 1095d`；`device_id` 非 UUID → `400 {"error":"Invalid device_id"}`；`source` trim + 转小写、≤100，`cursor` / `trae-cn` / `freebuff` 按无结果处理（不 400）；`limit` 非数字按 50、钳制 1–200，`offset` 非数字或负数按 0；`q` trim、≤120、大小写不敏感子串，`%` / `_` / `\` 作为字面量转义。
+Sessions 聚合语义：仅设备级来源，`cursor` / `trae-cn` / `freebuff` 永不出现；已吊销设备的会话行保留在库但**整段剔除**；`total` 是筛选全集计数，`totals` 是筛选全集汇总而非当前页；`billable_total_tokens` 为 `null` 时按 `total_tokens` 计入；`total_cost_usd` 读取时按定价引擎逐模型计算后求和（未知模型计 0），所有层级（`totals` / 会话 / 模型）均为固定 6 位小数字符串；`duration_ms = ended_at - started_at`（毫秒非负整数，`totals.duration_ms` 为筛选全集求和）；`models[].share = model.total_tokens / session.total_tokens`（0–1，保留 4 位小数；会话 total 为 0 时记 0）；跨窗口长会话按 `ended_at` 归属单一窗口，不按天切分（v1 无会话内桶）。`facets.sources` 基于 `from/to` + `device_id` + `q`（忽略 `source`），`facets.devices` 基于 `from/to` + `source` + `q`（忽略 `device_id`）；两者均剔除吊销设备与账户级来源，按 `sessions` 降序，供筛选下拉使用，不受 `limit` / `offset` 影响。参数：`from` / `to` 缺失或不可解析 → `400 {"error":"Missing from/to"}`；`from > to` → `400 {"error":"Invalid from/to"}`；窗口 >1095 天时把 `from` 钳制到 `to - 1095d`；`device_id` 非 UUID → `400 {"error":"Invalid device_id"}`；`source` trim + 转小写、≤100，`cursor` / `trae-cn` / `freebuff` 按无结果处理（不 400）；`limit` 非数字按 50、钳制 1–200，`offset` 非数字或负数按 0；`q` trim、≤120、大小写不敏感子串，`%` / `_` / `\` 作为字面量转义。
 
-**Sessions CSV 导出（2026-11-01 增量，Dashboard 面）**：`format=csv` 时响应改为
+**Sessions CSV 导出（Dashboard 面）**：`format=csv` 时响应改为
 `text/csv; charset=utf-8` 附件（`Content-Disposition: attachment; filename="token-usage-sessions-<from YYYYMMDD>-<to YYYYMMDD>.csv"`），
 沿用同一筛选与 `ended_at` 倒序，**忽略 `limit` / `offset`**，导出筛选全集。上限为
 **10,000 行**与**响应体 4 MiB**，先到先截断；响应头 `X-Export-Total`（筛选全集条数）、
@@ -335,9 +335,9 @@ reasoning_output_tokens,total_tokens,billable_total_tokens,credits,total_cost_us
 不参与 §2.7 的 ETag 协商。响应体在相同行数 / 字节预算内先分块，再由 pull-based
 `ReadableStream` 逐块编码为 UTF-8 输出；BOM、表头、换行、转义、截断判定与上述响应头保持不变。
 
-**计价口径注记（2026-10-27）**：sessions 每模型行不带计价时间上下文，定价引擎一律按**峰值价**计算——DeepSeek 的峰谷/周末半价在 sessions 视图不生效，同一笔用量 sessions 的成本因此**可能高于**仪表盘（hourly 按 `hour_start` 走 `isDeepSeekOffPeak`）。这是已接受的口径差异：会话行只有单一 `ended_at`，按其近似计价会引入跨峰谷长会话的另一种误差，v1 保持按峰值计。
+**计价口径注记**：sessions 每模型行不带计价时间上下文，定价引擎一律按**峰值价**计算——DeepSeek 的峰谷/周末半价在 sessions 视图不生效，同一笔用量 sessions 的成本因此**可能高于**仪表盘（hourly 按 `hour_start` 走 `isDeepSeekOffPeak`）。这是已接受的口径差异：会话行只有单一 `ended_at`，按其近似计价会引入跨峰谷长会话的另一种误差，v1 保持按峰值计。
 
-Sync-runs 聚合语义（2026-10-27 新增）：`from` / `to` 缺失或不可解析 → `400 {"error":"Missing from/to"}`；`from > to` → `400 {"error":"Invalid from/to"}`；窗口 > 366 天时把 `from` 钳制到 `to - 366d`（运行记录高频滚动，窗口比 sessions 的 1095 天短）；`device_id` 非 UUID → `400 {"error":"Invalid device_id"}`；`trigger` / `result` 非法值按无结果处理（不 400，对齐 sessions 对 `source` 的处理）；`limit` 非数字按 50、钳制 1–200，`offset` 非数字或负数按 0。已吊销设备的运行行保留在库但**整段剔除**（对齐 sessions）；`total` 是筛选全集计数，`totals` 是筛选全集汇总而非当前页；`empty` 为服务端派生布尔（规则同 §2.11），`duration_ms` 为服务端派生（`ended_at - started_at`）。
+Sync-runs 聚合语义：`from` / `to` 缺失或不可解析 → `400 {"error":"Missing from/to"}`；`from > to` → `400 {"error":"Invalid from/to"}`；窗口 > 366 天时把 `from` 钳制到 `to - 366d`（运行记录高频滚动，窗口比 sessions 的 1095 天短）；`device_id` 非 UUID → `400 {"error":"Invalid device_id"}`；`trigger` / `result` 非法值按无结果处理（不 400，对齐 sessions 对 `source` 的处理）；`limit` 非数字按 50、钳制 1–200，`offset` 非数字或负数按 0。已吊销设备的运行行保留在库但**整段剔除**（对齐 sessions）；`total` 是筛选全集计数，`totals` 是筛选全集汇总而非当前页；`empty` 为服务端派生布尔（规则同 §2.11），`duration_ms` 为服务端派生（`ended_at - started_at`）。
 
 ### 2.8 `POST /api/functions/token-usage-device-rename`（设备令牌=仅自身 / JWT=本账户任意设备｜CLI 面）
 
@@ -377,7 +377,7 @@ Query：`range`(≤20 字符，默认 `"custom"`)、`from`、`to`（ISO 时间�
 
 ### 2.11 `POST /api/functions/token-usage-sync-report`（仅设备令牌｜CLI 面）
 
-> 2026-10-27 操作者确认设计后实现（0.2.0）；冻结条目见 §3 的 13/14。
+> 冻结条目见 §3 的 13/14。
 > 客户端语义：CLI 每完成一轮 sync（**含空跑**）上报一条运行记录；仅在 init 持久配置
 > run-report（默认开，`--run-report=off` 关闭）时发送；`pause` 期间不产生运行。
 > 上报是 best-effort——失败只记本地日志，绝不影响当轮数据采集（ingest）。
@@ -394,7 +394,7 @@ Query：`range`(≤20 字符，默认 `"custom"`)、`from`、`to`（ISO 时间�
 | `parsed_files` | 必填。非负安全整数，本轮扫描的会话文件数 |
 | `buckets_uploaded` | 必填。非负安全整数，本轮放入 ingest 请求的桶数 |
 | `tokens_ingested` | 必填。非负安全整数，上述桶的 `total_tokens` 之和。**客户端上报口径的遥测**：桶被更大的重放按 last-wins 覆盖时可能高于净增，**不参与对账**——对账基线仍是 §2.4 的桶 upsert 键与本地 queue last-wins 总数 |
-| `credits_ingested` | **可选**（2026-10-31 增量）。非负数，四舍五入到 6 位小数，本轮放入 ingest 请求的桶的 `credits` 之和（§2.4）。与 `tokens_ingested` 同为客户端上报遥测口径，**不参与对账**；旧 CLI 不传（服务端按 0 计） |
+| `credits_ingested` | **可选**。非负数，四舍五入到 6 位小数，本轮放入 ingest 请求的桶的 `credits` 之和（§2.4）。与 `tokens_ingested` 同为客户端上报遥测口径，**不参与对账**；旧 CLI 不传（服务端按 0 计） |
 | `sessions_uploaded` `sessions_skipped` | 必填。非负安全整数 |
 | `queue_bytes` | 可选。非负整数或 `null`，本轮结束后本地待传队列字节数（离线/退避排障用） |
 | `cli_version` | 必填。trim ≤32（如 `"0.1.0"`） |
@@ -430,12 +430,12 @@ Query：`from`、`to`（ISO 瞬时，按 `started_at ∈ [from,to)`）、`device
 ```
 
 - `empty` 为服务端派生布尔（规则同 §2.11），供 UI 打"空跑"标记与筛选，客户端无需自行推导。
-- `credits_ingested`（2026-10-31 增量）：§2.11 可选遥测字段的读取面透传（行级与 `totals`
+- `credits_ingested`：§2.11 可选遥测字段的读取面透传（行级与 `totals`
   求和，6 位小数）；旧 CLI 的运行行为 0。
 
 ### 2.13 `GET /api/functions/token-usage-reconcile`（仅设备令牌｜CLI 面）
 
-> 2026-11-01 新增（`tokenusage reconcile` 的读取面）：采集端把本地 `queue.jsonl` 的 last-wins
+> `tokenusage reconcile` 的读取面：采集端把本地 `queue.jsonl` 的 last-wins
 > 基线与云端该设备的桶明细逐键比对（基线定义见 AGENTS 硬性约束 8）。只读，只回**令牌所属
 > 设备**自己的行——这是"这台机器上报过什么"的对账视角，因此不复用账户聚合：不跨设备去重、
 > 不剔除账户级来源、不计成本。
@@ -462,7 +462,7 @@ Query：`from`、`to`（ISO 瞬时，按 `hour_start ∈ [from,to)`）、`limit`
 }
 ```
 
-- `project_key`（2026-11-03 契约 v2 起随桶返回）：空串 `''` = 未归因（同 §2.4）；
+- `project_key`（契约 v2 起随桶返回）：空串 `''` = 未归因（同 §2.4）；
   逐键比对的键随之扩展为 `(hour_start, source, model, project_key)`。
 
 - 排序：`hour_start` 升序 → `source` 升序 → `model` 升序，作为稳定分页依据。
@@ -479,12 +479,11 @@ Query：`from`、`to`（ISO 瞬时，按 `hour_start ∈ [from,to)`）、`limit`
 
 ### 2.14 `GET /api/app/data-version`（仅浏览器会话｜Dashboard 面）
 
-> 仪表盘数据版本门的变更信号（2026-11-01 操作者批准的缓存方案，非 CLI 面、不参与 §3
-> 冻结；随 UI 版本演进，变更回写本文）。鉴权与 `/api/app/sync-runs` 同款（`@supabase/ssr`
+> 仪表盘数据版本门的变更信号。鉴权与 `/api/app/sync-runs` 同款（`@supabase/ssr`
 > 会话 cookie），无参数、无设备令牌路径。
 
 - 响应 `200 {"version": "<ISO>" | null}`，`Cache-Control: no-store`。
-- `version` = 账号可观测状态的最新服务端时钟，取以下三者的最大值（2026-11-04 扩展）：
+- `version` = 账号可观测状态的最新服务端时钟，取以下三者的最大值：
   1. `token_sync_runs` 中该用户**最新一条非空运行**（`empty = false`，服务端派生标志）的
      `created_at`；
   2. 该用户最新一条 `credits_ingested > 0` 运行的 `created_at`（纯积分上传按 §2.11 派生规则
@@ -508,7 +507,7 @@ Query：`from`、`to`（ISO 瞬时，按 `hour_start ∈ [from,to)`）、`limit`
 
 ### 2.15 `GET /api/functions/token-usage-account-project-profiles`（设备令牌或 JWT｜CLI 面 + Dashboard 面）
 
-> 2026-11-11 新增（桌面 D10.1）：桌面「项目与仓库 / 项目详情」要显示 web 端编辑过的项目
+> 桌面 D10.1：桌面「项目与仓库 / 项目详情」要显示 web 端编辑过的项目
 > profile（显示名 / logo / repo），而桌面永不读取设备令牌文件（桌面 §3 边界 1）——由
 > CLI 以自身持有的令牌代读：新增只读 CLI 子命令 `tokenusage project-profiles`
 > （见本节末），本端点是其读取面。挂在 §2.7 catch-all 的 **第 9 个 series**
@@ -553,7 +552,7 @@ Query：无（账号级全集；profile 数量以项目数计，天然有界，�
 
 ### 2.16 `GET /api/functions/token-usage-pricing`（公开｜CLI 面）
 
-> 2026-11-22 契约先行、当日随实现转正式（golden
+> 契约先行、随实现转正式（golden
 > `tests/contract/pricing-overlay.test.ts`）。背景：curated 价目修正
 > 此前只能随 CLI 发版传播（改 `curated-overrides.json` → 发版 → 各机升级，时延
 > 天级），本端点把 curated 层集中到实例自有数据库，修正变为一次数据编辑；
@@ -624,7 +623,7 @@ Dashboard 档，随 UI 版本可演进（变更需回写本文并同步前端）
 
 1. 规范路径（`token-usage-*`）行为逐字一致，`/device` 页面可达；旧 `tokentracker-*`
    路径已退役（§1.5）：GET 返回 404，写动词返回 405，均无处理器。
-2. ingest 的桶粒度 last-wins upsert 键（2026-11-03 契约 v2 起含 `project_key`）与请求内"取 total 最大"去重（分组键同步含 `project_key`）。
+2. ingest 的桶粒度 last-wins upsert 键（契约 v2 起含 `project_key`）与请求内"取 total 最大"去重（分组键同步含 `project_key`）。
 3. `user_code` 字母表与 `XXXX-XXXX` 形态；`device_code` 64 位 hex；900 秒 / 5 秒。
 4. 令牌只存 sha256，明文仅签发响应一次；吊销即时生效。
 5. 错误信封 `{error}` 与 2.1–2.16 列出的全部稳定错误码。
@@ -662,20 +661,20 @@ Dashboard 档，随 UI 版本可演进（变更需回写本文并同步前端）
     装配排序确定性（键字典序 / fuzzy 按 `match`）、2000 条截断上限；`revision` 同内容
     同值；错误仅 500 信封 + §1.2 冻结 405/OPTIONS/no-store。
 
-> §2.11 / §2.12 已于 2026-10-27 随 0.2.0 实现转正式：golden 测试
+> §2.11 / §2.12 随 0.2.0 实现转正式：golden 测试
 > `tests/contract/sync-runs.test.ts` 覆盖两端点（校验、幂等重放、空跑派生、筛选分页、
 > 吊销剔除、窗口钳制），冻结条目为 §3 的 13/14。
 
-> `credits` 可选字段已于 2026-10-31 随 P1 落地（§2.4 新增可选请求字段，§4 规则允许）：
+> `credits` 可选字段已随 P1 落地（§2.4 新增可选请求字段，§4 规则允许）：
 > 不改变任何既有字段、校验阈值与错误码，旧 CLI 不传时请求与响应逐字不变；golden 覆盖见
 > `tests/contract/ingest.test.ts` 的 credits 分组，机制背景见
 > `docs/sources-capture-audit.md` §2。
 
-> `projects` 可选字段于 2026-11-06 随契约 v3 立项（§2.4 新增可选请求字段，§4 规则允许）：
+> `projects` 可选字段随契约 v3 立项（§2.4 新增可选请求字段，§4 规则允许）：
 > 不改变任何既有字段、校验阈值与错误码，旧 CLI 不传时请求与响应逐字不变；golden 覆盖见
 > `tests/contract/ingest.test.ts` 的 projects 分组，冻结条目为 §3 的 16。
 
-> §2.16 pricing 端点于 2026-11-22 契约先行、同日随实现转正式：golden 测试
+> §2.16 pricing 端点契约先行、随实现转正式：golden 测试
 > `tests/contract/pricing-overlay.test.ts`（冻结条目 §3 的 17）覆盖公开无鉴权、空表
 > `overlay:null`、确定性装配与 revision 稳定性、坏行丢弃、2000 截断与 405/OPTIONS
 > 信封。
@@ -687,15 +686,15 @@ Dashboard 档，随 UI 版本可演进（变更需回写本文并同步前端）
 - `sessions` 是 ingest 的可选追加字段；旧 CLI 不传时行为逐字不变。`account-sessions` 是新增
   series，不改变既有六个 series 的响应；`sessions_upserted` / `sessions_skipped` 只在请求
   携带 `sessions` 时追加。
-- `credits` 是 ingest 桶的可选追加字段（2026-10-31）；旧 CLI 不传时行为逐字不变，读取侧
+- `credits` 是 ingest 桶的可选追加字段；旧 CLI 不传时行为逐字不变，读取侧
   以 0 为缺省（独立维度，不参与 token/成本聚合）。
-- `projects` 是 ingest 的可选追加字段（2026-11-06，契约 v3）；旧 CLI 不传时行为逐字不变，
+- `projects` 是 ingest 的可选追加字段（契约 v3）；旧 CLI 不传时行为逐字不变，
   `projects_upserted` / `projects_skipped` 只在请求携带非空 `projects` 时追加；它把「全空即
   400」的判定从三者扩到四者，对旧客户端无可观察差异。仓库主机白名单（github.com /
   gitee.com）同属隐私白名单：只可收紧，放宽须先回写本文并过隐私评审。
 - Sessions 的隐私白名单（不存 prompt、正文、标题、绝对路径、resume command）属于契约，
   不得以"调试字段"或"未来扩展"为名放宽；新增会话字段必须先回写本文并过隐私评审。
-- 规范路径命名为 `token-usage-*`；旧 `tokentracker-*` 路径别名已于 2026-11-03 退役
+- 规范路径命名为 `token-usage-*`；旧 `tokentracker-*` 路径别名已退役
   （§1.5）。未来发布新 CLI 时，新契约挂到 `/api/v2/...` 新路径。
 - 冻结语义与客户端归属挂钩：自有 `tokenusage-cli` 上线后，本契约按「CLI 版本 ↔ 服务端
   版本」配对演进——服务端变更随新 CLI 版本发布，客户端与服务端同步升级。
