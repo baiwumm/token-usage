@@ -29,6 +29,14 @@ test("EdgeOne serves the static search index as JSON", () => {
   assert.match(headersFor("/api/search")["cache-control"], /max-age=0/);
 });
 
+test("EdgeOne never long-caches the deployment verification marker", () => {
+  assert.equal(
+    headersFor("/deployment.json")["content-type"],
+    "application/json; charset=utf-8",
+  );
+  assert.match(headersFor("/deployment.json")["cache-control"], /max-age=0/);
+});
+
 test("EdgeOne keeps the global security headers", () => {
   const headers = headersFor("/*");
   assert.equal(headers["x-content-type-options"], "nosniff");

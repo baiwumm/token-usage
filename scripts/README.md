@@ -1,6 +1,10 @@
 # scripts/
 
+<<<<<<< HEAD
 运维与资产生成脚本。除 `sync-brand-logos.mjs`（web / desktop / monitor-ui 的 dev/build/verify 会调用它同步品牌 Logo）、`demo/*.test.mjs`（根 `pnpm test:scripts` 纳入 verify，防止 demo 串库护栏与重灌缓存回归）以及 `ci/*.test.mjs`（脚本回归测试，通过根 `package.json` 的 `pnpm test:ci` 纳入 `pnpm verify`）外，其余活脚本本身不在 `pnpm verify` 中执行，真实写库测试只由操作者手动执行。
+=======
+运维与资产生成脚本。默认**不参与 `pnpm verify`**；例外是 `sync-brand-logos.mjs`（web / desktop / monitor-ui 的 dev/build/verify 会调用）与 `scripts/ci/*.test.mjs`（由根 `test:ci` 纳入 verify）。
+>>>>>>> origin/fix/landing-deploy-verification
 每个文件只承担一件事，一次性脚本用完即删或移入 `archive/`。
 
 ## 活脚本（还会被用到）
@@ -8,6 +12,7 @@
 | 路径 | 用途 | 何时用 |
 |---|---|---|
 | `sync-brand-logos.mjs` | 把 `assets/brand-logos/`（唯一源）镜像到 `apps/web`、`apps/desktop`、`packages/monitor-ui` 的 `public/brand-logos/`（生成目录不入库；`pnpm sync:brand-logos` 可手动全量同步） | 改完 Logo 后、各 app dev/build/verify 自动调用 |
+| `ci/landing-deployment-marker.mjs` | 写入 / 验证 Landing 部署标记（SHA + run 身份），请求受单次 abort 与总时限约束 | `deploy-landing.yml`；回归由 `pnpm test:ci` 执行 |
 | `admin/check-env.mjs` | 环境变量自检：按 `apps/web/.env.example` 的必需键检查注入结果，只打印键名与 set/MISSING（`pnpm secrets:check`） | 新机器接入 vault 后；密钥缺项报错时 |
 | `admin/preflight-migrations.mjs` | 迁移前只读预检：调用 `supabase db query --read-only --log-level info` 跑 `supabase/checks/pre-migration-preflight.sql`，P0001 / BLOCK 非零退出 | 每次生产或 demo 升级补迁移前（手册 `docs/migration-recovery.md` §2） |
 | `admin/migration-rehearsal.mjs` | 本地一次性库（硬限制 `127.0.0.1`/`localhost` 非池化 URL）迁移演练：集合差单事务执行、ledger 同步、期望失败注入、清理 SQL 与结果断言 | 副本/本地库演练迁移与部分失败恢复（手册 `docs/migration-recovery.md` §3） |

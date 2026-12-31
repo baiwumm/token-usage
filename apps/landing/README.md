@@ -158,7 +158,7 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
 
 | 字段 | 值 |
 |------|-----|
-| 导入仓库 | `baiwumm/token-usage`，分支 `main` |
+| 导入仓库 | `baiwumm/token-usage`；首次可先选 `main`，自动部署 workflow 首次运行后必须改为 `landing-release` |
 | 项目名称 | `token-usage` |
 | 可用区 | 全球可用区（含中国大陆） |
 | 框架预设 | `Other`（纯静态导出，不用框架自动识别） |
@@ -178,6 +178,34 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
 `pnpm build:landing`（离线、不联网）。
 **部署顺序**：先让 `apps/web` 上线（`/api/badge/data` 存在于线上），再触发本站构建；
 否则同步失败只告警、沿用已提交的旧快照（见上文「数据快照」）。
+
+### 自动部署与线上验证
+
+`.github/workflows/deploy-landing.yml` 在 main 的相关路径变化时运行，也支持从 main 手动
+触发。触发范围除 `apps/landing/**` 外，还包含 `edgeone.json`、CLI 版本文件、根
+`README.md`、lockfile、workspace、根 `package.json`、`.npmrc` 与 workflow 自身，避免
+构建输入变化后仍部署旧产物。品牌同步脚本不参与 landing 构建，因此不在触发范围内。
+
+流程固定为：
+
+1. 写入 `apps/landing/public/deployment.json`，内容为触发提交的完整 SHA、GitHub Actions
+   `run_id-run_attempt` 与 UTC 时间；该文件随正常构建复制到 `out/deployment.json`；
+2. 执行原来的 `pnpm build:landing:deploy`，快照同步仍保持 best-effort 语义；
+3. 在触发提交之上仅新增标记文件，并把该提交推送到 `landing-release`，EdgeOne 仍按
+   `edgeone.json` 正常构建；
+4. 轮询 `https://www.token-usage.cc/deployment.json?deployment=<run id>`，最多 15 分钟，
+   只有 SHA 与本次 run 身份都完全相等才成功，否则 workflow 失败。
+
+**首次接线必须把 EdgeOne 生产环境的关联分支改为 `landing-release`，并保留「自动部署」开启。**
+在完成这一步之前，workflow 推送到 `landing-release` 不会触发生产构建，线上仍是旧产物，
+所以验证会按预期在 15 分钟后红灯；这是 fail closed，不是可忽略的警告。控制台改完分支后，
+在 main 重新执行 `workflow_dispatch`，等待新的 run 通过即可。不要在 main 手工提交标记文件。
+
+`edgeone.json` 为 `/deployment.json` 固定 JSON Content-Type 与
+`Cache-Control: public, max-age=0, must-revalidate`，避免 CDN 让验证读到旧标记。标记文件
+只存在于部署分支，不要在 main 手工提交；本地验证可用
+`TOKEN_USAGE_SNAPSHOT_SYNC=off pnpm build:landing:deploy` 走同一构建路径。部署脚本回归由根
+`pnpm test:ci` 执行，已纳入 `pnpm verify`。
 
 ### 仓库根 `edgeone.json`（重定向与缓存）
 
@@ -225,9 +253,10 @@ pnpm monorepo，接入方式固定为「Git 连接 + 根目录 `/`」：构建�
 `globals.css` 上报 `ERR_REQUIRE_ESM`——**版本与 flag 是一对，删一个就崩**。
 
 **踩过的坑**：D4 把 `nodeVersion` 写成 `22.19.0`（不在预装列表）并去掉 flag，构建在切换
-阶段就失败；而 `deploy-landing.yml` 只把 main 镜像到 `landing-release`、从不校验平台的
-构建结果，于12-02 09:02 之后每次部署都失败而 CI 一路 green，线上静默冻结在 `830729a`
-两天。**改 `nodeVersion` 后必须去控制台看部署记录**，别只看 workflow 的绿勾。
+阶段就失败；当时 `deploy-landing.yml` 只把 main 镜像到 `landing-release`、从不校验平台的
+构建结果，于是每次部署都失败而 CI 一路 green，线上静默冻结在 `830729a` 两天。现在 workflow
+会等待并校验线上 SHA 标记，这类静默冻结会直接变红；改 `nodeVersion` 后仍应同时查看 workflow
+与 EdgeOne 部署记录，定位具体失败阶段。
 
 ### 域名与备案
 

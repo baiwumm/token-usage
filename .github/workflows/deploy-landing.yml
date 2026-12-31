@@ -1,18 +1,21 @@
 # The production environment's auto-deploy is locked ON by EdgeOne Makers
 # (console: "生产环境默认开启"). Instead of disabling it, point that environment
-# at a dedicated release branch which is updated ONLY when apps/landing/**
-# changes. main pushes then never reach the watched branch, so no unrelated
-# commit can start a build.
+# at a dedicated release branch which receives a SHA-stamped static marker in
+# public/. EdgeOne still runs the normal build, and the workflow fails unless
+# the live deployment reports this exact commit and run identity, so a stale
+# or partial build stays red.
 #
 # One-time setup (in this order):
 #   1. Commit & push this workflow + edgeone.json to main
 #      (this one deploy is intentional: it activates the new edgeone.json)
-#   2. git push origin main:refs/heads/landing-release
+#   2. Let this workflow create landing-release on its first run.
 #   3. Console > 环境管理 > 生产 > 编辑 > 关联分支 = landing-release > 保存
 #      (leave 自动部署 ON — it cannot be turned off)
-# After that, only apps/landing/** changes update landing-release.
+#      Until step 3, verification intentionally fails against the old production
+#      deployment; rerun workflow_dispatch after the branch switch.
+# After that, only the paths listed below update landing-release.
 # Force a rebuild with no change: console 重新部署 button, or
-#   git push --force origin main:refs/heads/landing-release
+#   workflow_dispatch on main.
 
 name: Deploy landing (EdgeOne Makers)
 
@@ -28,6 +31,12 @@ on:
       - 'edgeone.json'
       - 'packages/cli/package.json'
       - 'README.md'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - '.npmrc'
+      - '.github/workflows/deploy-landing.yml'
+  workflow_dispatch:
 
 # Two rapid pushes both touch apps/landing → two runs racing the same
 # force-push to landing-release; the older run must not overwrite the newer
@@ -39,19 +48,47 @@ concurrency:
 permissions:
   contents: write
 
+env:
+  DEPLOY_SHA: ${{ github.sha }}
+  DEPLOYMENT_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+  LANDING_DEPLOY_TIMEOUT_MS: 900000
+
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
+    if: github.ref == 'refs/heads/main'
     steps:
       - name: Checkout the triggering main commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
-      - name: Mirror main onto the watched release branch
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24.18.0
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Stamp the deployment marker
+        run: node scripts/ci/landing-deployment-marker.mjs write apps/landing/public/deployment.json
+
+      - name: Build landing artifact
+        run: |
+          pnpm build:landing:deploy
+          test -f apps/landing/out/deployment.json
+
+      - name: Publish the stamped source to the watched release branch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/landing/public/deployment.json
+          git commit -m "chore(landing): deploy ${DEPLOY_SHA}"
           git push --force origin "HEAD:refs/heads/landing-release"
-          echo "landing-release updated; EdgeOne Makers will build it"
+
+      - name: Verify the live EdgeOne deployment
+        run: node scripts/ci/landing-deployment-marker.mjs verify https://www.token-usage.cc
