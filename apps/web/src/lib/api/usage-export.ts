@@ -1,4 +1,5 @@
 import { loadAccountUsage } from "./account-data";
+import { csvStreamResponse } from "./csv-stream";
 import { jsonResponse } from "./http";
 
 import {
@@ -143,10 +144,25 @@ export function buildUsageCsv(
   header: readonly string[],
   limits: { rows?: number; bytes?: number } = {},
 ): { csv: string; total: number; exported: number; truncated: boolean } {
+  const result = buildUsageCsvChunks(rows, header, limits);
+
+  return {
+    csv: result.chunks.join(""),
+    total: result.total,
+    exported: result.exported,
+    truncated: result.truncated,
+  };
+}
+
+export function buildUsageCsvChunks(
+  rows: ReadonlyArray<Record<string, unknown>>,
+  header: readonly string[],
+  limits: { rows?: number; bytes?: number } = {},
+): { chunks: string[]; total: number; exported: number; truncated: boolean } {
   const maxRows = limits.rows ?? USAGE_EXPORT_MAX_ROWS;
   const maxBytes = limits.bytes ?? USAGE_EXPORT_MAX_BYTES;
   const heading = `${USAGE_EXPORT_BOM}${header.join(",")}\r\n`;
-  let csv = heading;
+  const chunks = [heading];
   let bytes = encoder.encode(heading).byteLength;
   let exported = 0;
 
@@ -156,13 +172,13 @@ export function buildUsageCsv(
     const lineBytes = encoder.encode(line).byteLength;
 
     if (bytes + lineBytes > maxBytes) break;
-    csv += line;
+    chunks.push(line);
     bytes += lineBytes;
     exported += 1;
   }
 
   return {
-    csv,
+    chunks,
     total: rows.length,
     exported,
     truncated: exported < rows.length,
@@ -386,25 +402,32 @@ export async function usageExportResponseForUser(
     granularity === "hourly" ? USAGE_HOURLY_HEADER : USAGE_DAILY_HEADER;
   const result =
     format === "csv"
-      ? buildUsageCsv(data as unknown as Record<string, unknown>[], header)
+      ? buildUsageCsvChunks(
+          data as unknown as Record<string, unknown>[],
+          header,
+        )
       : buildUsageJson<UsageExportHourly | UsageExportDaily>(data, metadata);
-  const body = "csv" in result ? result.csv : result.json;
+  const headers = {
+    "Content-Type":
+      format === "csv"
+        ? "text/csv; charset=utf-8"
+        : "application/json; charset=utf-8",
+    "Cache-Control": "private, no-store",
+    "Content-Disposition": `attachment; filename="${filename(format, granularity, metadata.from, metadata.to)}"`,
+    "Access-Control-Expose-Headers":
+      "Content-Disposition, X-Export-Total, X-Export-Rows, X-Export-Truncated, X-Export-Range-Clamped",
+    "X-Export-Total": String(result.total),
+    "X-Export-Rows": String(result.exported),
+    "X-Export-Truncated": String(result.truncated),
+    "X-Export-Range-Clamped": String(rangeClamped),
+  };
 
-  return new Response(body, {
+  if ("chunks" in result) {
+    return csvStreamResponse(result.chunks, { status: 200, headers });
+  }
+
+  return new Response(result.json, {
     status: 200,
-    headers: {
-      "Content-Type":
-        format === "csv"
-          ? "text/csv; charset=utf-8"
-          : "application/json; charset=utf-8",
-      "Cache-Control": "private, no-store",
-      "Content-Disposition": `attachment; filename="${filename(format, granularity, metadata.from, metadata.to)}"`,
-      "Access-Control-Expose-Headers":
-        "Content-Disposition, X-Export-Total, X-Export-Rows, X-Export-Truncated, X-Export-Range-Clamped",
-      "X-Export-Total": String(result.total),
-      "X-Export-Rows": String(result.exported),
-      "X-Export-Truncated": String(result.truncated),
-      "X-Export-Range-Clamped": String(rangeClamped),
-    },
+    headers,
   });
 }

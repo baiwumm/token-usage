@@ -108,11 +108,25 @@ export function buildSessionsCsv(
   items: readonly SessionsCsvItem[],
   limits: { rows?: number; bytes?: number } = {},
 ): { csv: string; total: number; exported: number; truncated: boolean } {
+  const result = buildSessionsCsvChunks(items, limits);
+
+  return {
+    csv: result.chunks.join(""),
+    total: result.total,
+    exported: result.exported,
+    truncated: result.truncated,
+  };
+}
+
+export function buildSessionsCsvChunks(
+  items: readonly SessionsCsvItem[],
+  limits: { rows?: number; bytes?: number } = {},
+): { chunks: string[]; total: number; exported: number; truncated: boolean } {
   const maxRows = limits.rows ?? SESSIONS_CSV_MAX_ROWS;
   const maxBytes = limits.bytes ?? SESSIONS_CSV_MAX_BYTES;
   const header = `${SESSIONS_CSV_BOM}${SESSIONS_CSV_HEADER.join(",")}\r\n`;
+  const chunks = [header];
 
-  let csv = header;
   let bytes = encoder.encode(header).byteLength;
   let exported = 0;
 
@@ -124,13 +138,13 @@ export function buildSessionsCsv(
 
     if (bytes + lineBytes > maxBytes) break;
 
-    csv += line;
+    chunks.push(line);
     bytes += lineBytes;
     exported += 1;
   }
 
   return {
-    csv,
+    chunks,
     total: items.length,
     exported,
     truncated: exported < items.length,

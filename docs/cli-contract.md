@@ -324,7 +324,8 @@ reasoning_output_tokens,total_tokens,billable_total_tokens,credits,total_cost_us
 的 JSON 字符串。不包含 `session_id`、对话内容或路径。`cursor` / `trae-cn` / `freebuff`
 与空结果返回仅表头的 CSV；`from` / `to` / `device_id` 等参数错误仍返回 JSON 400，未授权仍返回 JSON 401；
 `format` 缺省或非 `csv` 时行为与旧版逐字一致。CSV 响应使用 `Cache-Control: private, no-store`，
-不参与 §2.7 的 ETag 协商。
+不参与 §2.7 的 ETag 协商。响应体在相同行数 / 字节预算内先分块，再由 pull-based
+`ReadableStream` 逐块编码为 UTF-8 输出；BOM、表头、换行、转义、截断判定与上述响应头保持不变。
 
 **计价口径注记（2026-10-27）**：sessions 每模型行不带计价时间上下文，定价引擎一律按**峰值价**计算——DeepSeek 的峰谷/周末半价在 sessions 视图不生效，同一笔用量 sessions 的成本因此**可能高于**仪表盘（hourly 按 `hour_start` 走 `isDeepSeekOffPeak`）。这是已接受的口径差异：会话行只有单一 `ended_at`，按其近似计价会引入跨峰谷长会话的另一种误差，v1 保持按峰值计。
 
