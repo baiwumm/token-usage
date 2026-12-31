@@ -6,6 +6,21 @@
 > 0.4.x 之前的条目为压缩摘要；细节与当时的验收记录见 `docs/cli-release.md`
 > 与 `docs/archive/`。
 
+## 0.14.1
+
+2026-12-31。修复采集安全与增量读取，并同步最新定价种子：
+
+- **来源采集失败关闭**：Amp / Qwen / Warp / rollout / JSONL / SQLite 来源快照在读取、
+  解析或查询失败时抛错，不写队列、不推进游标，不再把部分读取误判成权威空快照；
+  CodeArts Agent / SQLite 读取边界同步加固；
+- **TeleAgent / DuMate 增量读取**：复用 OpenCode 增量 SQLite 游标，按数据库身份保存
+  水位；解析成功后才推进，损坏库继续 fail closed；DuMate 保持 newest-copy 与
+  `sourceUpdatedAt` last-wins 语义；
+- **游标有界化**：来源游标增加容量与快照边界，避免长期运行无限增长；
+- **定价种子**：同步 LiteLLM 最新快照（+281 模型、-5 移除、54 项重新定价），Web / CLI /
+  monitor-ui 三份一致；历史行成本按新价重算；
+- **工程清理**：移除已归档的一次性对账脚本及其测试；无契约 / DB 变更。
+
 ## 0.14.0
 
 2026-12-28。新增本地来源 `lobsterai`（来源总数 73 = 70 本地 + 3 账户级，品牌合并后 70 项）：
