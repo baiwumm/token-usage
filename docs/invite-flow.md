@@ -10,7 +10,14 @@
 
 ## 1. 管理员建号（二选一）
 
-脚本：`scripts/admin/create-user.cjs`（读 `apps/web/.env.local`，可用 `--env-file` 覆盖）。
+脚本：`scripts/admin/create-user.cjs`（读环境变量 `NEXT_PUBLIC_SUPABASE_URL`/`SUPABASE_SECRET_KEY`
+（兼容旧名 `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`），支持 `infisical run --env prod --` 注入；未注入的键
+回退读 `apps/web/.env.local` 或根目录 `.env.local`，可用 `--env-file` 指定文件）。
+
+参数 fail-closed：`--password` 与 `--invite` 互斥；`--password-value` 只能搭配 `--password` 使用
+（单独传会报错退出，不会静默降级成发邀请邮件）；所有带值参数（`--email`/`--password-value`/
+`--redirect-to`/`--env-file`）缺值或后面紧跟另一个 `--flag` 会报参数错误并返回退出码 1，不会把
+下一个 flag 当成参数值。
 
 **模式 A：发邀请邮件（默认）**
 
