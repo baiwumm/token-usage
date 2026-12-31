@@ -256,6 +256,7 @@ export class FakeSupabase {
   // Existing storage buckets; tests delete "avatars" to simulate a deployment
   // without the optional bucket.
   buckets = new Set<string>(["avatars"]);
+  storageUploadError: { status: number; message: string } | null = null;
   // Most recent magic-link request, exposed so tests can play the role of the
   // email body (the auth code the user would click).
   lastOtp: OtpChallenge | null = null;
@@ -276,6 +277,7 @@ export class FakeSupabase {
     this.adminUsers.clear();
     this.storageObjects.clear();
     this.buckets = new Set(["avatars"]);
+    this.storageUploadError = null;
   }
 
   async listen(): Promise<string> {
@@ -593,6 +595,18 @@ export class FakeSupabase {
 
       if (!this.buckets.has(bucket)) {
         this.bucketNotFound(res);
+
+        return true;
+      }
+      if (this.storageUploadError) {
+        this.json(res, this.storageUploadError.status, {
+          statusCode: String(this.storageUploadError.status),
+          error:
+            this.storageUploadError.status === 413
+              ? "Payload too large"
+              : "Storage error",
+          message: this.storageUploadError.message,
+        });
 
         return true;
       }

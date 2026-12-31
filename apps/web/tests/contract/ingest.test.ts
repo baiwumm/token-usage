@@ -298,6 +298,41 @@ describe("ingest dedup + last-wins", () => {
     expect(rows[0].total_tokens).toBe(40); // last-wins upsert
   });
 
+  it("keeps the newest account session snapshot within one request", async () => {
+    const base = {
+      source: "trae-cn",
+      session_id: "s9",
+      model: "hy3-preview",
+      bucket_start: "2026-10-21T07:00:00.000Z",
+      snapshot_verified_at: "2026-10-21T09:00:00.000Z",
+      input_tokens: 100,
+      cached_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+      output_tokens: 0,
+      reasoning_output_tokens: 0,
+      total_tokens: 100,
+    };
+    const res = await ingest({
+      account_session_states: [
+        base,
+        {
+          ...base,
+          snapshot_verified_at: "2026-10-21T08:00:00.000Z",
+          input_tokens: 50,
+          total_tokens: 50,
+        },
+      ],
+    });
+
+    expect(res.status).toBe(200);
+    const rows = fake
+      .table("token_account_session_states")
+      .filter((r) => r.session_id === "s9");
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].total_tokens).toBe(100);
+  });
+
   it("updates last_used_at best-effort without failing the upload", async () => {
     // Corrupt the update path: no matching token row update should still 200.
     const res = await ingest({ hourly: [bucket()] });

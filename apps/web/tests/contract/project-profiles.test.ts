@@ -577,6 +577,19 @@ describe("POST logo upload", () => {
     expect(fake.table("token_project_profiles")).toHaveLength(0);
   });
 
+  it("maps a Storage oversized-object rejection to 413", async () => {
+    fake.storageUploadError = {
+      status: 413,
+      message: "The object exceeded the maximum allowed size",
+    };
+    const res = await upload("alpha", WEBP);
+
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: "Logo too large" });
+    expect(fake.storageObjects.size).toBe(0);
+    expect(fake.table("token_project_profiles")).toHaveLength(0);
+  });
+
   it("PUT clear_logo_upload drops the uploaded object", async () => {
     await upload("alpha", WEBP);
     expect(fake.storageObjects.size).toBe(1);

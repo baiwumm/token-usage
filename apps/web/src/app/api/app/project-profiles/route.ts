@@ -35,6 +35,7 @@ import {
   storageRemove,
   storageUpload,
   upsert,
+  SupabaseError,
   type RestRow,
 } from "@/lib/api/supabase-rest";
 import { parseDisplayName, parseHttpsUrl } from "@/lib/projects/profile";
@@ -260,6 +261,10 @@ export async function POST(request: NextRequest) {
 
     return await profileResponse(session.userId, projectKey);
   } catch (error) {
+    if (error instanceof SupabaseError && error.status === 413) {
+      return jsonError(413, "Logo too large");
+    }
+
     return unavailable(error);
   }
 }
