@@ -21,11 +21,37 @@ export function sanitizeNextPath(raw: unknown): string | null {
 
   if (!candidate.startsWith("/")) return null;
   if (candidate.startsWith("//") || candidate.startsWith("/\\")) return null;
-  if (candidate === LOGIN_PATH || candidate.startsWith(`${LOGIN_PATH}/`)) {
+  // URL parsers strip tabs/newlines before deciding whether a value is a
+  // protocol-relative URL. Reject control characters instead of letting
+  // "/\t/evil.example" become "//evil.example" in the browser.
+  if (/[\u0000-\u001f\u007f]/.test(candidate)) return null;
+
+  try {
+    const base = "https://token-usage.invalid";
+    const parsed = new URL(candidate, base);
+
+    if (parsed.origin !== base) return null;
+
+    const path = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+
+    // Dot segments can canonicalize a same-origin path into "//host". The
+    // canonical value is what callers pass to router.replace/new URL, so it
+    // must remain unambiguously local as well.
+    if (
+      !path.startsWith("/") ||
+      path.startsWith("//") ||
+      path.startsWith("/\\")
+    ) {
+      return null;
+    }
+    if (path === LOGIN_PATH || path.startsWith(`${LOGIN_PATH}/`)) {
+      return null;
+    }
+
+    return path;
+  } catch {
     return null;
   }
-
-  return candidate;
 }
 
 /** Sanitized ?next= or the default destination. */
